@@ -1,0 +1,165 @@
+package com.runquest.app.data.social
+
+import com.google.firebase.firestore.AggregateSource
+import com.google.firebase.firestore.FieldPath
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
+import com.runquest.app.data.account.AccountPrefs
+import com.runquest.app.data.sync.FirestorePaths
+import com.runquest.app.data.sync.FirestorePaths.friendCode
+import com.runquest.app.data.sync.FirestorePaths.leaderboardEntries
+import com.runquest.app.data.sync.FirestorePaths.publicProfile
+import com.runquest.app.data.sync.FirestorePaths.user
+import com.runquest.app.data.sync.FirestorePaths.userCollection
+import com.runquest.app.domain.social.FriendCode
+import com.runquest.app.domain.social.LeaderboardEntry
+import kotlinx.coroutines.tasks.await
+
+data class PublicProfile(
+    val uid: String,
+    val nickname: String,
+    val level: Int,
+    val title: String,
+    val friendCode: String?,
+)
+
+enum class AddFriendResult(val message: String) {
+    ADDED("친구를 추가했습니다."),
+    INVALID_CODE("친구 코드는 6자리 영문·숫자입니다."),
+    NOT_FOUND("해당 코드의 사용자를 찾을 수 없습니다."),
+    SELF("내 코드는 추가할 수 없습니다."),
+    ALREADY("이미 친구입니다."),
+}
+
+/** 공개 프로필, 친구 코드, 친구 목록, 주간 랭킹 */
+class SocialRepository(
+    private val firestore: FirebaseFirestore,
+    private val prefs: AccountPrefs,
+) {
+    /** 클라우드에 저장된 내 닉네임·친구 코드 (없으면 null) */
+    suspend fun loadProfile(uid: String): Pair<String?, String?> {
+        val doc = firestore.user(uid).get().await()
+        return doc.getString("nickname") to doc.getString("friendCode")
+    }
+
+    /** 첫 로그인 설정: 친구 코드를 확보하고 닉네임·공개 프로필을 저장한다. 친구 코드를 반환한다. */
+    suspend fun setupProfile(uid: String, nickname: String, level: Int, title: String): String {
+        val code = prefs.friendCode?.takeIf { prefs.syncedUid == uid }
+            ?: firestore.user(uid).get().await().getString("friendCode")
+            ?: claimNewFriendCode(uid)
+        firestore.user(uid).set(mapOf("nickname" to nickname, "friendCode" to code), SetOptions.merge()).await()
+        firestore.publicProfile(uid).set(
+            mapOf("nickname" to nickname, "level" to level, "title" to title, "friendCode" to code),
+            SetOptions.merge(),
+        ).await()
+        prefs.nickname = nickname
+        prefs.friendCode = code
+        return code
+    }
+
+    /** 겹치지 않는 친구 코드를 트랜잭션으로 선점한다. */
+    private suspend fun claimNewFriendCode(uid: String): String {
+        repeat(10) {
+            val code = FriendCode.generate()
+            val ref = firestore.friendCode(code)
+            val claimed = firestore.runTransaction { tx ->
+                if (tx.get(ref).exists()) false else {
+                    tx.set(ref, mapOf("uid" to uid))
+                    true
+                }
+            }.await()
+            if (claimed) return code
+        }
+        throw IllegalStateException("친구 코드를 만들지 못했습니다. 잠시 후 다시 시도해 주세요.")
+    }
+
+    suspend fun updateNickname(uid: String, nickname: String, weekKey: String) {
+        firestore.user(uid).set(mapOf("nickname" to nickname), SetOptions.merge()).await()
+        firestore.publicProfile(uid).set(mapOf("nickname" to nickname), SetOptions.merge()).await()
+        // 이번 주 랭킹에 이미 올라가 있으면 이름도 바꾼다 (없으면 무시)
+        runCatching { firestore.leaderboardEntries(weekKey).document(uid).update("nickname", nickname).await() }
+        prefs.nickname = nickname
+    }
+
+    suspend fun addFriend(uid: String, input: String): AddFriendResult {
+        val code = FriendCode.normalize(input)
+        if (!FriendCode.isValid(code)) return AddFriendResult.INVALID_CODE
+        val friendUid = firestore.friendCode(code).get().await().getString("uid") ?: return AddFriendResult.NOT_FOUND
+        if (friendUid == uid) return AddFriendResult.SELF
+        val ref = firestore.userCollection(uid, FirestorePaths.FRIENDS).document(friendUid)
+        if (ref.get().await().exists()) return AddFriendResult.ALREADY
+        ref.set(mapOf("addedAt" to System.currentTimeMillis())).await()
+        return AddFriendResult.ADDED
+    }
+
+    suspend fun removeFriend(uid: String, friendUid: String) {
+        firestore.userCollection(uid, FirestorePaths.FRIENDS).document(friendUid).delete().await()
+    }
+
+    suspend fun friendUids(uid: String): List<String> =
+        firestore.userCollection(uid, FirestorePaths.FRIENDS).get().await().documents.map { it.id }
+
+    suspend fun friends(uid: String): List<PublicProfile> {
+        val ids = friendUids(uid)
+        return ids.chunked(WHERE_IN_LIMIT).flatMap { chunk ->
+            firestore.collection(FirestorePaths.PUBLIC_PROFILES)
+                .whereIn(FieldPath.documentId(), chunk).get().await().documents.map { d ->
+                    PublicProfile(
+                        uid = d.id,
+                        nickname = d.getString("nickname") ?: "?",
+                        level = d.getLong("level")?.toInt() ?: 1,
+                        title = d.getString("title") ?: "",
+                        friendCode = d.getString("friendCode"),
+                    )
+                }
+        }.sortedBy { it.nickname }
+    }
+
+    /** 이번 주 전체 랭킹 상위 [limit] 명 */
+    suspend fun globalLeaderboard(weekKey: String, limit: Long = 50): List<LeaderboardEntry> =
+        firestore.leaderboardEntries(weekKey)
+            .orderBy("distanceMeters", Query.Direction.DESCENDING)
+            .limit(limit)
+            .get().await().documents.map { it.toEntry() }
+
+    /** 이번 주 나와 친구들의 랭킹 */
+    suspend fun friendsLeaderboard(uid: String, weekKey: String): List<LeaderboardEntry> {
+        val ids = (friendUids(uid) + uid).distinct()
+        return ids.chunked(WHERE_IN_LIMIT).flatMap { chunk ->
+            firestore.leaderboardEntries(weekKey).whereIn(FieldPath.documentId(), chunk).get().await().documents.map { it.toEntry() }
+        }
+    }
+
+    /** 내 이번 주 항목과 전체 순위 (나보다 많이 달린 사람 수 + 1). 기록이 없으면 null. */
+    suspend fun myRank(uid: String, weekKey: String): Pair<LeaderboardEntry, Int>? {
+        val doc = firestore.leaderboardEntries(weekKey).document(uid).get().await()
+        if (!doc.exists()) return null
+        val me = doc.toEntry()
+        val ahead = firestore.leaderboardEntries(weekKey)
+            .whereGreaterThan("distanceMeters", me.distanceMeters)
+            .count().get(AggregateSource.SERVER).await().count
+        return me to (ahead.toInt() + 1)
+    }
+
+    /** 계정 삭제 시 공개 데이터(프로필·친구 코드·이번 주 랭킹)를 지운다. */
+    suspend fun deleteSocialData(uid: String, weekKey: String) {
+        val code = firestore.user(uid).get().await().getString("friendCode") ?: prefs.friendCode
+        firestore.publicProfile(uid).delete().await()
+        code?.let { runCatching { firestore.friendCode(it).delete().await() } }
+        runCatching { firestore.leaderboardEntries(weekKey).document(uid).delete().await() }
+    }
+
+    private fun com.google.firebase.firestore.DocumentSnapshot.toEntry() = LeaderboardEntry(
+        uid = id,
+        nickname = getString("nickname") ?: "?",
+        level = getLong("level")?.toInt() ?: 1,
+        distanceMeters = getDouble("distanceMeters") ?: 0.0,
+        runCount = getLong("runCount")?.toInt() ?: 0,
+        updatedAt = getLong("updatedAt") ?: 0L,
+    )
+
+    private companion object {
+        const val WHERE_IN_LIMIT = 30
+    }
+}

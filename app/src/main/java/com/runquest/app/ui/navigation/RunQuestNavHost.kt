@@ -23,6 +23,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.runquest.app.ui.account.AccountScreen
 import com.runquest.app.ui.character.CharacterScreen
 import com.runquest.app.ui.history.HistoryScreen
 import com.runquest.app.ui.history.RunDetailScreen
@@ -39,6 +40,7 @@ private enum class Tab(val route: String, val label: String, val icon: ImageVect
 }
 
 private const val RUN_DETAIL = "history/{runId}"
+private const val ACCOUNT = "account"
 
 @Composable
 fun RunQuestNavHost() {
@@ -72,7 +74,13 @@ fun RunQuestNavHost() {
     ) { padding ->
         NavHost(navController, startDestination = Tab.RUN.route, modifier = Modifier.padding(padding)) {
             composable(Tab.RUN.route) { RunScreen() }
-            composable(Tab.CHARACTER.route) { CharacterScreen(onOpenInventory = { navigateToTab(Tab.INVENTORY) }) }
+            composable(Tab.CHARACTER.route) {
+                CharacterScreen(
+                    onOpenInventory = { navigateToTab(Tab.INVENTORY) },
+                    onOpenAccount = { navController.navigate(ACCOUNT) },
+                )
+            }
+            composable(ACCOUNT) { AccountScreen(onBack = { navController.popBackStack() }) }
             composable(Tab.QUEST.route) { QuestScreen() }
             composable(Tab.HISTORY.route) {
                 HistoryScreen(onOpenRun = { id -> navController.navigate("history/$id") })

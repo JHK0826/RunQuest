@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
-import com.runquest.app.ui.navigation.RunQuestNavHost
+import com.runquest.app.ui.navigation.AppRoot
 import com.runquest.app.ui.theme.RunQuestTheme
 
 class MainActivity : ComponentActivity() {
@@ -18,7 +18,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             RunQuestTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    RunQuestNavHost()
+                    AppRoot()
                 }
             }
         }

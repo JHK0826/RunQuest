@@ -30,6 +30,12 @@ interface RunDao {
 
     @Query("DELETE FROM runs WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("SELECT * FROM runs WHERE id = :id")
+    suspend fun getById(id: Long): RunEntity?
+
+    @Query("DELETE FROM runs")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -39,6 +45,9 @@ interface CharacterDao {
 
     @Query("SELECT * FROM character WHERE id = 1")
     suspend fun get(): CharacterEntity?
+
+    @Query("DELETE FROM character")
+    suspend fun deleteAll()
 
     @Upsert
     suspend fun upsert(character: CharacterEntity)
@@ -63,6 +72,12 @@ interface ProgressDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAchievements(items: List<AchievementEntity>)
+
+    @Query("DELETE FROM quest_completions")
+    suspend fun deleteAllQuestCompletions()
+
+    @Query("DELETE FROM achievements")
+    suspend fun deleteAllAchievements()
 }
 
 @Dao
@@ -78,6 +93,18 @@ interface ItemDao {
 
     @Query("SELECT * FROM items WHERE equipped = 1")
     suspend fun getEquipped(): List<ItemEntity>
+
+    @Query("SELECT * FROM items ORDER BY id")
+    suspend fun getAll(): List<ItemEntity>
+
+    @Query("SELECT * FROM items WHERE id IN (:ids)")
+    suspend fun getByIds(ids: List<Long>): List<ItemEntity>
+
+    @Query("SELECT * FROM items WHERE sourceRunId = :runId")
+    suspend fun getByRun(runId: Long): List<ItemEntity>
+
+    @Query("DELETE FROM items")
+    suspend fun deleteAll()
 
     @Insert
     suspend fun insertAll(items: List<ItemEntity>)

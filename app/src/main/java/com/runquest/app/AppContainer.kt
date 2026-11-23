@@ -1,25 +1,69 @@
 package com.runquest.app
 
 import android.content.Context
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.runquest.app.data.account.AccountPrefs
+import com.runquest.app.data.account.AuthRepository
 import com.runquest.app.data.db.AppDatabase
 import com.runquest.app.data.location.LocationClient
 import com.runquest.app.data.repository.CharacterRepository
 import com.runquest.app.data.repository.ItemRepository
 import com.runquest.app.data.repository.RunRepository
+import com.runquest.app.data.social.SocialRepository
+import com.runquest.app.data.sync.CloudSync
+import com.runquest.app.data.sync.CloudSyncRepository
+import com.runquest.app.data.sync.FirestoreCloudSync
+import com.runquest.app.data.sync.LocalDataStore
+import com.runquest.app.data.sync.NoOpCloudSync
 import com.runquest.app.domain.FilterConfig
 import com.runquest.app.domain.RandomLootRoller
 import com.runquest.app.service.TrackingController
 import com.runquest.app.service.TrackingManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+/** Firebase 가 설정된 빌드에서만 만들어지는 계정·동기화·소셜 구성 요소 */
+class FirebaseServices(
+    val auth: FirebaseAuth,
+    val firestore: FirebaseFirestore,
+    val cloudSync: CloudSync,
+    val syncRepository: CloudSyncRepository,
+    val socialRepository: SocialRepository,
+)
 
 /** 간단한 수동 의존성 주입 컨테이너. 앱 전체에서 하나만 존재한다. */
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
 
+    /** 앱 수명 동안 살아 있는 백그라운드 작업용 (클라우드 반영 등) */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     val database: AppDatabase by lazy { AppDatabase.create(appContext) }
     val locationClient: LocationClient by lazy { LocationClient(appContext) }
-    val runRepository: RunRepository by lazy { RunRepository(database) }
-    val characterRepository: CharacterRepository by lazy { CharacterRepository(database) }
-    val itemRepository: ItemRepository by lazy { ItemRepository(database) }
+
+    val accountPrefs: AccountPrefs by lazy { AccountPrefs(appContext) }
+    val authRepository: AuthRepository by lazy { AuthRepository(appContext) }
+    val localDataStore: LocalDataStore by lazy { LocalDataStore(database) }
+
+    /** google-services.json 없이 빌드했으면 null ("로컬 전용 모드") */
+    val firebase: FirebaseServices? by lazy {
+        val auth = authRepository.auth ?: return@lazy null
+        val firestore = FirebaseFirestore.getInstance()
+        FirebaseServices(
+            auth = auth,
+            firestore = firestore,
+            cloudSync = FirestoreCloudSync(firestore, auth, localDataStore, accountPrefs, appScope),
+            syncRepository = CloudSyncRepository(firestore, localDataStore, accountPrefs),
+            socialRepository = SocialRepository(firestore, accountPrefs),
+        )
+    }
+    private val cloudSync: CloudSync get() = firebase?.cloudSync ?: NoOpCloudSync
+
+    val runRepository: RunRepository by lazy { RunRepository(database, cloudSync) }
+    val characterRepository: CharacterRepository by lazy { CharacterRepository(database, cloudSync) }
+    val itemRepository: ItemRepository by lazy { ItemRepository(database, cloudSync) }
 
     val trackingManager: TrackingManager by lazy {
         TrackingManager(FilterConfig(allowMock = BuildConfig.ALLOW_MOCK_LOCATION), RandomLootRoller())

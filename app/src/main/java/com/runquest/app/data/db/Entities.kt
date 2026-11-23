@@ -10,11 +10,15 @@ import com.runquest.app.domain.CharacterStats
 import com.runquest.app.domain.Item
 import com.runquest.app.domain.Rarity
 import com.runquest.app.domain.Sex
+import com.runquest.app.domain.model.LatLng
 import com.runquest.app.domain.model.RunSummary
+import java.util.UUID
 
-@Entity(tableName = "runs")
+@Entity(tableName = "runs", indices = [Index(value = ["uuid"], unique = true)])
 data class RunEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** 기기 간 고유 ID (DB v4). 클라우드 문서 ID 로 쓴다. */
+    @ColumnInfo(defaultValue = "") val uuid: String = UUID.randomUUID().toString(),
     val startedAt: Long,
     val endedAt: Long,
     val distanceMeters: Double,
@@ -104,9 +108,11 @@ data class AchievementEntity(
 )
 
 /** 보유 아이템 (DB v3). 기록을 지워도 아이템은 남도록 runs 와 외래키를 걸지 않는다. */
-@Entity(tableName = "items", indices = [Index("equipped")])
+@Entity(tableName = "items", indices = [Index("equipped"), Index(value = ["uuid"], unique = true)])
 data class ItemEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** 기기 간 고유 ID (DB v4). 클라우드 문서 ID 로 쓴다. */
+    @ColumnInfo(defaultValue = "") val uuid: String = UUID.randomUUID().toString(),
     val templateId: String,
     /** [Rarity] 의 이름 */
     val rarity: String,
@@ -119,6 +125,8 @@ data class ItemEntity(
     val equipped: Boolean = false,
     val acquiredAt: Long,
     val sourceRunId: Long? = null,
+    /** 얻은 러닝의 uuid (DB v4). 클라우드에서 내려받을 때 sourceRunId 를 다시 연결하는 데 쓴다. */
+    val sourceRunUuid: String? = null,
 ) {
     fun toItem() = Item(
         id = id,
@@ -132,3 +140,18 @@ data class ItemEntity(
         sourceRunId = sourceRunId,
     )
 }
+
+/** 저장된 경로 좌표를 구간별 목록으로 묶는다 (segment, seq 순). */
+fun List<RunPointEntity>.toSegments(): List<List<LatLng>> =
+    groupBy { it.segment }
+        .toSortedMap()
+        .values
+        .map { points -> points.sortedBy { it.seq }.map { LatLng(it.latitude, it.longitude) } }
+
+/** 구간별 경로를 저장용 좌표 행으로 펼친다. */
+fun List<List<LatLng>>.toPointEntities(runId: Long): List<RunPointEntity> =
+    flatMapIndexed { segIndex, segment ->
+        segment.mapIndexed { i, p ->
+            RunPointEntity(runId = runId, segment = segIndex, seq = i, latitude = p.latitude, longitude = p.longitude)
+        }
+    }

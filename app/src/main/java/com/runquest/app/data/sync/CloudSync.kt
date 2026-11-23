@@ -1,0 +1,27 @@
+package com.runquest.app.data.sync
+
+/**
+ * 로컬 DB 가 바뀔 때 클라우드에 반영하는 통로.
+ * 저장소(Run/Item/CharacterRepository)는 로컬 작업을 마친 뒤 이 메서드를 부른다.
+ * 실제 전송은 백그라운드에서 하고, 오프라인이면 Firestore 가 모아 두었다가 연결되면 보낸다.
+ * Firebase 가 설정되지 않은 빌드에서는 [NoOpCloudSync] 가 쓰인다.
+ */
+interface CloudSync {
+    fun runSaved(runId: Long)
+    fun runDeleted(runUuid: String)
+    fun itemsChanged(itemIds: List<Long>)
+    fun itemDeleted(itemUuid: String)
+    fun characterChanged()
+
+    /** 이번 주 랭킹 항목과 공개 프로필(레벨)을 다시 계산해 올린다. */
+    fun refreshStats()
+}
+
+object NoOpCloudSync : CloudSync {
+    override fun runSaved(runId: Long) = Unit
+    override fun runDeleted(runUuid: String) = Unit
+    override fun itemsChanged(itemIds: List<Long>) = Unit
+    override fun itemDeleted(itemUuid: String) = Unit
+    override fun characterChanged() = Unit
+    override fun refreshStats() = Unit
+}

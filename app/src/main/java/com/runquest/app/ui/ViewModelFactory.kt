@@ -7,7 +7,10 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.runquest.app.AppContainer
 import com.runquest.app.RunQuestApplication
+import com.runquest.app.ui.account.AccountViewModel
+import com.runquest.app.ui.account.SessionViewModel
 import com.runquest.app.ui.character.CharacterViewModel
+import com.runquest.app.ui.social.LeaderboardViewModel
 import com.runquest.app.ui.history.HistoryViewModel
 import com.runquest.app.ui.inventory.InventoryViewModel
 import com.runquest.app.ui.quest.QuestViewModel
@@ -28,6 +31,15 @@ object AppViewModelFactory {
             CharacterViewModel(c.characterRepository, c.runRepository, c.itemRepository)
         }
         initializer { InventoryViewModel(container().itemRepository, container().characterRepository) }
+        initializer {
+            val c = container()
+            SessionViewModel(c.authRepository, c.firebase, c.localDataStore)
+        }
+        initializer {
+            val c = container()
+            AccountViewModel(c.authRepository, c.firebase, c.accountPrefs, c.localDataStore)
+        }
+        initializer { LeaderboardViewModel(container().authRepository, container().firebase) }
         initializer { QuestViewModel(container().characterRepository, container().runRepository) }
     }
 }

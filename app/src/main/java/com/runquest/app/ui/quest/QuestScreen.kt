@@ -15,6 +15,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import com.runquest.app.ui.social.LeaderboardScreen
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -35,8 +41,21 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+/** 퀘스트 탭: 퀘스트·업적 | 주간 랭킹 */
 @Composable
-fun QuestScreen(viewModel: QuestViewModel = viewModel(factory = AppViewModelFactory.instance)) {
+fun QuestScreen() {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    Column {
+        TabRow(selectedTabIndex = tab) {
+            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("퀘스트") })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("랭킹") })
+        }
+        if (tab == 0) QuestList() else LeaderboardScreen()
+    }
+}
+
+@Composable
+private fun QuestList(viewModel: QuestViewModel = viewModel(factory = AppViewModelFactory.instance)) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

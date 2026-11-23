@@ -7,7 +7,10 @@ import com.runquest.app.data.db.CharacterEntity
 import com.runquest.app.data.db.ItemEntity
 import com.runquest.app.data.db.QuestCompletionEntity
 import com.runquest.app.data.db.RunEntity
-import com.runquest.app.data.db.RunPointEntity
+import com.runquest.app.data.db.toPointEntities
+import com.runquest.app.data.db.toSegments
+import com.runquest.app.data.sync.CloudSync
+import com.runquest.app.data.sync.NoOpCloudSync
 import com.runquest.app.domain.CalorieCalculator
 import com.runquest.app.domain.CompletedRun
 import com.runquest.app.domain.Drop
@@ -25,6 +28,7 @@ import java.time.ZoneId
  */
 class RunRepository(
     private val db: AppDatabase,
+    private val cloudSync: CloudSync = NoOpCloudSync,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
     private val runDao = db.runDao()
@@ -36,17 +40,22 @@ class RunRepository(
 
     fun observeRun(id: Long): Flow<RunEntity?> = runDao.observeById(id)
 
-    suspend fun getRoute(runId: Long): List<List<LatLng>> =
-        runDao.getPoints(runId)
-            .groupBy { it.segment }
-            .toSortedMap()
-            .values
-            .map { points -> points.map { LatLng(it.latitude, it.longitude) } }
+    suspend fun getRoute(runId: Long): List<List<LatLng>> = runDao.getPoints(runId).toSegments()
 
-    suspend fun deleteRun(id: Long) = runDao.delete(id)
+    suspend fun deleteRun(id: Long) {
+        val uuid = runDao.getById(id)?.uuid ?: return
+        runDao.delete(id)
+        cloudSync.runDeleted(uuid)
+    }
 
-    /** 러닝을 저장하고 보상을 지급한 뒤 결과를 반환한다. 하나의 트랜잭션으로 처리한다. */
-    suspend fun saveRun(run: CompletedRun): RewardOutcome = db.withTransaction {
+    /** 러닝을 저장하고 보상을 지급한 뒤 결과를 반환한다. 하나의 트랜잭션으로 처리하고, 끝나면 클라우드에 반영한다. */
+    suspend fun saveRun(run: CompletedRun): RewardOutcome {
+        val (outcome, runId) = saveRunLocally(run)
+        cloudSync.runSaved(runId)
+        return outcome
+    }
+
+    private suspend fun saveRunLocally(run: CompletedRun): Pair<RewardOutcome, Long> = db.withTransaction {
         val xp = ExperienceCalculator.calculate(run.distanceMeters, run.activeMillis)
         val character = characterDao.get() ?: CharacterEntity()
         // 저장 시점의 몸무게로 계산해 기록에 고정한다 (나중에 몸무게를 바꿔도 과거 기록은 유지).
@@ -70,6 +79,7 @@ class RunRepository(
                 itemsFound = newItems.size,
             ),
         )
+        val runUuid = runDao.getById(runId)?.uuid
         itemDao.insertAll(
             newItems.map {
                 ItemEntity(
@@ -82,16 +92,11 @@ class RunRepository(
                     willpower = it.stats.willpower,
                     acquiredAt = run.endedAt,
                     sourceRunId = runId,
+                    sourceRunUuid = runUuid,
                 )
             },
         )
-        runDao.insertPoints(
-            run.segments.flatMapIndexed { segIndex, segment ->
-                segment.mapIndexed { i, p ->
-                    RunPointEntity(runId = runId, segment = segIndex, seq = i, latitude = p.latitude, longitude = p.longitude)
-                }
-            },
-        )
+        runDao.insertPoints(run.segments.toPointEntities(runId))
 
         val now = Instant.ofEpochMilli(run.endedAt)
         val outcome = RewardCalculator.compute(
@@ -113,6 +118,6 @@ class RunRepository(
         )
         progressDao.insertAchievements(outcome.newAchievements.map { AchievementEntity(it.id, run.endedAt) })
         characterDao.upsert(character.copy(totalXp = outcome.totalXpAfter, gold = character.gold + gold))
-        outcome
+        outcome to runId
     }
 }

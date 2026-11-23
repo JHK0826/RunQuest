@@ -5,6 +5,12 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// Firebase(계정·동기화·랭킹)는 app/google-services.json 이 있을 때만 켠다.
+// 파일이 없으면 플러그인을 적용하지 않고, 앱은 "로컬 전용 모드"로 동작한다. (README "Firebase 설정" 참고)
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 /**
  * 버전 관리 (Semantic Versioning).
  * 릴리스할 때는 appVersionName 만 올린다. versionCode 는 major×10000 + minor×100 + patch 로 자동 계산된다.
@@ -78,6 +84,13 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.osmdroid.android)
+
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
 
     debugImplementation(libs.androidx.ui.tooling)
 
