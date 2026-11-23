@@ -1,0 +1,354 @@
+package com.runquest.app.ui.run
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.runquest.app.domain.ExperienceCalculator
+import com.runquest.app.domain.Formatters
+import com.runquest.app.domain.RewardOutcome
+import com.runquest.app.domain.TrackingStatus
+import com.runquest.app.ui.AppViewModelFactory
+import com.runquest.app.ui.components.RouteMap
+import com.runquest.app.ui.components.SectionCard
+import com.runquest.app.ui.components.StatItem
+import com.runquest.app.ui.components.XpBar
+import com.runquest.app.ui.theme.Danger
+import com.runquest.app.ui.theme.Gold
+import java.util.Locale
+
+private val requiredPermissions: Array<String> = buildList {
+    add(Manifest.permission.ACCESS_FINE_LOCATION)
+    add(Manifest.permission.ACCESS_COARSE_LOCATION)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
+}.toTypedArray()
+
+private fun Context.hasFineLocation() =
+    ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+@Composable
+fun RunScreen(viewModel: RunViewModel = viewModel(factory = AppViewModelFactory.instance)) {
+    val context = LocalContext.current
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val result by viewModel.result.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
+
+    var hasPermission by remember { mutableStateOf(context.hasFineLocation()) }
+    var askedOnce by rememberSaveable { mutableStateOf(false) }
+    var confirmStop by remember { mutableStateOf(false) }
+
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        askedOnce = true
+        hasPermission = context.hasFineLocation()
+    }
+
+    val tracking = state.tracking
+    val idle = tracking.status == TrackingStatus.IDLE
+
+    // 대기 화면에서는 현재 좌표를 미리 보여준다.
+    DisposableEffect(hasPermission, idle) {
+        if (hasPermission && idle) viewModel.startPreview()
+        onDispose { viewModel.stopPreview() }
+    }
+
+    if (!hasPermission) {
+        PermissionRequest(denied = askedOnce, onRequest = { launcher.launch(requiredPermissions) })
+        return
+    }
+
+    val currentLocation = tracking.lastLocation ?: state.preview?.latLng
+    val accuracy = tracking.lastAccuracyMeters ?: state.preview?.accuracyMeters
+
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            RouteMap(
+                segments = tracking.segments,
+                currentLocation = currentLocation,
+                modifier = Modifier.fillMaxSize(),
+                followLocation = true,
+            )
+            GpsChip(
+                accuracy = accuracy,
+                weak = tracking.weakSignal || currentLocation == null,
+                modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
+            )
+        }
+
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (idle) {
+                SectionCard {
+                    Text("다음 레벨까지", style = MaterialTheme.typography.labelLarge)
+                    XpBar(state.levelInfo)
+                }
+                CoordinateCard(currentLocation?.latitude, currentLocation?.longitude, accuracy)
+            } else {
+                LiveStats(state)
+            }
+
+            ControlButtons(
+                status = tracking.status,
+                saving = state.saving,
+                enabled = currentLocation != null || !idle,
+                onStart = viewModel::start,
+                onPause = viewModel::pause,
+                onResume = viewModel::resume,
+                onStop = { confirmStop = true },
+            )
+        }
+    }
+
+    if (confirmStop) {
+        AlertDialog(
+            onDismissRequest = { confirmStop = false },
+            title = { Text("모험을 마칠까요?") },
+            text = { Text("${Formatters.km(tracking.distanceMeters)} km 를 달렸습니다. 기록을 저장하고 보상을 받습니다.") },
+            confirmButton = {
+                TextButton(onClick = { confirmStop = false; viewModel.stop() }) { Text("종료") }
+            },
+            dismissButton = { TextButton(onClick = { confirmStop = false }) { Text("계속 달리기") } },
+        )
+    }
+
+    result?.let { RewardDialog(it, onDismiss = viewModel::dismissResult) }
+
+    message?.let {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissMessage,
+            text = { Text(it) },
+            confirmButton = { TextButton(onClick = viewModel::dismissMessage) { Text("확인") } },
+        )
+    }
+}
+
+@Composable
+private fun PermissionRequest(denied: Boolean, onRequest: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(Icons.Default.LocationOn, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(16.dp))
+        Text("위치 권한이 필요해요", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "달린 거리와 속도를 GPS 로 측정해 캐릭터의 경험치로 바꿉니다.\n" +
+                "'정확한 위치'를 허용해 주세요. 알림 권한은 화면이 꺼져도 기록이 계속되는 것을 보여주는 데 사용됩니다.",
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (denied) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "권한이 거부되었습니다. 다시 요청해도 창이 뜨지 않으면 설정 > 앱 > RunQuest > 권한에서 허용해 주세요.",
+                textAlign = TextAlign.Center,
+                color = Danger,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = onRequest) { Text("권한 허용하기") }
+    }
+}
+
+@Composable
+private fun GpsChip(accuracy: Float?, weak: Boolean, modifier: Modifier = Modifier) {
+    val (text, color) = when {
+        accuracy == null -> "GPS 검색 중…" to Color(0xFF8E8E93)
+        weak -> "GPS 약함 (±${accuracy.toInt()}m)" to Danger
+        accuracy <= 10f -> "GPS 좋음 (±${accuracy.toInt()}m)" to Color(0xFF34C759)
+        else -> "GPS 보통 (±${accuracy.toInt()}m)" to Gold
+    }
+    Row(
+        modifier.background(Color(0xCC000000), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(8.dp).background(color, RoundedCornerShape(50)))
+        Spacer(Modifier.size(6.dp))
+        Text(text, color = Color.White, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+private fun CoordinateCard(lat: Double?, lng: Double?, accuracy: Float?) {
+    SectionCard {
+        Text("현재 위치", style = MaterialTheme.typography.labelLarge)
+        if (lat == null || lng == null) {
+            Text("위치를 찾는 중입니다… 실외에서 잠시 기다려 주세요.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Text(
+                String.format(Locale.US, "위도 %.6f · 경도 %.6f", lat, lng),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+            )
+            accuracy?.let {
+                Text("정확도 ±${it.toInt()}m", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveStats(state: RunUiState) {
+    val t = state.tracking
+    val xpPreview = ExperienceCalculator.calculate(t.distanceMeters, t.activeMillis)
+    SectionCard {
+        Text(
+            if (t.status == TrackingStatus.PAUSED) "⏸ 일시정지" else "🏃 달리는 중",
+            style = MaterialTheme.typography.labelLarge,
+            color = if (t.status == TrackingStatus.PAUSED) Gold else MaterialTheme.colorScheme.primary,
+        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.Center) {
+            Text(Formatters.km(t.distanceMeters), fontSize = 56.sp, fontWeight = FontWeight.Black)
+            Text(" km", fontSize = 20.sp, modifier = Modifier.padding(bottom = 10.dp))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            StatItem(Formatters.duration(t.activeMillis), "시간")
+            StatItem(Formatters.pace(t.paceSecPerKm), "페이스")
+            StatItem("+${xpPreview.totalXp}", "예상 XP (${xpPreview.band.label} ×${xpPreview.band.multiplier})")
+        }
+        if (t.flaggedDistanceMeters > 0 || t.rejectedPoints > 0) {
+            HorizontalDivider()
+            Text(
+                buildString {
+                    append("필터링된 좌표 ${t.rejectedPoints}개")
+                    if (t.flaggedDistanceMeters > 0) {
+                        append(" · 비정상 속도 구간 ${t.flaggedDistanceMeters.toInt()}m 제외")
+                    }
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (t.flaggedDistanceMeters > 0) Danger else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ControlButtons(
+    status: TrackingStatus,
+    saving: Boolean,
+    enabled: Boolean,
+    onStart: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onStop: () -> Unit,
+) {
+    val big = Modifier.height(56.dp)
+    when {
+        saving -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            CircularProgressIndicator()
+        }
+        status == TrackingStatus.IDLE -> Button(
+            onClick = onStart,
+            enabled = enabled,
+            modifier = big.fillMaxWidth(),
+        ) {
+            Icon(Icons.AutoMirrored.Filled.DirectionsRun, null)
+            Spacer(Modifier.size(8.dp))
+            Text(if (enabled) "모험 시작" else "GPS 대기 중…", fontSize = 18.sp)
+        }
+        else -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (status == TrackingStatus.RUNNING) {
+                OutlinedButton(onClick = onPause, modifier = big.weight(1f)) {
+                    Icon(Icons.Default.Pause, null); Spacer(Modifier.size(6.dp)); Text("일시정지")
+                }
+            } else {
+                Button(onClick = onResume, modifier = big.weight(1f)) {
+                    Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.size(6.dp)); Text("재개")
+                }
+            }
+            Button(
+                onClick = onStop,
+                modifier = big.weight(1f),
+                colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = Color.White),
+            ) {
+                Icon(Icons.Default.Stop, null); Spacer(Modifier.size(6.dp)); Text("종료")
+            }
+        }
+    }
+}
+
+@Composable
+private fun RewardDialog(outcome: RewardOutcome, onDismiss: () -> Unit) {
+    val xp = outcome.runXp
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (outcome.leveledUp) "🎉 레벨 업! Lv.${outcome.levelBefore} → Lv.${outcome.levelAfter}" else "⚔️ 모험 완료!") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("${Formatters.km(xp.distanceMeters)} km · 페이스 ${Formatters.pace(xp.paceSecPerKm)}")
+                Text(
+                    "기본 ${xp.baseXp} XP × ${xp.band.multiplier} (${xp.band.label}) = +${xp.totalXp} XP",
+                    fontWeight = FontWeight.Medium,
+                )
+                if (outcome.completedQuests.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("퀘스트 완료", style = MaterialTheme.typography.labelLarge)
+                    outcome.completedQuests.forEach { Text("✅ ${it.title}  +${it.rewardXp} XP") }
+                }
+                if (outcome.newAchievements.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("업적 해금", style = MaterialTheme.typography.labelLarge)
+                    outcome.newAchievements.forEach { Text("${it.emoji} ${it.title} — ${it.description}") }
+                }
+                HorizontalDivider()
+                Text("총 획득 +${outcome.xpGained} XP", fontWeight = FontWeight.Bold, color = Gold)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("확인") } },
+    )
+}

@@ -1,0 +1,123 @@
+package com.runquest.app.domain
+
+import com.runquest.app.domain.model.RunSummary
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+class QuestAndRewardTest {
+    private val zone = ZoneId.of("Asia/Seoul")
+
+    private fun at(y: Int, mo: Int, d: Int, h: Int = 8) =
+        LocalDateTime.of(y, mo, d, h, 0).atZone(zone).toInstant()
+
+    private fun run(id: Long, y: Int, mo: Int, d: Int, meters: Double, minutes: Int, xp: Int = 0): RunSummary {
+        val start = at(y, mo, d).toEpochMilli()
+        return RunSummary(id, start, start + minutes * 60_000L, meters, minutes * 60_000L, xp)
+    }
+
+    private fun quest(id: String) = QuestCatalog.all.first { it.id == id }
+
+    @Test
+    fun `기간 키`() {
+        val mon = at(2026, 11, 23) // 2026-11-23 은 월요일
+        assertEquals("D2026-11-23", QuestEngine.periodKey(QuestPeriod.DAILY, mon, zone))
+        assertEquals("W2026-48", QuestEngine.periodKey(QuestPeriod.WEEKLY, mon, zone))
+        assertEquals("W2026-48", QuestEngine.periodKey(QuestPeriod.WEEKLY, at(2026, 11, 29, 23), zone))
+    }
+
+    @Test
+    fun `일일 퀘스트는 오늘 기록만 집계`() {
+        val runs = listOf(run(1, 2026, 11, 22, 5_000.0, 30), run(2, 2026, 11, 23, 600.0, 4))
+        val p = QuestEngine.progress(quest("daily_warmup"), runs, at(2026, 11, 23, 12), zone)
+        assertEquals(600.0, p.current, 0.0)
+        assertFalse(p.completed)
+    }
+
+    @Test
+    fun `주간 퀘스트는 월요일부터 집계`() {
+        val runs = listOf(
+            run(1, 2026, 11, 22, 900.0, 6), // 지난 주 일요일 — 제외
+            run(2, 2026, 11, 23, 800.0, 5),
+            run(3, 2026, 11, 25, 700.0, 5),
+            run(4, 2026, 11, 26, 300.0, 3), // 500m 미만 — 횟수 제외
+        )
+        val p = QuestEngine.progress(quest("weekly_3runs"), runs, at(2026, 11, 27), zone)
+        assertEquals(2.0, p.current, 0.0)
+    }
+
+    @Test
+    fun `페이스 퀘스트`() {
+        val fast = listOf(run(1, 2026, 11, 23, 2_000.0, 12)) // 6'00"
+        val slow = listOf(run(1, 2026, 11, 23, 2_000.0, 16)) // 8'00"
+        val q = quest("daily_speed")
+        assertTrue(QuestEngine.progress(q, fast, at(2026, 11, 23, 12), zone).completed)
+        assertFalse(QuestEngine.progress(q, slow, at(2026, 11, 23, 12), zone).completed)
+    }
+
+    @Test
+    fun `연속 일수`() {
+        val runs = listOf(
+            run(1, 2026, 11, 1, 1.0, 1), run(2, 2026, 11, 2, 1.0, 1), run(3, 2026, 11, 2, 1.0, 1),
+            run(4, 2026, 11, 3, 1.0, 1), run(5, 2026, 11, 5, 1.0, 1),
+        )
+        assertEquals(3, PlayerRecords.longestStreak(runs, zone))
+    }
+
+    @Test
+    fun `러닝 종료 보상 - 퀘스트 완료 레벨업 업적`() {
+        val now = at(2026, 11, 23, 9)
+        val newRun = run(1, 2026, 11, 23, 2_000.0, 11) // 2km, 5'30" → ×1.3 → 260 XP
+        val runXp = ExperienceCalculator.calculate(newRun.distanceMeters, newRun.activeMillis)
+        val outcome = RewardCalculator.compute(
+            runXp = runXp,
+            totalXpBefore = 0,
+            allRuns = listOf(newRun),
+            completedQuestKeys = emptySet(),
+            unlockedAchievements = emptySet(),
+            now = now,
+            zone = zone,
+        )
+        assertEquals(260, outcome.runXp.totalXp)
+        // 워밍업(30) + 스피드(50). 15분 미만이므로 daily_15min 은 미완료
+        assertEquals(setOf("daily_warmup", "daily_speed"), outcome.completedQuests.map { it.id }.toSet())
+        assertEquals(80, outcome.questXp)
+        assertEquals(340, outcome.totalXpAfter)
+        assertEquals(1, outcome.levelBefore)
+        assertEquals(3, outcome.levelAfter) // 250 ≤ 340 < 450
+        assertTrue(outcome.leveledUp)
+        assertEquals(setOf("first_run", "pace_6"), outcome.newAchievements.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `같은 기간에 이미 받은 퀘스트 보상은 중복 지급하지 않음`() {
+        val now = at(2026, 11, 23, 9)
+        val runs = listOf(run(1, 2026, 11, 23, 1_500.0, 12), run(2, 2026, 11, 23, 1_000.0, 9))
+        val outcome = RewardCalculator.compute(
+            runXp = ExperienceCalculator.calculate(1_000.0, 9 * 60_000L),
+            totalXpBefore = 500,
+            allRuns = runs,
+            completedQuestKeys = setOf("daily_warmup" to "D2026-11-23"),
+            unlockedAchievements = setOf("first_run"),
+            now = now,
+            zone = zone,
+        )
+        assertFalse(outcome.completedQuests.any { it.id == "daily_warmup" })
+        // 누적 21분 → daily_15min 새로 완료
+        assertTrue(outcome.completedQuests.any { it.id == "daily_15min" })
+        assertFalse(outcome.newAchievements.any { it.id == "first_run" })
+    }
+
+    @Test
+    fun `캐릭터 능력치`() {
+        val stats = CharacterStats.from(PlayerRecords(totalDistanceMeters = 12_400.0, longestRunMeters = 5_000.0,
+            bestPaceSecPerKm = 330.0, longestStreakDays = 2, runCount = 4, level = 3))
+        assertEquals(10 + 12 + 3, stats.strength)
+        assertEquals(10 + 15 + 3, stats.endurance)
+        assertEquals(10 + 27 + 3, stats.agility)
+        assertEquals(10 + 6 + 4 + 3, stats.willpower)
+    }
+}

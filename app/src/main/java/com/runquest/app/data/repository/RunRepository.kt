@@ -1,0 +1,88 @@
+package com.runquest.app.data.repository
+
+import androidx.room.withTransaction
+import com.runquest.app.data.db.AchievementEntity
+import com.runquest.app.data.db.AppDatabase
+import com.runquest.app.data.db.CharacterEntity
+import com.runquest.app.data.db.QuestCompletionEntity
+import com.runquest.app.data.db.RunEntity
+import com.runquest.app.data.db.RunPointEntity
+import com.runquest.app.domain.CompletedRun
+import com.runquest.app.domain.ExperienceCalculator
+import com.runquest.app.domain.RewardCalculator
+import com.runquest.app.domain.RewardOutcome
+import com.runquest.app.domain.model.LatLng
+import kotlinx.coroutines.flow.Flow
+import java.time.Instant
+import java.time.ZoneId
+
+/**
+ * 러닝 기록 저장과 보상(경험치·퀘스트·업적) 지급을 담당한다.
+ * 보상 계산 로직 자체는 도메인의 [RewardCalculator] 에 있고, 여기서는 DB 반영만 한다.
+ */
+class RunRepository(
+    private val db: AppDatabase,
+    private val zone: () -> ZoneId = { ZoneId.systemDefault() },
+) {
+    private val runDao = db.runDao()
+    private val characterDao = db.characterDao()
+    private val progressDao = db.progressDao()
+
+    fun observeRuns(): Flow<List<RunEntity>> = runDao.observeAll()
+
+    fun observeRun(id: Long): Flow<RunEntity?> = runDao.observeById(id)
+
+    suspend fun getRoute(runId: Long): List<List<LatLng>> =
+        runDao.getPoints(runId)
+            .groupBy { it.segment }
+            .toSortedMap()
+            .values
+            .map { points -> points.map { LatLng(it.latitude, it.longitude) } }
+
+    suspend fun deleteRun(id: Long) = runDao.delete(id)
+
+    /** 러닝을 저장하고 보상을 지급한 뒤 결과를 반환한다. 하나의 트랜잭션으로 처리한다. */
+    suspend fun saveRun(run: CompletedRun): RewardOutcome = db.withTransaction {
+        val xp = ExperienceCalculator.calculate(run.distanceMeters, run.activeMillis)
+        val runId = runDao.insert(
+            RunEntity(
+                startedAt = run.startedAt,
+                endedAt = run.endedAt,
+                distanceMeters = run.distanceMeters,
+                activeMillis = run.activeMillis,
+                xpEarned = xp.totalXp,
+                paceMultiplier = xp.band.multiplier,
+                rejectedPoints = run.rejectedPoints,
+                flaggedDistanceMeters = run.flaggedDistanceMeters,
+            ),
+        )
+        runDao.insertPoints(
+            run.segments.flatMapIndexed { segIndex, segment ->
+                segment.mapIndexed { i, p ->
+                    RunPointEntity(runId = runId, segment = segIndex, seq = i, latitude = p.latitude, longitude = p.longitude)
+                }
+            },
+        )
+
+        val character = characterDao.get() ?: CharacterEntity()
+        val now = Instant.ofEpochMilli(run.endedAt)
+        val outcome = RewardCalculator.compute(
+            runXp = xp,
+            totalXpBefore = character.totalXp,
+            allRuns = runDao.getAll().map { it.toSummary() },
+            completedQuestKeys = progressDao.getQuestCompletions().map { it.questId to it.periodKey }.toSet(),
+            unlockedAchievements = progressDao.getAchievements().map { it.id }.toSet(),
+            now = now,
+            zone = zone(),
+        )
+
+        progressDao.insertQuestCompletions(
+            outcome.completedQuests.map {
+                QuestCompletionEntity(it.id, outcome.completedQuestKeys.getValue(it.id), run.endedAt, it.rewardXp)
+            },
+        )
+        progressDao.insertAchievements(outcome.newAchievements.map { AchievementEntity(it.id, run.endedAt) })
+        characterDao.upsert(character.copy(totalXp = outcome.totalXpAfter))
+        outcome
+    }
+}
