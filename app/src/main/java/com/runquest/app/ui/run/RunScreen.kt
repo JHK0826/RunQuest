@@ -52,14 +52,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import kotlinx.coroutines.delay
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.runquest.app.domain.CalorieCalculator
+import com.runquest.app.domain.Drop
 import com.runquest.app.domain.ExperienceCalculator
 import com.runquest.app.domain.Formatters
 import com.runquest.app.domain.RewardOutcome
 import com.runquest.app.domain.TrackingStatus
 import com.runquest.app.ui.AppViewModelFactory
+import com.runquest.app.ui.components.GoldIcon
+import com.runquest.app.ui.components.ProfileDialog
+import com.runquest.app.ui.components.RarityIcon
+import com.runquest.app.ui.components.color
 import com.runquest.app.ui.components.RouteMap
 import com.runquest.app.ui.components.SectionCard
 import com.runquest.app.ui.components.StatItem
@@ -87,6 +98,7 @@ fun RunScreen(viewModel: RunViewModel = viewModel(factory = AppViewModelFactory.
     var hasPermission by remember { mutableStateOf(context.hasFineLocation()) }
     var askedOnce by rememberSaveable { mutableStateOf(false) }
     var confirmStop by remember { mutableStateOf(false) }
+    var askProfile by remember { mutableStateOf(false) }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         askedOnce = true
@@ -123,6 +135,7 @@ fun RunScreen(viewModel: RunViewModel = viewModel(factory = AppViewModelFactory.
                 weak = tracking.weakSignal || currentLocation == null,
                 modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
             )
+            DropBanner(tracking.drops, Modifier.align(Alignment.TopCenter).padding(top = 52.dp))
         }
 
         Column(
@@ -143,7 +156,7 @@ fun RunScreen(viewModel: RunViewModel = viewModel(factory = AppViewModelFactory.
                 status = tracking.status,
                 saving = state.saving,
                 enabled = currentLocation != null || !idle,
-                onStart = viewModel::start,
+                onStart = { if (state.profile == null) askProfile = true else viewModel.start() },
                 onPause = viewModel::pause,
                 onResume = viewModel::resume,
                 onStop = { confirmStop = true },
@@ -160,6 +173,17 @@ fun RunScreen(viewModel: RunViewModel = viewModel(factory = AppViewModelFactory.
                 TextButton(onClick = { confirmStop = false; viewModel.stop() }) { Text("종료") }
             },
             dismissButton = { TextButton(onClick = { confirmStop = false }) { Text("계속 달리기") } },
+        )
+    }
+
+    if (askProfile) {
+        ProfileDialog(
+            initial = null,
+            title = "모험가 등록",
+            message = "칼로리 소모량을 계산하려면 신체 정보가 필요해요. 처음 한 번만 입력하면 됩니다.",
+            confirmLabel = "저장하고 시작",
+            onSave = { askProfile = false; viewModel.saveProfileAndStart(it) },
+            onDismiss = { askProfile = false },
         )
     }
 
@@ -246,6 +270,7 @@ private fun CoordinateCard(lat: Double?, lng: Double?, accuracy: Float?) {
 private fun LiveStats(state: RunUiState) {
     val t = state.tracking
     val xpPreview = ExperienceCalculator.calculate(t.distanceMeters, t.activeMillis)
+    val kcal = state.profile?.let { CalorieCalculator.kcal(it.weightKg, t.distanceMeters, t.activeMillis) }
     SectionCard {
         Text(
             if (t.status == TrackingStatus.PAUSED) "⏸ 일시정지" else "🏃 달리는 중",
@@ -257,9 +282,21 @@ private fun LiveStats(state: RunUiState) {
             Text(" km", fontSize = 20.sp, modifier = Modifier.padding(bottom = 10.dp))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            StatItem(Formatters.duration(t.activeMillis), "시간")
-            StatItem(Formatters.pace(t.paceSecPerKm), "페이스")
-            StatItem("+${xpPreview.totalXp}", "예상 XP (${xpPreview.band.label} ×${xpPreview.band.multiplier})")
+            StatItem(Formatters.duration(t.activeMillis), "시간", Modifier.weight(1f))
+            StatItem(Formatters.pace(t.paceSecPerKm), "페이스", Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            StatItem(Formatters.kcal(kcal), "소모 kcal", Modifier.weight(1f))
+            StatItem("+${xpPreview.totalXp}", "예상 XP (${xpPreview.band.label} ×${xpPreview.band.multiplier})", Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            GoldIcon()
+            Text(" ${t.goldCollected} 골드  ·  🎁 아이템 ${t.itemsCollected}개", fontWeight = FontWeight.Medium)
+            Text(
+                "  (다음 상자까지 ${(500 - (t.distanceMeters % 500)).toInt()}m)",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (t.flaggedDistanceMeters > 0 || t.rejectedPoints > 0) {
             HorizontalDivider()
@@ -331,6 +368,22 @@ private fun RewardDialog(outcome: RewardOutcome, onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("${Formatters.km(xp.distanceMeters)} km · 페이스 ${Formatters.pace(xp.paceSecPerKm)}")
+                outcome.caloriesKcal?.let { Text("🔥 소모 칼로리 ${Formatters.kcal(it)} kcal") }
+                if (outcome.drops.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("전리품", style = MaterialTheme.typography.labelLarge)
+                    if (outcome.goldEarned > 0) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            GoldIcon(); Text(" ${outcome.goldEarned} 골드")
+                        }
+                    }
+                    outcome.itemsFound.forEach { drop ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RarityIcon(drop.template?.iconKey, drop.rarity, 28.dp)
+                            Text("  ${drop.displayName}", color = drop.rarity.color, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
                 Text(
                     "기본 ${xp.baseXp} XP × ${xp.band.multiplier} (${xp.band.label}) = +${xp.totalXp} XP",
                     fontWeight = FontWeight.Medium,
@@ -351,4 +404,39 @@ private fun RewardDialog(outcome: RewardOutcome, onDismiss: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("확인") } },
     )
+}
+
+/** 새 드롭이 생기면 3초 동안 지도 위에 띄우는 배너 */
+@Composable
+private fun DropBanner(drops: List<Drop>, modifier: Modifier = Modifier) {
+    var shown by remember { mutableStateOf<Drop?>(null) }
+    var lastCount by remember { mutableStateOf(drops.size) }
+    LaunchedEffect(drops.size) {
+        if (drops.size > lastCount) {
+            shown = drops.last()
+            lastCount = drops.size
+            delay(3_000)
+            shown = null
+        } else {
+            lastCount = drops.size
+        }
+    }
+    AnimatedVisibility(visible = shown != null, modifier = modifier, enter = fadeIn() + slideInVertically(), exit = fadeOut()) {
+        val d = shown ?: return@AnimatedVisibility
+        Row(
+            Modifier.background(Color(0xE6000000), RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            when (d) {
+                is Drop.Gold -> {
+                    GoldIcon(22.dp)
+                    Text("  ${d.amount} 골드 획득!", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+                is Drop.NewItem -> {
+                    RarityIcon(d.template?.iconKey, d.rarity, 28.dp)
+                    Text("  ${d.displayName} 획득!", color = d.rarity.color, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
 }

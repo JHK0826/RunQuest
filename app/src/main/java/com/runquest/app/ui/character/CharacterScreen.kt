@@ -1,5 +1,7 @@
 package com.runquest.app.ui.character
 
+import androidx.compose.ui.text.style.TextAlign
+import com.runquest.app.BuildConfig
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +22,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -34,29 +35,47 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.runquest.app.domain.BodyProfile
 import com.runquest.app.domain.ExperienceCalculator
 import com.runquest.app.domain.Formatters
 import com.runquest.app.domain.LevelSystem
 import com.runquest.app.ui.AppViewModelFactory
+import com.runquest.app.domain.EquipmentSlot
+import com.runquest.app.ui.components.EmptySlotIcon
+import com.runquest.app.ui.components.GoldIcon
+import com.runquest.app.ui.components.ItemIcon
+import com.runquest.app.ui.components.ProfileDialog
+import com.runquest.app.ui.components.color
 import com.runquest.app.ui.components.SectionCard
 import com.runquest.app.ui.components.StatItem
 import com.runquest.app.ui.components.XpBar
 import com.runquest.app.ui.theme.Gold
+import com.runquest.app.ui.theme.XpGreen
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import java.time.LocalDate
+import java.util.Locale
 
 @Composable
-fun CharacterScreen(viewModel: CharacterViewModel = viewModel(factory = AppViewModelFactory.instance)) {
+fun CharacterScreen(
+    onOpenInventory: () -> Unit = {},
+    viewModel: CharacterViewModel = viewModel(factory = AppViewModelFactory.instance),
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val s = state ?: run {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
     var editing by remember { mutableStateOf(false) }
+    var editingProfile by remember { mutableStateOf(false) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -85,15 +104,9 @@ fun CharacterScreen(viewModel: CharacterViewModel = viewModel(factory = AppViewM
             }
         }
 
-        // 능력치
-        SectionCard {
-            Text("능력치", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            val max = maxOf(50, s.stats.strength, s.stats.endurance, s.stats.agility, s.stats.willpower)
-            StatBar("💪 힘", s.stats.strength, max, "누적 거리")
-            StatBar("🫀 지구력", s.stats.endurance, max, "최장 거리")
-            StatBar("⚡ 민첩", s.stats.agility, max, "최고 페이스")
-            StatBar("🔥 의지", s.stats.willpower, max, "연속 일수·횟수")
-        }
+        StatusCard(s)
+        EquipmentCard(s, onOpenInventory)
+        BodyCard(s.profile, onEdit = { editingProfile = true })
 
         // 개인 기록
         SectionCard {
@@ -107,6 +120,10 @@ fun CharacterScreen(viewModel: CharacterViewModel = viewModel(factory = AppViewM
                 StatItem(Formatters.km(s.records.longestRunMeters), "최장 km", valueSize = 20)
                 StatItem(Formatters.pace(s.records.bestPaceSecPerKm), "최고 페이스", valueSize = 20)
                 StatItem(Formatters.duration(s.records.totalActiveMillis), "총 시간", valueSize = 20)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                StatItem(Formatters.kcal(s.records.totalCaloriesKcal), "누적 kcal", valueSize = 20)
+                StatItem(Formatters.kcal(s.records.maxRunCaloriesKcal), "최대 kcal (1회)", valueSize = 20)
             }
         }
 
@@ -129,11 +146,28 @@ fun CharacterScreen(viewModel: CharacterViewModel = viewModel(factory = AppViewM
                 lower = band.maxPaceSecPerKm
             }
             Text(
-                "※ GPS 정확도가 낮은 좌표와 시속 23km 를 넘는 구간(자전거·차량 의심)은 거리에서 제외됩니다.",
+                "※ GPS 정확도가 낮은 좌표와 시속 23km 를 넘는 구간(자전거·차량 의심)은 거리에서 제외됩니다.\n" +
+                    "※ 소모 칼로리 = MET(평균 속도) × 몸무게(kg) × 운동 시간(h). MET 은 운동 강도 지표로, 빠를수록 큽니다.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+
+        Text(
+            "RunQuest v${BuildConfig.VERSION_NAME}",
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    if (editingProfile) {
+        ProfileDialog(
+            initial = s.profile,
+            onSave = { viewModel.updateProfile(it); editingProfile = false },
+            onDismiss = { editingProfile = false },
+        )
     }
 
     if (editing) {
@@ -156,19 +190,113 @@ private fun nextTierHint(level: Int): String? {
 }
 
 @Composable
-private fun StatBar(label: String, value: Int, max: Int, source: String) {
+private fun StatusCard(s: CharacterUiState) {
+    SectionCard {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("스테이터스", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GoldIcon()
+                Text(" ${"%,d".format(s.gold)}", fontWeight = FontWeight.Bold, color = Gold)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
+            Text("⚔️ 전투력 ", style = MaterialTheme.typography.titleMedium)
+            Text("${"%,d".format(s.totalStats.combatPower)}", fontSize = 32.sp, fontWeight = FontWeight.Black)
+        }
+        val total = s.totalStats
+        val max = maxOf(50, total.strength, total.endurance, total.agility, total.willpower)
+        StatBar("💪 힘", s.stats.strength, s.equipmentBonus.strength, max, "누적 거리")
+        StatBar("🫀 지구력", s.stats.endurance, s.equipmentBonus.endurance, max, "최장 거리")
+        StatBar("⚡ 민첩", s.stats.agility, s.equipmentBonus.agility, max, "최고 페이스")
+        StatBar("🔥 의지", s.stats.willpower, s.equipmentBonus.willpower, max, "연속 일수·횟수")
+        Text(
+            "막대: 기본 능력치(보라) + 장비 보너스(초록). 전투력 = 힘×4 + 지구력×3 + 민첩×3 + 의지×2",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun StatBar(label: String, base: Int, bonus: Int, max: Int, source: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.width(96.dp)) {
             Text(label, fontWeight = FontWeight.Medium)
             Text(source, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        LinearProgressIndicator(
-            progress = { value.toFloat() / max },
-            modifier = Modifier.weight(1f).height(8.dp),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-            strokeCap = StrokeCap.Round,
+        Box(
+            Modifier.weight(1f).height(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            Row(Modifier.fillMaxSize()) {
+                val baseFrac = (base.toFloat() / max).coerceIn(0f, 1f)
+                val bonusFrac = (bonus.toFloat() / max).coerceIn(0f, 1f - baseFrac)
+                if (baseFrac > 0f) Box(Modifier.fillMaxHeight().weight(baseFrac).background(MaterialTheme.colorScheme.primary))
+                if (bonusFrac > 0f) Box(Modifier.fillMaxHeight().weight(bonusFrac).background(XpGreen))
+                val rest = 1f - baseFrac - bonusFrac
+                if (rest > 0f) Spacer(Modifier.weight(rest))
+            }
+        }
+        Column(Modifier.width(64.dp).padding(start = 8.dp)) {
+            Text("${base + bonus}", fontWeight = FontWeight.Bold)
+            if (bonus > 0) Text("(+$bonus)", style = MaterialTheme.typography.labelSmall, color = XpGreen)
+        }
+    }
+}
+
+@Composable
+private fun EquipmentCard(s: CharacterUiState, onOpenInventory: () -> Unit) {
+    SectionCard(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onOpenInventory)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("장착 장비", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("인벤토리 ›", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+        }
+        EquipmentSlot.entries.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                row.forEach { slot ->
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        val item = s.equipped[slot]
+                        if (item != null) ItemIcon(item, 56.dp) else EmptySlotIcon(slot, 56.dp)
+                        Text(
+                            item?.template?.name ?: slot.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = item?.rarity?.color ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BodyCard(profile: BodyProfile?, onEdit: () -> Unit) {
+    SectionCard {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("신체 정보", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "신체 정보 수정", Modifier.size(18.dp)) }
+        }
+        if (profile == null) {
+            Text(
+                "아직 입력하지 않았어요. 첫 모험을 시작할 때 입력하거나 ✏️ 를 눌러 지금 입력하세요.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@SectionCard
+        }
+        val today = LocalDate.now()
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            StatItem(String.format(Locale.US, "%.1f", profile.heightCm), "키 (cm)", valueSize = 20)
+            StatItem(String.format(Locale.US, "%.1f", profile.weightKg), "몸무게 (kg)", valueSize = 20)
+            StatItem("${profile.age(today)}세", profile.sex.label, valueSize = 20)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            StatItem(String.format(Locale.US, "%.1f", profile.bmi), "BMI · ${profile.bmiCategory.label}", valueSize = 20)
+            StatItem(Formatters.kcal(profile.bmrKcalPerDay(today)), "기초대사량 (kcal/일)", valueSize = 20)
+        }
+        Text(
+            "BMI 분류는 대한비만학회 기준, 기초대사량은 Mifflin-St Jeor 공식입니다.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Text("$value", Modifier.width(44.dp).padding(start = 8.dp), fontWeight = FontWeight.Bold)
     }
 }

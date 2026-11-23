@@ -65,6 +65,7 @@ private fun progressText(p: QuestProgress): String = when (val g = p.quest.goal)
     is QuestGoal.RunCount -> "${p.current.toInt()} / ${g.count} 회"
     is QuestGoal.TotalDuration -> "${(p.current / 60_000).toInt()} / ${g.millis / 60_000} 분"
     is QuestGoal.PacedRun -> if (p.completed) "달성" else "미달성"
+    is QuestGoal.TotalCalories -> "${Formatters.kcal(p.current)} / ${Formatters.kcal(g.kcal)} kcal"
 }
 
 @Composable

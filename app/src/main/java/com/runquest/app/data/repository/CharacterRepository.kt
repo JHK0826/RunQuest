@@ -4,6 +4,7 @@ import com.runquest.app.data.db.AchievementEntity
 import com.runquest.app.data.db.AppDatabase
 import com.runquest.app.data.db.CharacterEntity
 import com.runquest.app.data.db.QuestCompletionEntity
+import com.runquest.app.domain.BodyProfile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -17,6 +18,13 @@ class CharacterRepository(db: AppDatabase) {
     suspend fun rename(name: String) {
         val current = characterDao.get() ?: CharacterEntity()
         characterDao.upsert(current.copy(name = name.trim().take(12).ifBlank { current.name }))
+    }
+
+    fun observeProfile(): Flow<BodyProfile?> = observeCharacter().map { it.toProfile() }
+
+    suspend fun updateProfile(profile: BodyProfile) {
+        val current = characterDao.get() ?: CharacterEntity()
+        characterDao.upsert(current.withProfile(profile))
     }
 
     fun observeQuestCompletions(): Flow<List<QuestCompletionEntity>> = progressDao.observeQuestCompletions()

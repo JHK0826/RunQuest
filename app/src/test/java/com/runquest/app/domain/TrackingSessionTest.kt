@@ -46,4 +46,33 @@ class TrackingSessionTest {
         assertEquals(37.0, s.snapshot().lastLocation!!.latitude, 1e-9)
         assertEquals(0.0, s.snapshot().distanceMeters, 0.0)
     }
+
+    @Test
+    fun `유효 거리 500m 마다 드롭 추첨 - 일시정지·비정상 구간 제외`() {
+        val levels = mutableListOf<Int>()
+        var n = 0
+        val roller = LootRoller { level -> levels += level; n++; if (n % 2 == 1) Drop.Gold(10) else null }
+        val s = TrackingSession(lootRoller = roller)
+        s.start(0, 0, level = 7)
+        // 3 m/s 로 1,200m 이동 (400초, 10초 간격)
+        for (i in 0..40) s.onLocation(north(i * 30.0, i * 10_000L))
+        assertEquals(1200.0, s.snapshot().distanceMeters, 1.0)
+        assertEquals(2, levels.size) // 500m, 1,000m
+        assertEquals(listOf(7, 7), levels)
+        assertEquals(1, s.snapshot().drops.size) // 두 번째 추첨은 꽝
+        assertEquals(10, s.snapshot().goldCollected)
+
+        // 일시정지 중 이동은 추첨 없음
+        s.pause(410_000)
+        s.onLocation(north(2_000.0, 420_000))
+        // 차량 속도(15 m/s)로 이동해도 추첨 없음
+        s.resume(430_000)
+        s.onLocation(north(2_000.0, 431_000))
+        for (i in 1..20) s.onLocation(north(2_000.0 + i * 15.0, 431_000L + i * 1_000L))
+        assertEquals(2, levels.size)
+
+        val result = s.finish(500_000, 500_000)!!
+        assertEquals(listOf<Drop>(Drop.Gold(10)), result.drops)
+    }
 }
+

@@ -1,6 +1,7 @@
 package com.runquest.app.ui.history
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,8 @@ import com.runquest.app.domain.Formatters
 import com.runquest.app.domain.model.LatLng
 import com.runquest.app.domain.model.Pace
 import com.runquest.app.ui.AppViewModelFactory
+import com.runquest.app.ui.components.GoldIcon
+import com.runquest.app.ui.components.ItemIcon
 import com.runquest.app.ui.components.RouteMap
 import com.runquest.app.ui.components.SectionCard
 import com.runquest.app.ui.components.StatItem
@@ -85,6 +88,7 @@ fun HistoryScreen(
                         StatItem(Formatters.km(totalKm), "총 km")
                         StatItem("${list.size}", "러닝 횟수")
                         StatItem(Formatters.duration(list.sumOf { it.activeMillis }), "총 시간")
+                        StatItem(Formatters.kcal(list.sumOf { it.caloriesKcal ?: 0.0 }), "총 kcal")
                     }
                 }
             }
@@ -98,13 +102,24 @@ private fun RunRow(run: RunEntity, onClick: () -> Unit) {
     SectionCard(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(formatDate(run.startedAt), style = MaterialTheme.typography.labelLarge)
-            Text("+${run.xpEarned} XP", color = Gold, fontWeight = FontWeight.Bold)
+            Text(
+                buildString {
+                    append("+${run.xpEarned} XP")
+                    if (run.goldEarned > 0) append(" · ${run.goldEarned}G")
+                    if (run.itemsFound > 0) append(" · 🎁${run.itemsFound}")
+                },
+                color = Gold,
+                fontWeight = FontWeight.Bold,
+            )
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("${Formatters.km(run.distanceMeters)} km", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Column(horizontalAlignment = Alignment.End) {
                 Text(Formatters.duration(run.activeMillis))
-                Text("${Formatters.pace(run.pace)} /km", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "${Formatters.pace(run.pace)} /km · ${Formatters.kcal(run.caloriesKcal)} kcal",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -118,6 +133,7 @@ fun RunDetailScreen(
     viewModel: HistoryViewModel = viewModel(factory = AppViewModelFactory.instance),
 ) {
     val run by remember(runId) { viewModel.observeRun(runId) }.collectAsState(initial = null)
+    val runItems by remember(runId) { viewModel.itemsFromRun(runId) }.collectAsState(initial = emptyList())
     val route by produceState<List<List<LatLng>>?>(null, runId) { value = viewModel.route(runId) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -153,11 +169,33 @@ fun RunDetailScreen(
                     StatItem(Formatters.km(r.distanceMeters), "km")
                     StatItem(Formatters.duration(r.activeMillis), "시간")
                     StatItem(Formatters.pace(r.pace), "페이스")
+                    StatItem(Formatters.kcal(r.caloriesKcal), "kcal")
                 }
             }
             SectionCard {
                 Text("보상", style = MaterialTheme.typography.labelLarge)
                 Text("+${r.xpEarned} XP (페이스 배율 ×${r.paceMultiplier})", color = Gold, fontWeight = FontWeight.Bold)
+            }
+            if (r.goldEarned > 0 || r.itemsFound > 0) {
+                SectionCard {
+                    Text("전리품", style = MaterialTheme.typography.labelLarge)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        GoldIcon()
+                        Text(" ${r.goldEarned} 골드 · 🎁 아이템 ${r.itemsFound}개")
+                    }
+                    if (runItems.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                            runItems.forEach { ItemIcon(it, 44.dp) }
+                        }
+                    }
+                    if (runItems.size < r.itemsFound) {
+                        Text(
+                            "판매한 아이템 ${r.itemsFound - runItems.size}개는 표시되지 않습니다.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
             SectionCard {
                 Text("부정 사용 방지 필터", style = MaterialTheme.typography.labelLarge)

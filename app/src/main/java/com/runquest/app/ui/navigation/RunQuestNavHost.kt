@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Backpack
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
@@ -25,6 +26,7 @@ import androidx.navigation.navArgument
 import com.runquest.app.ui.character.CharacterScreen
 import com.runquest.app.ui.history.HistoryScreen
 import com.runquest.app.ui.history.RunDetailScreen
+import com.runquest.app.ui.inventory.InventoryScreen
 import com.runquest.app.ui.quest.QuestScreen
 import com.runquest.app.ui.run.RunScreen
 
@@ -33,6 +35,7 @@ private enum class Tab(val route: String, val label: String, val icon: ImageVect
     CHARACTER("character", "캐릭터", Icons.Default.Person),
     QUEST("quest", "퀘스트", Icons.Default.EmojiEvents),
     HISTORY("history", "기록", Icons.AutoMirrored.Filled.List),
+    INVENTORY("inventory", "인벤토리", Icons.Default.Backpack),
 }
 
 private const val RUN_DETAIL = "history/{runId}"
@@ -43,6 +46,13 @@ fun RunQuestNavHost() {
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
     val showBottomBar = Tab.entries.any { it.route == currentRoute }
+    val navigateToTab: (Tab) -> Unit = { tab ->
+        navController.navigate(tab.route) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     Scaffold(
         bottomBar = {
@@ -51,13 +61,7 @@ fun RunQuestNavHost() {
                     Tab.entries.forEach { tab ->
                         NavigationBarItem(
                             selected = currentRoute == tab.route,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            onClick = { navigateToTab(tab) },
                             icon = { Icon(tab.icon, contentDescription = tab.label) },
                             label = { Text(tab.label) },
                         )
@@ -68,11 +72,12 @@ fun RunQuestNavHost() {
     ) { padding ->
         NavHost(navController, startDestination = Tab.RUN.route, modifier = Modifier.padding(padding)) {
             composable(Tab.RUN.route) { RunScreen() }
-            composable(Tab.CHARACTER.route) { CharacterScreen() }
+            composable(Tab.CHARACTER.route) { CharacterScreen(onOpenInventory = { navigateToTab(Tab.INVENTORY) }) }
             composable(Tab.QUEST.route) { QuestScreen() }
             composable(Tab.HISTORY.route) {
                 HistoryScreen(onOpenRun = { id -> navController.navigate("history/$id") })
             }
+            composable(Tab.INVENTORY.route) { InventoryScreen() }
             composable(RUN_DETAIL, arguments = listOf(navArgument("runId") { type = NavType.LongType })) { entry ->
                 RunDetailScreen(
                     runId = entry.arguments?.getLong("runId") ?: 0L,

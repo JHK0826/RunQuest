@@ -1,9 +1,15 @@
 package com.runquest.app.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.runquest.app.domain.BodyProfile
+import com.runquest.app.domain.CharacterStats
+import com.runquest.app.domain.Item
+import com.runquest.app.domain.Rarity
+import com.runquest.app.domain.Sex
 import com.runquest.app.domain.model.RunSummary
 
 @Entity(tableName = "runs")
@@ -17,8 +23,14 @@ data class RunEntity(
     val paceMultiplier: Double,
     val rejectedPoints: Int,
     val flaggedDistanceMeters: Double,
+    /** 소모 칼로리. 신체 정보 입력 전(DB v1)에 저장된 기록은 null. */
+    val caloriesKcal: Double? = null,
+    /** 이 러닝에서 주운 골드 (DB v3) */
+    @ColumnInfo(defaultValue = "0") val goldEarned: Int = 0,
+    /** 이 러닝에서 주운 아이템 수 (DB v3) */
+    @ColumnInfo(defaultValue = "0") val itemsFound: Int = 0,
 ) {
-    fun toSummary() = RunSummary(id, startedAt, endedAt, distanceMeters, activeMillis, xpEarned)
+    fun toSummary() = RunSummary(id, startedAt, endedAt, distanceMeters, activeMillis, xpEarned, caloriesKcal ?: 0.0)
 }
 
 @Entity(
@@ -51,7 +63,28 @@ data class CharacterEntity(
     val name: String = "러너",
     val totalXp: Long = 0,
     val createdAt: Long = System.currentTimeMillis(),
+    // 신체 정보 (DB v2 에서 추가). 모두 입력되어야 프로필로 인정한다.
+    val heightCm: Double? = null,
+    val weightKg: Double? = null,
+    val birthYear: Int? = null,
+    /** [Sex] 의 이름 ("MALE" / "FEMALE") */
+    val sex: String? = null,
+    /** 보유 골드 (DB v3) */
+    @ColumnInfo(defaultValue = "0") val gold: Long = 0,
 ) {
+    fun toProfile(): BodyProfile? {
+        val s = sex?.let { runCatching { Sex.valueOf(it) }.getOrNull() }
+        if (heightCm == null || weightKg == null || birthYear == null || s == null) return null
+        return BodyProfile(heightCm, weightKg, birthYear, s)
+    }
+
+    fun withProfile(profile: BodyProfile) = copy(
+        heightCm = profile.heightCm,
+        weightKg = profile.weightKg,
+        birthYear = profile.birthYear,
+        sex = profile.sex.name,
+    )
+
     companion object { const val SINGLETON_ID = 1 }
 }
 
@@ -69,3 +102,33 @@ data class AchievementEntity(
     @PrimaryKey val id: String,
     val unlockedAt: Long,
 )
+
+/** 보유 아이템 (DB v3). 기록을 지워도 아이템은 남도록 runs 와 외래키를 걸지 않는다. */
+@Entity(tableName = "items", indices = [Index("equipped")])
+data class ItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val templateId: String,
+    /** [Rarity] 의 이름 */
+    val rarity: String,
+    val level: Int,
+    val strength: Int,
+    val endurance: Int,
+    val agility: Int,
+    val willpower: Int,
+    val enhanceLevel: Int = 0,
+    val equipped: Boolean = false,
+    val acquiredAt: Long,
+    val sourceRunId: Long? = null,
+) {
+    fun toItem() = Item(
+        id = id,
+        templateId = templateId,
+        rarity = runCatching { Rarity.valueOf(rarity) }.getOrDefault(Rarity.COMMON),
+        level = level,
+        rolledStats = CharacterStats(strength, endurance, agility, willpower),
+        enhanceLevel = enhanceLevel,
+        equipped = equipped,
+        acquiredAt = acquiredAt,
+        sourceRunId = sourceRunId,
+    )
+}

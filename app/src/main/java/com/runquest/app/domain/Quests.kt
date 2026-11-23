@@ -22,6 +22,9 @@ sealed interface QuestGoal {
 
     /** 한 번의 러닝에서 일정 거리 이상을 목표 페이스보다 빠르게 */
     data class PacedRun(val maxPaceSecPerKm: Double, val minDistanceMeters: Double) : QuestGoal
+
+    /** 기간 내 누적 소모 칼로리 */
+    data class TotalCalories(val kcal: Double) : QuestGoal
 }
 
 data class QuestDefinition(
@@ -57,6 +60,10 @@ object QuestCatalog {
             period = QuestPeriod.DAILY, goal = QuestGoal.PacedRun(420.0, 1_000.0), rewardXp = 50,
         ),
         QuestDefinition(
+            id = "daily_200kcal", title = "불꽃 태우기", description = "오늘 200kcal 소모하기",
+            period = QuestPeriod.DAILY, goal = QuestGoal.TotalCalories(200.0), rewardXp = 40,
+        ),
+        QuestDefinition(
             id = "weekly_10k", title = "주간 원정", description = "이번 주 누적 10km 달리기",
             period = QuestPeriod.WEEKLY, goal = QuestGoal.TotalDistance(10_000.0), rewardXp = 200,
         ),
@@ -67,6 +74,10 @@ object QuestCatalog {
         QuestDefinition(
             id = "weekly_60min", title = "인내의 시련", description = "이번 주 누적 60분 달리기",
             period = QuestPeriod.WEEKLY, goal = QuestGoal.TotalDuration(60 * 60_000L), rewardXp = 150,
+        ),
+        QuestDefinition(
+            id = "weekly_1200kcal", title = "용광로 원정", description = "이번 주 누적 1,200kcal 소모하기",
+            period = QuestPeriod.WEEKLY, goal = QuestGoal.TotalCalories(1_200.0), rewardXp = 200,
         ),
     )
 }
@@ -115,6 +126,8 @@ object QuestEngine {
                 }
                 QuestProgress(quest, if (ok) 1.0 else 0.0, 1.0)
             }
+            is QuestGoal.TotalCalories ->
+                QuestProgress(quest, inPeriod.sumOf { it.caloriesKcal }, goal.kcal)
         }
     }
 

@@ -12,8 +12,11 @@ class TrackingController(
 ) {
     val state get() = manager.state
 
-    fun start() {
-        val intent = Intent(context, RunTrackingService::class.java).setAction(RunTrackingService.ACTION_START)
+    /** @param level 현재 캐릭터 레벨 (드롭 아이템·골드량 계산용) */
+    fun start(level: Int) {
+        val intent = Intent(context, RunTrackingService::class.java)
+            .setAction(RunTrackingService.ACTION_START)
+            .putExtra(RunTrackingService.EXTRA_LEVEL, level)
         ContextCompat.startForegroundService(context, intent)
     }
 

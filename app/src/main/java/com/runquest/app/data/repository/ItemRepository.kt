@@ -1,0 +1,62 @@
+package com.runquest.app.data.repository
+
+import androidx.room.withTransaction
+import com.runquest.app.data.db.AppDatabase
+import com.runquest.app.data.db.CharacterEntity
+import com.runquest.app.domain.EnhanceResult
+import com.runquest.app.domain.Enhancement
+import com.runquest.app.domain.Item
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlin.random.Random
+
+/** 인벤토리: 장착·해제·판매·강화. 골드 변동과 아이템 변경은 한 트랜잭션으로 처리한다. */
+class ItemRepository(
+    private val db: AppDatabase,
+    private val random: Random = Random.Default,
+) {
+    private val itemDao = db.itemDao()
+    private val characterDao = db.characterDao()
+
+    fun observeItems(): Flow<List<Item>> = itemDao.observeAll().map { list -> list.map { it.toItem() } }
+
+    fun observeItemsFromRun(runId: Long): Flow<List<Item>> =
+        itemDao.observeByRun(runId).map { list -> list.map { it.toItem() } }
+
+    /** 같은 부위에 장착된 아이템을 해제하고 [id] 를 장착한다. */
+    suspend fun equip(id: Long) = db.withTransaction {
+        val target = itemDao.get(id) ?: return@withTransaction
+        val slot = target.toItem().slot ?: return@withTransaction
+        val sameSlot = itemDao.getEquipped().filter { it.id != id && it.toItem().slot == slot }.map { it.id }
+        if (sameSlot.isNotEmpty()) itemDao.unequip(sameSlot)
+        itemDao.update(target.copy(equipped = true))
+    }
+
+    suspend fun unequip(id: Long) = itemDao.unequip(listOf(id))
+
+    /** 아이템을 팔고 받은 골드를 반환한다. 장착 중이면 팔지 않고 0 을 반환한다. */
+    suspend fun sell(id: Long): Int = db.withTransaction {
+        val entity = itemDao.get(id) ?: return@withTransaction 0
+        if (entity.equipped) return@withTransaction 0
+        val price = entity.toItem().sellPrice
+        itemDao.delete(id)
+        val character = characterDao.get() ?: CharacterEntity()
+        characterDao.upsert(character.copy(gold = character.gold + price))
+        price
+    }
+
+    /** 골드를 내고 강화를 시도한다. 실패해도 골드는 소모되고 강화 단계는 유지된다. */
+    suspend fun enhance(id: Long): EnhanceResult = db.withTransaction {
+        val entity = itemDao.get(id) ?: return@withTransaction EnhanceResult.FAILURE
+        val item = entity.toItem()
+        if (item.isMaxEnhanced) return@withTransaction EnhanceResult.MAX_LEVEL
+        val character = characterDao.get() ?: CharacterEntity()
+        val cost = item.enhanceCost
+        if (character.gold < cost) return@withTransaction EnhanceResult.NOT_ENOUGH_GOLD
+
+        val result = Enhancement.attempt(item, random)
+        characterDao.upsert(character.copy(gold = character.gold - cost))
+        if (result == EnhanceResult.SUCCESS) itemDao.update(entity.copy(enhanceLevel = entity.enhanceLevel + 1))
+        result
+    }
+}

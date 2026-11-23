@@ -5,6 +5,16 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+/**
+ * 버전 관리 (Semantic Versioning).
+ * 릴리스할 때는 appVersionName 만 올린다. versionCode 는 major×10000 + minor×100 + patch 로 자동 계산된다.
+ * 예) 0.1.0 → 100, 0.2.3 → 203, 1.0.0 → 10000
+ */
+val appVersionName = "0.1.0"
+val appVersionCode = appVersionName.split(".").map { it.toInt() }.let { (major, minor, patch) ->
+    major * 10_000 + minor * 100 + patch
+}
+
 android {
     namespace = "com.runquest.app"
     compileSdk = 35
@@ -13,8 +23,8 @@ android {
         applicationId = "com.runquest.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
     }
 
     buildTypes {

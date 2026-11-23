@@ -33,6 +33,7 @@ class RunTrackingService : LifecycleService() {
         const val ACTION_START = "com.runquest.action.START"
         const val ACTION_PAUSE = "com.runquest.action.PAUSE"
         const val ACTION_RESUME = "com.runquest.action.RESUME"
+        const val EXTRA_LEVEL = "level"
         private const val CHANNEL_ID = "run_tracking"
         private const val NOTIFICATION_ID = 1001
         private const val LOCATION_INTERVAL_MS = 1_000L
@@ -46,7 +47,7 @@ class RunTrackingService : LifecycleService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         when (intent?.action) {
-            ACTION_START -> startTracking()
+            ACTION_START -> startTracking(intent.getIntExtra(EXTRA_LEVEL, 1))
             ACTION_PAUSE -> manager.pause()
             ACTION_RESUME -> manager.resume()
             // 시스템이 서비스를 재시작한 경우(intent == null) 진행 중인 기록이 없으면 종료한다.
@@ -55,13 +56,13 @@ class RunTrackingService : LifecycleService() {
         return START_NOT_STICKY
     }
 
-    private fun startTracking() {
+    private fun startTracking(level: Int) {
         createChannel()
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
         ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(manager.state.value), type)
 
         if (trackingJob?.isActive == true) return
-        manager.start()
+        manager.start(level)
 
         trackingJob = lifecycleScope.launch {
             launch {
@@ -76,7 +77,9 @@ class RunTrackingService : LifecycleService() {
             launch {
                 val nm = getSystemService(NotificationManager::class.java)
                 manager.state
-                    .distinctUntilChangedBy { Triple(it.status, it.activeMillis / 1000, (it.distanceMeters / 10).toInt()) }
+                    .distinctUntilChangedBy {
+                        listOf(it.status, it.activeMillis / 1000, (it.distanceMeters / 10).toInt(), it.drops.size)
+                    }
                     .collect { if (it.isActive) nm.notify(NOTIFICATION_ID, buildNotification(it)) }
             }
         }
@@ -105,7 +108,7 @@ class RunTrackingService : LifecycleService() {
         }
         val title = if (paused) "⏸ 일시정지됨" else "🏃 모험 진행 중"
         val text = "${Formatters.km(state.distanceMeters)} km · ${Formatters.duration(state.activeMillis)} · " +
-            "페이스 ${Formatters.pace(state.paceSecPerKm)}"
+            "페이스 ${Formatters.pace(state.paceSecPerKm)} · 🎁 ${state.drops.size}"
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_run)
