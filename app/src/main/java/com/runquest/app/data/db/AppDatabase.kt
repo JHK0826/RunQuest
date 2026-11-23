@@ -1,6 +1,7 @@
 package com.runquest.app.data.db
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -13,8 +14,12 @@ import androidx.room.RoomDatabase
         QuestCompletionEntity::class,
         AchievementEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
+    autoMigrations = [
+        // v2: runs.caloriesKcal, character 신체 정보(키·몸무게·출생 연도·성별) 컬럼 추가 (모두 nullable)
+        AutoMigration(from = 1, to = 2),
+    ],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun runDao(): RunDao

@@ -7,6 +7,7 @@ import com.runquest.app.data.db.CharacterEntity
 import com.runquest.app.data.db.QuestCompletionEntity
 import com.runquest.app.data.db.RunEntity
 import com.runquest.app.data.db.RunPointEntity
+import com.runquest.app.domain.CalorieCalculator
 import com.runquest.app.domain.CompletedRun
 import com.runquest.app.domain.ExperienceCalculator
 import com.runquest.app.domain.RewardCalculator
@@ -44,6 +45,11 @@ class RunRepository(
     /** 러닝을 저장하고 보상을 지급한 뒤 결과를 반환한다. 하나의 트랜잭션으로 처리한다. */
     suspend fun saveRun(run: CompletedRun): RewardOutcome = db.withTransaction {
         val xp = ExperienceCalculator.calculate(run.distanceMeters, run.activeMillis)
+        val character = characterDao.get() ?: CharacterEntity()
+        // 저장 시점의 몸무게로 계산해 기록에 고정한다 (나중에 몸무게를 바꿔도 과거 기록은 유지).
+        val calories = character.toProfile()?.let {
+            CalorieCalculator.kcal(it.weightKg, run.distanceMeters, run.activeMillis)
+        }
         val runId = runDao.insert(
             RunEntity(
                 startedAt = run.startedAt,
@@ -54,6 +60,7 @@ class RunRepository(
                 paceMultiplier = xp.band.multiplier,
                 rejectedPoints = run.rejectedPoints,
                 flaggedDistanceMeters = run.flaggedDistanceMeters,
+                caloriesKcal = calories,
             ),
         )
         runDao.insertPoints(
@@ -64,7 +71,6 @@ class RunRepository(
             },
         )
 
-        val character = characterDao.get() ?: CharacterEntity()
         val now = Instant.ofEpochMilli(run.endedAt)
         val outcome = RewardCalculator.compute(
             runXp = xp,
@@ -74,6 +80,7 @@ class RunRepository(
             unlockedAchievements = progressDao.getAchievements().map { it.id }.toSet(),
             now = now,
             zone = zone(),
+            caloriesKcal = calories,
         )
 
         progressDao.insertQuestCompletions(

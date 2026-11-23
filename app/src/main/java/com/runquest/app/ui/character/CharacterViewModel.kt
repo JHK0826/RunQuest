@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.runquest.app.data.repository.CharacterRepository
 import com.runquest.app.data.repository.RunRepository
+import com.runquest.app.domain.BodyProfile
 import com.runquest.app.domain.CharacterStats
 import com.runquest.app.domain.CharacterTier
 import com.runquest.app.domain.LevelInfo
@@ -23,6 +24,7 @@ data class CharacterUiState(
     val tier: CharacterTier,
     val stats: CharacterStats,
     val records: PlayerRecords,
+    val profile: BodyProfile?,
 )
 
 class CharacterViewModel(
@@ -43,10 +45,15 @@ class CharacterViewModel(
             tier = LevelSystem.tierFor(level.level),
             stats = CharacterStats.from(records),
             records = records,
+            profile = character.toProfile(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun rename(name: String) {
         viewModelScope.launch { characterRepository.rename(name) }
+    }
+
+    fun updateProfile(profile: BodyProfile) {
+        viewModelScope.launch { characterRepository.updateProfile(profile) }
     }
 }

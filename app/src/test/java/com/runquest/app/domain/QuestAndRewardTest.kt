@@ -14,9 +14,9 @@ class QuestAndRewardTest {
     private fun at(y: Int, mo: Int, d: Int, h: Int = 8) =
         LocalDateTime.of(y, mo, d, h, 0).atZone(zone).toInstant()
 
-    private fun run(id: Long, y: Int, mo: Int, d: Int, meters: Double, minutes: Int, xp: Int = 0): RunSummary {
+    private fun run(id: Long, y: Int, mo: Int, d: Int, meters: Double, minutes: Int, xp: Int = 0, kcal: Double = 0.0): RunSummary {
         val start = at(y, mo, d).toEpochMilli()
-        return RunSummary(id, start, start + minutes * 60_000L, meters, minutes * 60_000L, xp)
+        return RunSummary(id, start, start + minutes * 60_000L, meters, minutes * 60_000L, xp, kcal)
     }
 
     private fun quest(id: String) = QuestCatalog.all.first { it.id == id }
@@ -119,5 +119,40 @@ class QuestAndRewardTest {
         assertEquals(10 + 15 + 3, stats.endurance)
         assertEquals(10 + 27 + 3, stats.agility)
         assertEquals(10 + 6 + 4 + 3, stats.willpower)
+    }
+
+    @Test
+    fun `칼로리 퀘스트는 기간 내 소모량을 합산`() {
+        val runs = listOf(
+            run(1, 2026, 11, 22, 3_000.0, 20, kcal = 300.0), // 지난 주 일요일 — 오늘·이번 주 제외
+            run(2, 2026, 11, 23, 1_000.0, 7, kcal = 120.0),
+            run(3, 2026, 11, 24, 1_000.0, 7, kcal = 90.0),
+        )
+        val now = at(2026, 11, 24, 12)
+        val daily = QuestEngine.progress(quest("daily_200kcal"), runs, now, zone)
+        assertEquals(90.0, daily.current, 0.0)
+        assertFalse(daily.completed)
+        val weekly = QuestEngine.progress(quest("weekly_1200kcal"), runs, now, zone)
+        assertEquals(210.0, weekly.current, 0.0)
+    }
+
+    @Test
+    fun `칼로리 업적과 보상 결과`() {
+        val now = at(2026, 11, 23, 9)
+        val newRun = run(1, 2026, 11, 23, 6_000.0, 40, kcal = 520.0)
+        val outcome = RewardCalculator.compute(
+            runXp = ExperienceCalculator.calculate(newRun.distanceMeters, newRun.activeMillis),
+            totalXpBefore = 0,
+            allRuns = listOf(newRun),
+            completedQuestKeys = emptySet(),
+            unlockedAchievements = emptySet(),
+            now = now,
+            zone = zone,
+            caloriesKcal = 520.0,
+        )
+        assertEquals(520.0, outcome.caloriesKcal!!, 0.0)
+        assertTrue(outcome.completedQuests.any { it.id == "daily_200kcal" })
+        assertTrue(outcome.newAchievements.any { it.id == "kcal_single_500" })
+        assertFalse(outcome.newAchievements.any { it.id == "kcal_total_10k" })
     }
 }

@@ -33,6 +33,8 @@ data class RunSummary(
     /** 일시정지 시간을 제외한 실제 운동 시간 */
     val activeMillis: Long,
     val xpEarned: Int,
+    /** 소모 칼로리. 신체 정보 입력 전 기록은 0. */
+    val caloriesKcal: Double = 0.0,
 ) {
     /** 평균 페이스 (초/km). 거리가 0이면 null. */
     val paceSecPerKm: Double? get() = Pace.secPerKm(distanceMeters, activeMillis)

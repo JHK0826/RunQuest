@@ -15,6 +15,8 @@ data class PlayerRecords(
     /** 하루도 빠짐없이 달린 최장 연속 일수 */
     val longestStreakDays: Int = 0,
     val level: Int = 1,
+    val totalCaloriesKcal: Double = 0.0,
+    val maxRunCaloriesKcal: Double = 0.0,
 ) {
     companion object {
         fun from(runs: List<RunSummary>, level: Int, zone: ZoneId): PlayerRecords {
@@ -28,6 +30,8 @@ data class PlayerRecords(
                 bestPaceSecPerKm = best,
                 longestStreakDays = longestStreak(runs, zone),
                 level = level,
+                totalCaloriesKcal = runs.sumOf { it.caloriesKcal },
+                maxRunCaloriesKcal = runs.maxOf { it.caloriesKcal },
             )
         }
 
@@ -52,6 +56,8 @@ sealed interface AchievementCondition {
     data class BestPace(val secPerKm: Double) : AchievementCondition
     data class Streak(val days: Int) : AchievementCondition
     data class Level(val level: Int) : AchievementCondition
+    data class TotalCalories(val kcal: Double) : AchievementCondition
+    data class SingleRunCalories(val kcal: Double) : AchievementCondition
 }
 
 data class AchievementDefinition(
@@ -79,6 +85,9 @@ object AchievementCatalog {
         AchievementDefinition("level_5", "모험의 시작", "레벨 5 달성", "⭐", AchievementCondition.Level(5)),
         AchievementDefinition("level_10", "숙련자", "레벨 10 달성", "🌙", AchievementCondition.Level(10)),
         AchievementDefinition("level_20", "기사 서임", "레벨 20 달성", "👑", AchievementCondition.Level(20)),
+        AchievementDefinition("kcal_single_500", "불타는 심장", "한 번에 500kcal 소모", "❤️‍🔥", AchievementCondition.SingleRunCalories(500.0)),
+        AchievementDefinition("kcal_total_10k", "용광로", "누적 10,000kcal 소모", "🌋", AchievementCondition.TotalCalories(10_000.0)),
+        AchievementDefinition("kcal_total_50k", "태양의 화신", "누적 50,000kcal 소모", "☀️", AchievementCondition.TotalCalories(50_000.0)),
     )
 }
 
@@ -90,6 +99,8 @@ object AchievementEngine {
         is AchievementCondition.BestPace -> r.bestPaceSecPerKm?.let { it < c.secPerKm } ?: false
         is AchievementCondition.Streak -> r.longestStreakDays >= c.days
         is AchievementCondition.Level -> r.level >= c.level
+        is AchievementCondition.TotalCalories -> r.totalCaloriesKcal >= c.kcal
+        is AchievementCondition.SingleRunCalories -> r.maxRunCaloriesKcal >= c.kcal
     }
 
     fun newlyUnlocked(records: PlayerRecords, alreadyUnlocked: Set<String>): List<AchievementDefinition> =

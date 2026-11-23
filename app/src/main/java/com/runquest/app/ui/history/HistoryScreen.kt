@@ -85,6 +85,7 @@ fun HistoryScreen(
                         StatItem(Formatters.km(totalKm), "총 km")
                         StatItem("${list.size}", "러닝 횟수")
                         StatItem(Formatters.duration(list.sumOf { it.activeMillis }), "총 시간")
+                        StatItem(Formatters.kcal(list.sumOf { it.caloriesKcal ?: 0.0 }), "총 kcal")
                     }
                 }
             }
@@ -104,7 +105,10 @@ private fun RunRow(run: RunEntity, onClick: () -> Unit) {
             Text("${Formatters.km(run.distanceMeters)} km", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Column(horizontalAlignment = Alignment.End) {
                 Text(Formatters.duration(run.activeMillis))
-                Text("${Formatters.pace(run.pace)} /km", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "${Formatters.pace(run.pace)} /km · ${Formatters.kcal(run.caloriesKcal)} kcal",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -153,6 +157,7 @@ fun RunDetailScreen(
                     StatItem(Formatters.km(r.distanceMeters), "km")
                     StatItem(Formatters.duration(r.activeMillis), "시간")
                     StatItem(Formatters.pace(r.pace), "페이스")
+                    StatItem(Formatters.kcal(r.caloriesKcal), "kcal")
                 }
             }
             SectionCard {

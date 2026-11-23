@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.runquest.app.data.location.LocationClient
 import com.runquest.app.data.repository.CharacterRepository
 import com.runquest.app.data.repository.RunRepository
+import com.runquest.app.domain.BodyProfile
 import com.runquest.app.domain.LevelInfo
 import com.runquest.app.domain.LevelSystem
 import com.runquest.app.domain.RewardOutcome
@@ -17,7 +18,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -26,6 +26,8 @@ data class RunUiState(
     /** 러닝 전 대기 화면에서 보여줄 현재 좌표 */
     val preview: LocationSample? = null,
     val levelInfo: LevelInfo = LevelSystem.levelInfo(0),
+    /** 신체 정보. 없으면 러닝 시작 전에 입력받는다. */
+    val profile: BodyProfile? = null,
     val saving: Boolean = false,
 )
 
@@ -33,7 +35,7 @@ class RunViewModel(
     private val controller: TrackingController,
     private val locationClient: LocationClient,
     private val runRepository: RunRepository,
-    characterRepository: CharacterRepository,
+    private val characterRepository: CharacterRepository,
 ) : ViewModel() {
 
     private val preview = MutableStateFlow<LocationSample?>(null)
@@ -50,9 +52,11 @@ class RunViewModel(
     val uiState: StateFlow<RunUiState> = combine(
         controller.state,
         preview,
-        characterRepository.observeCharacter().map { LevelSystem.levelInfo(it.totalXp) },
+        characterRepository.observeCharacter(),
         saving,
-    ) { tracking, p, level, s -> RunUiState(tracking, p, level, s) }
+    ) { tracking, p, character, s ->
+        RunUiState(tracking, p, LevelSystem.levelInfo(character.totalXp), character.toProfile(), s)
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RunUiState())
 
     /** 위치 권한을 얻은 뒤 호출: 대기 화면에서 현재 좌표를 표시한다 (1단계 기능). */
@@ -71,6 +75,14 @@ class RunViewModel(
     fun start() {
         stopPreview() // 러닝 중에는 서비스가 위치를 수집한다
         controller.start()
+    }
+
+    /** 첫 러닝 전 입력한 신체 정보를 저장하고 바로 러닝을 시작한다. */
+    fun saveProfileAndStart(profile: BodyProfile) {
+        viewModelScope.launch {
+            characterRepository.updateProfile(profile)
+            start()
+        }
     }
 
     fun pause() = controller.pause()

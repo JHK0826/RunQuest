@@ -4,6 +4,8 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.runquest.app.domain.BodyProfile
+import com.runquest.app.domain.Sex
 import com.runquest.app.domain.model.RunSummary
 
 @Entity(tableName = "runs")
@@ -17,8 +19,10 @@ data class RunEntity(
     val paceMultiplier: Double,
     val rejectedPoints: Int,
     val flaggedDistanceMeters: Double,
+    /** 소모 칼로리. 신체 정보 입력 전(DB v1)에 저장된 기록은 null. */
+    val caloriesKcal: Double? = null,
 ) {
-    fun toSummary() = RunSummary(id, startedAt, endedAt, distanceMeters, activeMillis, xpEarned)
+    fun toSummary() = RunSummary(id, startedAt, endedAt, distanceMeters, activeMillis, xpEarned, caloriesKcal ?: 0.0)
 }
 
 @Entity(
@@ -51,7 +55,26 @@ data class CharacterEntity(
     val name: String = "러너",
     val totalXp: Long = 0,
     val createdAt: Long = System.currentTimeMillis(),
+    // 신체 정보 (DB v2 에서 추가). 모두 입력되어야 프로필로 인정한다.
+    val heightCm: Double? = null,
+    val weightKg: Double? = null,
+    val birthYear: Int? = null,
+    /** [Sex] 의 이름 ("MALE" / "FEMALE") */
+    val sex: String? = null,
 ) {
+    fun toProfile(): BodyProfile? {
+        val s = sex?.let { runCatching { Sex.valueOf(it) }.getOrNull() }
+        if (heightCm == null || weightKg == null || birthYear == null || s == null) return null
+        return BodyProfile(heightCm, weightKg, birthYear, s)
+    }
+
+    fun withProfile(profile: BodyProfile) = copy(
+        heightCm = profile.heightCm,
+        weightKg = profile.weightKg,
+        birthYear = profile.birthYear,
+        sex = profile.sex.name,
+    )
+
     companion object { const val SINGLETON_ID = 1 }
 }
 

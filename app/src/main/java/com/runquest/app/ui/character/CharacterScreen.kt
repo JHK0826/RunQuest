@@ -40,14 +40,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.runquest.app.domain.BodyProfile
 import com.runquest.app.domain.ExperienceCalculator
 import com.runquest.app.domain.Formatters
 import com.runquest.app.domain.LevelSystem
 import com.runquest.app.ui.AppViewModelFactory
+import com.runquest.app.ui.components.ProfileDialog
 import com.runquest.app.ui.components.SectionCard
 import com.runquest.app.ui.components.StatItem
 import com.runquest.app.ui.components.XpBar
 import com.runquest.app.ui.theme.Gold
+import java.time.LocalDate
+import java.util.Locale
 
 @Composable
 fun CharacterScreen(viewModel: CharacterViewModel = viewModel(factory = AppViewModelFactory.instance)) {
@@ -57,6 +61,7 @@ fun CharacterScreen(viewModel: CharacterViewModel = viewModel(factory = AppViewM
         return
     }
     var editing by remember { mutableStateOf(false) }
+    var editingProfile by remember { mutableStateOf(false) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -85,6 +90,8 @@ fun CharacterScreen(viewModel: CharacterViewModel = viewModel(factory = AppViewM
             }
         }
 
+        BodyCard(s.profile, onEdit = { editingProfile = true })
+
         // 능력치
         SectionCard {
             Text("능력치", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -108,6 +115,10 @@ fun CharacterScreen(viewModel: CharacterViewModel = viewModel(factory = AppViewM
                 StatItem(Formatters.pace(s.records.bestPaceSecPerKm), "최고 페이스", valueSize = 20)
                 StatItem(Formatters.duration(s.records.totalActiveMillis), "총 시간", valueSize = 20)
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                StatItem(Formatters.kcal(s.records.totalCaloriesKcal), "누적 kcal", valueSize = 20)
+                StatItem(Formatters.kcal(s.records.maxRunCaloriesKcal), "최대 kcal (1회)", valueSize = 20)
+            }
         }
 
         // 경험치 규칙 안내
@@ -129,11 +140,20 @@ fun CharacterScreen(viewModel: CharacterViewModel = viewModel(factory = AppViewM
                 lower = band.maxPaceSecPerKm
             }
             Text(
-                "※ GPS 정확도가 낮은 좌표와 시속 23km 를 넘는 구간(자전거·차량 의심)은 거리에서 제외됩니다.",
+                "※ GPS 정확도가 낮은 좌표와 시속 23km 를 넘는 구간(자전거·차량 의심)은 거리에서 제외됩니다.\n" +
+                    "※ 소모 칼로리 = MET(평균 속도) × 몸무게(kg) × 운동 시간(h). MET 은 운동 강도 지표로, 빠를수록 큽니다.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+
+    if (editingProfile) {
+        ProfileDialog(
+            initial = s.profile,
+            onSave = { viewModel.updateProfile(it); editingProfile = false },
+            onDismiss = { editingProfile = false },
+        )
     }
 
     if (editing) {
@@ -170,5 +190,37 @@ private fun StatBar(label: String, value: Int, max: Int, source: String) {
             strokeCap = StrokeCap.Round,
         )
         Text("$value", Modifier.width(44.dp).padding(start = 8.dp), fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun BodyCard(profile: BodyProfile?, onEdit: () -> Unit) {
+    SectionCard {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("신체 정보", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "신체 정보 수정", Modifier.size(18.dp)) }
+        }
+        if (profile == null) {
+            Text(
+                "아직 입력하지 않았어요. 첫 모험을 시작할 때 입력하거나 ✏️ 를 눌러 지금 입력하세요.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@SectionCard
+        }
+        val today = LocalDate.now()
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            StatItem(String.format(Locale.US, "%.1f", profile.heightCm), "키 (cm)", valueSize = 20)
+            StatItem(String.format(Locale.US, "%.1f", profile.weightKg), "몸무게 (kg)", valueSize = 20)
+            StatItem("${profile.age(today)}세", profile.sex.label, valueSize = 20)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            StatItem(String.format(Locale.US, "%.1f", profile.bmi), "BMI · ${profile.bmiCategory.label}", valueSize = 20)
+            StatItem(Formatters.kcal(profile.bmrKcalPerDay(today)), "기초대사량 (kcal/일)", valueSize = 20)
+        }
+        Text(
+            "BMI 분류는 대한비만학회 기준, 기초대사량은 Mifflin-St Jeor 공식입니다.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

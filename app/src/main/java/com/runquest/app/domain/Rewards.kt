@@ -43,6 +43,8 @@ data class RewardOutcome(
     val levelBefore: Int,
     val levelAfter: Int,
     val newAchievements: List<AchievementDefinition>,
+    /** 이번 러닝 소모 칼로리. 신체 정보가 없으면 null. */
+    val caloriesKcal: Double? = null,
 ) {
     val xpGained: Int get() = runXp.totalXp + questXp
     val leveledUp: Boolean get() = levelAfter > levelBefore
@@ -57,6 +59,7 @@ object RewardCalculator {
      * @param allRuns 이번 러닝을 포함한 전체 러닝 기록
      * @param completedQuestKeys 이미 보상을 받은 (questId, periodKey) 목록
      * @param unlockedAchievements 이미 해금된 업적 id
+     * @param caloriesKcal 이번 러닝 소모 칼로리 (결과 표시용, [allRuns] 에도 반영되어 있어야 함)
      */
     fun compute(
         runXp: XpBreakdown,
@@ -66,6 +69,7 @@ object RewardCalculator {
         unlockedAchievements: Set<String>,
         now: Instant,
         zone: ZoneId,
+        caloriesKcal: Double? = null,
     ): RewardOutcome {
         val newlyCompleted = QuestEngine.allProgress(allRuns, now, zone)
             .filter { it.completed }
@@ -90,6 +94,7 @@ object RewardCalculator {
             levelBefore = levelBefore,
             levelAfter = levelAfter,
             newAchievements = newAchievements,
+            caloriesKcal = caloriesKcal,
         )
     }
 }

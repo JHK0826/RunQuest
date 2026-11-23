@@ -17,6 +17,9 @@ object Formatters {
         else String.format(Locale.US, "%02d:%02d", m, s)
     }
 
+    /** 123.4 kcal -> "123", null -> "—" */
+    fun kcal(value: Double?): String = if (value == null) "—" else String.format(Locale.US, "%,d", Math.round(value))
+
     /** 330.0 초/km -> "5'30\"", null 또는 비정상 값 -> "-'--\"" */
     fun pace(secPerKm: Double?): String {
         if (secPerKm == null || secPerKm.isNaN() || secPerKm.isInfinite() || secPerKm >= 60 * 60) return "-'--\""
