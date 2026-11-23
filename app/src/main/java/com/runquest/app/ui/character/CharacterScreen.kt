@@ -1,5 +1,7 @@
 package com.runquest.app.ui.character
 
+import androidx.compose.ui.text.style.TextAlign
+import com.runquest.app.BuildConfig
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -150,6 +152,14 @@ fun CharacterScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+
+        Text(
+            "RunQuest v${BuildConfig.VERSION_NAME}",
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 
     if (editingProfile) {
