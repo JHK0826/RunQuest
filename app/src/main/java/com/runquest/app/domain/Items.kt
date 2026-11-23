@@ -1,0 +1,169 @@
+package com.runquest.app.domain
+
+import kotlin.math.roundToInt
+import kotlin.random.Random
+
+enum class EquipmentSlot(val label: String) {
+    WEAPON("무기"),
+    ARMOR("방어구"),
+    SHOES("신발"),
+    GLOVES("장갑"),
+    NECKLACE("목걸이"),
+    EARRING("귀고리"),
+}
+
+/**
+ * 아이템 등급.
+ * @param weight 드롭 시 등급 추첨 가중치(%)
+ * @param statMultiplier 능력치 배율
+ * @param sellBase 판매 기본가(골드)
+ * @param enhanceBase 강화 기본 비용(골드)
+ * @param colorHex 표시 색 (0xAARRGGBB)
+ */
+enum class Rarity(
+    val label: String,
+    val weight: Int,
+    val statMultiplier: Double,
+    val sellBase: Int,
+    val enhanceBase: Int,
+    val colorHex: Long,
+) {
+    COMMON("일반", 60, 1.0, 20, 30, 0xFF9E9E9E),
+    UNCOMMON("고급", 25, 1.4, 50, 60, 0xFF4CAF50),
+    RARE("희귀", 10, 2.0, 120, 120, 0xFF2196F3),
+    EPIC("영웅", 4, 3.0, 300, 250, 0xFFAB47BC),
+    LEGENDARY("전설", 1, 4.5, 800, 500, 0xFFFF9800),
+}
+
+/** 아이템 종류(도감). 실제로 드롭되는 아이템은 이 템플릿에 등급·레벨·능력치가 붙은 [Item] 이다. */
+data class ItemTemplate(
+    val id: String,
+    val name: String,
+    val slot: EquipmentSlot,
+    /** UI 에서 drawable 리소스로 바꾸는 키 */
+    val iconKey: String,
+    val baseStats: CharacterStats,
+)
+
+object ItemCatalog {
+    private fun t(id: String, name: String, slot: EquipmentSlot, str: Int = 0, end: Int = 0, agi: Int = 0, wil: Int = 0) =
+        ItemTemplate(id, name, slot, iconKey = id, baseStats = CharacterStats(str, end, agi, wil))
+
+    val all: List<ItemTemplate> = listOf(
+        t("broadsword", "모험가의 장검", EquipmentSlot.WEAPON, str = 4, agi = 1),
+        t("battle_axe", "전투 도끼", EquipmentSlot.WEAPON, str = 5, end = 1),
+        t("plain_dagger", "질풍의 단검", EquipmentSlot.WEAPON, str = 1, agi = 4),
+        t("wizard_staff", "현자의 지팡이", EquipmentSlot.WEAPON, end = 1, wil = 4),
+        t("bow_arrow", "사냥꾼의 활", EquipmentSlot.WEAPON, str = 2, agi = 3),
+        t("spiked_mace", "가시 철퇴", EquipmentSlot.WEAPON, str = 4, end = 2),
+        t("breastplate", "강철 흉갑", EquipmentSlot.ARMOR, str = 1, end = 5),
+        t("leather_armor", "가죽 갑옷", EquipmentSlot.ARMOR, end = 3, agi = 2),
+        t("scale_mail", "비늘 갑옷", EquipmentSlot.ARMOR, end = 4, wil = 1),
+        t("running_shoe", "바람의 러닝화", EquipmentSlot.SHOES, end = 1, agi = 4),
+        t("boots", "여행자의 장화", EquipmentSlot.SHOES, end = 3, agi = 2),
+        t("gloves", "가죽 장갑", EquipmentSlot.GLOVES, str = 2, agi = 2),
+        t("winter_gloves", "털장갑", EquipmentSlot.GLOVES, end = 2, wil = 2),
+        t("gauntlet", "강철 건틀릿", EquipmentSlot.GLOVES, str = 3, end = 2),
+        t("primitive_necklace", "부족의 목걸이", EquipmentSlot.NECKLACE, str = 1, wil = 3),
+        t("heart_necklace", "하트 목걸이", EquipmentSlot.NECKLACE, end = 2, wil = 3),
+        t("gem_pendant", "보석 펜던트", EquipmentSlot.NECKLACE, agi = 1, wil = 4),
+        t("gem_necklace", "왕가의 목걸이", EquipmentSlot.NECKLACE, wil = 5),
+        t("earrings", "은빛 귀고리", EquipmentSlot.EARRING, agi = 2, wil = 2),
+        t("drop_earrings", "물방울 귀고리", EquipmentSlot.EARRING, agi = 1, wil = 3),
+        t("pearl_earring", "진주 귀고리", EquipmentSlot.EARRING, end = 1, wil = 3),
+        t("crystal_earrings", "수정 귀고리", EquipmentSlot.EARRING, agi = 3, wil = 2),
+    )
+
+    private val byId = all.associateBy { it.id }
+
+    fun get(id: String): ItemTemplate? = byId[id]
+}
+
+/** 보유 중인 아이템 1개 */
+data class Item(
+    val id: Long,
+    val templateId: String,
+    val rarity: Rarity,
+    /** 드롭될 때의 캐릭터 레벨 */
+    val level: Int,
+    /** 드롭될 때 정해진 능력치 (강화 전) */
+    val rolledStats: CharacterStats,
+    val enhanceLevel: Int = 0,
+    val equipped: Boolean = false,
+    val acquiredAt: Long = 0L,
+    val sourceRunId: Long? = null,
+) {
+    val template: ItemTemplate? get() = ItemCatalog.get(templateId)
+    val slot: EquipmentSlot? get() = template?.slot
+
+    /** 강화가 반영된 최종 능력치 */
+    val stats: CharacterStats get() = Enhancement.apply(rolledStats, enhanceLevel)
+
+    val displayName: String
+        get() = buildString {
+            append(rarity.label).append(' ').append(template?.name ?: "알 수 없는 아이템")
+            if (enhanceLevel > 0) append(" +").append(enhanceLevel)
+        }
+
+    val sellPrice: Int get() = (rarity.sellBase * (1 + 0.5 * enhanceLevel)).roundToInt()
+    val isMaxEnhanced: Boolean get() = enhanceLevel >= Enhancement.MAX_LEVEL
+    val enhanceCost: Int get() = Enhancement.cost(rarity, enhanceLevel)
+    val enhanceSuccessRate: Double get() = Enhancement.successRate(enhanceLevel + 1)
+}
+
+object ItemFactory {
+    /** 능력치 = 기본값 × 등급 배율 × (1 + 0.05 × (레벨 − 1)) × 랜덤(0.9~1.1), 반올림, 기본값이 있는 능력치는 최소 1 */
+    fun rollStats(template: ItemTemplate, rarity: Rarity, level: Int, random: Random): CharacterStats {
+        val levelFactor = 1 + 0.05 * (level.coerceAtLeast(1) - 1)
+        fun roll(base: Int): Int {
+            if (base == 0) return 0
+            val v = base * rarity.statMultiplier * levelFactor * random.nextDouble(0.9, 1.1)
+            return v.roundToInt().coerceAtLeast(1)
+        }
+        val b = template.baseStats
+        return CharacterStats(roll(b.strength), roll(b.endurance), roll(b.agility), roll(b.willpower))
+    }
+}
+
+enum class EnhanceResult { SUCCESS, FAILURE, MAX_LEVEL, NOT_ENOUGH_GOLD }
+
+object Enhancement {
+    const val MAX_LEVEL = 10
+
+    /** 현재 [currentLevel] 에서 다음 단계로 강화하는 비용 */
+    fun cost(rarity: Rarity, currentLevel: Int): Int = rarity.enhanceBase * (currentLevel + 1)
+
+    /** [targetLevel] 로 올라갈 성공 확률. +1~+3 은 100%, 이후 단계마다 10%p 씩 감소 (+10: 30%) */
+    fun successRate(targetLevel: Int): Double = when {
+        targetLevel <= 3 -> 1.0
+        targetLevel > MAX_LEVEL -> 0.0
+        else -> 1.0 - 0.1 * (targetLevel - 3)
+    }
+
+    /** 강화 단계마다 능력치 +10% (반올림) */
+    fun apply(stats: CharacterStats, level: Int): CharacterStats {
+        if (level <= 0) return stats
+        val f = 1 + 0.1 * level
+        fun up(v: Int) = (v * f).roundToInt()
+        return CharacterStats(up(stats.strength), up(stats.endurance), up(stats.agility), up(stats.willpower))
+    }
+
+    /**
+     * 강화를 시도한다. 골드 확인과 차감은 호출 측에서 한다.
+     * 실패해도 강화 단계는 떨어지지 않고 아이템도 사라지지 않는다.
+     */
+    fun attempt(item: Item, random: Random): EnhanceResult {
+        if (item.isMaxEnhanced) return EnhanceResult.MAX_LEVEL
+        return if (random.nextDouble() < successRate(item.enhanceLevel + 1)) EnhanceResult.SUCCESS else EnhanceResult.FAILURE
+    }
+}
+
+object Equipment {
+    /** 장착 중인 아이템의 능력치 합계 */
+    fun totalBonus(items: List<Item>): CharacterStats =
+        items.filter { it.equipped }.fold(CharacterStats.ZERO) { acc, item -> acc + item.stats }
+
+    /** 부위별 장착 아이템 */
+    fun bySlot(items: List<Item>): Map<EquipmentSlot, Item> =
+        items.filter { it.equipped }.mapNotNull { item -> item.slot?.let { it to item } }.toMap()
+}

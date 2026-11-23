@@ -3,6 +3,7 @@ package com.runquest.app.domain
 import com.runquest.app.domain.model.LatLng
 import com.runquest.app.domain.model.LocationSample
 import com.runquest.app.domain.model.Pace
+import kotlin.math.floor
 
 enum class TrackingStatus { IDLE, RUNNING, PAUSED }
 
@@ -23,8 +24,12 @@ data class TrackingState(
     val flaggedDistanceMeters: Double = 0.0,
     /** 가장 최근 좌표가 정확도 문제로 거부되었는지 (GPS 신호 약함 표시용) */
     val weakSignal: Boolean = false,
+    /** 이번 러닝에서 떨어진 골드·아이템 (순서대로) */
+    val drops: List<Drop> = emptyList(),
 ) {
     val paceSecPerKm: Double? get() = Pace.secPerKm(distanceMeters, activeMillis)
+    val goldCollected: Int get() = drops.filterIsInstance<Drop.Gold>().sumOf { it.amount }
+    val itemsCollected: Int get() = drops.count { it is Drop.NewItem }
     val isActive: Boolean get() = status != TrackingStatus.IDLE
 }
 
@@ -37,6 +42,7 @@ data class CompletedRun(
     val segments: List<List<LatLng>>,
     val rejectedPoints: Int,
     val flaggedDistanceMeters: Double,
+    val drops: List<Drop> = emptyList(),
 )
 
 /**
@@ -45,17 +51,23 @@ data class CompletedRun(
  * 시간 인자는 모두 단조 증가 시계(SystemClock.elapsedRealtime)를 사용한다.
  * 스레드 안전하지 않으므로 호출 측(TrackingManager)에서 동기화한다.
  */
-class TrackingSession(private val filterConfig: FilterConfig = FilterConfig()) {
+class TrackingSession(
+    private val filterConfig: FilterConfig = FilterConfig(),
+    private val lootRoller: LootRoller = LootRoller { null },
+) {
 
     private var filter = LocationFilter(filterConfig)
     private var state = TrackingState()
     private var accumulatedMillis = 0L
     private var resumedAtElapsed = 0L
+    private var playerLevel = 1
 
     fun snapshot(): TrackingState = state
 
-    fun start(nowElapsed: Long, nowWallClock: Long) {
+    /** @param level 드롭 아이템·골드량 계산에 쓰는 현재 캐릭터 레벨 */
+    fun start(nowElapsed: Long, nowWallClock: Long, level: Int = 1) {
         if (state.status != TrackingStatus.IDLE) return
+        playerLevel = level
         filter = LocationFilter(filterConfig)
         accumulatedMillis = 0L
         resumedAtElapsed = nowElapsed
@@ -97,9 +109,11 @@ class TrackingSession(private val filterConfig: FilterConfig = FilterConfig()) {
                 } else {
                     state.segments.dropLast(1) + listOf(state.segments.last() + sample.latLng)
                 }
+                val newDistance = state.distanceMeters + result.distanceMeters
                 state.copy(
                     segments = segments,
-                    distanceMeters = state.distanceMeters + result.distanceMeters,
+                    distanceMeters = newDistance,
+                    drops = state.drops + rollDrops(state.distanceMeters, newDistance),
                     lastLocation = sample.latLng,
                     lastAccuracyMeters = sample.accuracyMeters,
                     weakSignal = false,
@@ -118,6 +132,13 @@ class TrackingSession(private val filterConfig: FilterConfig = FilterConfig()) {
         }
     }
 
+    /** 유효 거리가 500m 경계를 넘을 때마다 1회씩 추첨한다. */
+    private fun rollDrops(before: Double, after: Double): List<Drop> {
+        val crossed = floor(after / LootConfig.INTERVAL_METERS).toInt() - floor(before / LootConfig.INTERVAL_METERS).toInt()
+        if (crossed <= 0) return emptyList()
+        return (1..crossed).mapNotNull { lootRoller.roll(playerLevel) }
+    }
+
     /** 러닝을 종료하고 결과를 반환한다. 진행 중인 러닝이 없으면 null. 호출 후 IDLE 상태로 돌아간다. */
     fun finish(nowElapsed: Long, nowWallClock: Long): CompletedRun? {
         if (state.status == TrackingStatus.IDLE) return null
@@ -130,6 +151,7 @@ class TrackingSession(private val filterConfig: FilterConfig = FilterConfig()) {
             segments = state.segments,
             rejectedPoints = state.rejectedPoints,
             flaggedDistanceMeters = state.flaggedDistanceMeters,
+            drops = state.drops,
         )
         state = TrackingState(lastLocation = state.lastLocation, lastAccuracyMeters = state.lastAccuracyMeters)
         accumulatedMillis = 0L

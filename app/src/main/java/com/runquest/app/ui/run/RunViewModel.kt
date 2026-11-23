@@ -74,7 +74,7 @@ class RunViewModel(
 
     fun start() {
         stopPreview() // 러닝 중에는 서비스가 위치를 수집한다
-        controller.start()
+        controller.start(uiState.value.levelInfo.level)
     }
 
     /** 첫 러닝 전 입력한 신체 정보를 저장하고 바로 러닝을 시작한다. */

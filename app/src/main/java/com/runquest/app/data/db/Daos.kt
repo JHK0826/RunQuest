@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -62,4 +63,31 @@ interface ProgressDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAchievements(items: List<AchievementEntity>)
+}
+
+@Dao
+interface ItemDao {
+    @Query("SELECT * FROM items ORDER BY acquiredAt DESC, id DESC")
+    fun observeAll(): Flow<List<ItemEntity>>
+
+    @Query("SELECT * FROM items WHERE sourceRunId = :runId ORDER BY id")
+    fun observeByRun(runId: Long): Flow<List<ItemEntity>>
+
+    @Query("SELECT * FROM items WHERE id = :id")
+    suspend fun get(id: Long): ItemEntity?
+
+    @Query("SELECT * FROM items WHERE equipped = 1")
+    suspend fun getEquipped(): List<ItemEntity>
+
+    @Insert
+    suspend fun insertAll(items: List<ItemEntity>)
+
+    @Update
+    suspend fun update(item: ItemEntity)
+
+    @Query("UPDATE items SET equipped = 0 WHERE id IN (:ids)")
+    suspend fun unequip(ids: List<Long>)
+
+    @Query("DELETE FROM items WHERE id = :id")
+    suspend fun delete(id: Long)
 }

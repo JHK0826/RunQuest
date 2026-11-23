@@ -9,6 +9,7 @@ import com.runquest.app.AppContainer
 import com.runquest.app.RunQuestApplication
 import com.runquest.app.ui.character.CharacterViewModel
 import com.runquest.app.ui.history.HistoryViewModel
+import com.runquest.app.ui.inventory.InventoryViewModel
 import com.runquest.app.ui.quest.QuestViewModel
 import com.runquest.app.ui.run.RunViewModel
 
@@ -21,8 +22,12 @@ object AppViewModelFactory {
             val c = container()
             RunViewModel(c.trackingController, c.locationClient, c.runRepository, c.characterRepository)
         }
-        initializer { HistoryViewModel(container().runRepository) }
-        initializer { CharacterViewModel(container().characterRepository, container().runRepository) }
+        initializer { HistoryViewModel(container().runRepository, container().itemRepository) }
+        initializer {
+            val c = container()
+            CharacterViewModel(c.characterRepository, c.runRepository, c.itemRepository)
+        }
+        initializer { InventoryViewModel(container().itemRepository, container().characterRepository) }
         initializer { QuestViewModel(container().characterRepository, container().runRepository) }
     }
 }

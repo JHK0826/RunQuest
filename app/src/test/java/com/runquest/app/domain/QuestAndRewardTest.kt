@@ -155,4 +155,28 @@ class QuestAndRewardTest {
         assertTrue(outcome.newAchievements.any { it.id == "kcal_single_500" })
         assertFalse(outcome.newAchievements.any { it.id == "kcal_total_10k" })
     }
+
+    @Test
+    fun `보상 결과에 전리품 전달`() {
+        val newRun = run(1, 2026, 11, 23, 1_000.0, 7)
+        val drops = listOf(
+            Drop.Gold(15),
+            Drop.NewItem("gloves", Rarity.RARE, 3, CharacterStats(4, 0, 4, 0)),
+            Drop.Gold(20),
+        )
+        val outcome = RewardCalculator.compute(
+            runXp = ExperienceCalculator.calculate(newRun.distanceMeters, newRun.activeMillis),
+            totalXpBefore = 0,
+            allRuns = listOf(newRun),
+            completedQuestKeys = emptySet(),
+            unlockedAchievements = emptySet(),
+            now = at(2026, 11, 23, 9),
+            zone = zone,
+            drops = drops,
+        )
+        assertEquals(35, outcome.goldEarned)
+        assertEquals(1, outcome.itemsFound.size)
+        assertEquals("희귀 가죽 장갑", outcome.itemsFound[0].displayName)
+    }
 }
+

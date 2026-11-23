@@ -4,11 +4,13 @@ import androidx.room.withTransaction
 import com.runquest.app.data.db.AchievementEntity
 import com.runquest.app.data.db.AppDatabase
 import com.runquest.app.data.db.CharacterEntity
+import com.runquest.app.data.db.ItemEntity
 import com.runquest.app.data.db.QuestCompletionEntity
 import com.runquest.app.data.db.RunEntity
 import com.runquest.app.data.db.RunPointEntity
 import com.runquest.app.domain.CalorieCalculator
 import com.runquest.app.domain.CompletedRun
+import com.runquest.app.domain.Drop
 import com.runquest.app.domain.ExperienceCalculator
 import com.runquest.app.domain.RewardCalculator
 import com.runquest.app.domain.RewardOutcome
@@ -28,6 +30,7 @@ class RunRepository(
     private val runDao = db.runDao()
     private val characterDao = db.characterDao()
     private val progressDao = db.progressDao()
+    private val itemDao = db.itemDao()
 
     fun observeRuns(): Flow<List<RunEntity>> = runDao.observeAll()
 
@@ -50,6 +53,8 @@ class RunRepository(
         val calories = character.toProfile()?.let {
             CalorieCalculator.kcal(it.weightKg, run.distanceMeters, run.activeMillis)
         }
+        val gold = run.drops.filterIsInstance<Drop.Gold>().sumOf { it.amount }
+        val newItems = run.drops.filterIsInstance<Drop.NewItem>()
         val runId = runDao.insert(
             RunEntity(
                 startedAt = run.startedAt,
@@ -61,7 +66,24 @@ class RunRepository(
                 rejectedPoints = run.rejectedPoints,
                 flaggedDistanceMeters = run.flaggedDistanceMeters,
                 caloriesKcal = calories,
+                goldEarned = gold,
+                itemsFound = newItems.size,
             ),
+        )
+        itemDao.insertAll(
+            newItems.map {
+                ItemEntity(
+                    templateId = it.templateId,
+                    rarity = it.rarity.name,
+                    level = it.level,
+                    strength = it.stats.strength,
+                    endurance = it.stats.endurance,
+                    agility = it.stats.agility,
+                    willpower = it.stats.willpower,
+                    acquiredAt = run.endedAt,
+                    sourceRunId = runId,
+                )
+            },
         )
         runDao.insertPoints(
             run.segments.flatMapIndexed { segIndex, segment ->
@@ -81,6 +103,7 @@ class RunRepository(
             now = now,
             zone = zone(),
             caloriesKcal = calories,
+            drops = run.drops,
         )
 
         progressDao.insertQuestCompletions(
@@ -89,7 +112,7 @@ class RunRepository(
             },
         )
         progressDao.insertAchievements(outcome.newAchievements.map { AchievementEntity(it.id, run.endedAt) })
-        characterDao.upsert(character.copy(totalXp = outcome.totalXpAfter))
+        characterDao.upsert(character.copy(totalXp = outcome.totalXpAfter, gold = character.gold + gold))
         outcome
     }
 }
