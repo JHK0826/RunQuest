@@ -85,7 +85,7 @@ object AchievementCatalog {
         AchievementDefinition("level_5", "모험의 시작", "레벨 5 달성", "⭐", AchievementCondition.Level(5)),
         AchievementDefinition("level_10", "숙련자", "레벨 10 달성", "🌙", AchievementCondition.Level(10)),
         AchievementDefinition("level_20", "기사 서임", "레벨 20 달성", "👑", AchievementCondition.Level(20)),
-        AchievementDefinition("kcal_single_500", "불타는 심장", "한 번에 500kcal 소모", "❤️‍🔥", AchievementCondition.SingleRunCalories(500.0)),
+        AchievementDefinition("kcal_single_500", "불타는 심장", "한 번에 500kcal 소모", "💗", AchievementCondition.SingleRunCalories(500.0)),
         AchievementDefinition("kcal_total_10k", "용광로", "누적 10,000kcal 소모", "🌋", AchievementCondition.TotalCalories(10_000.0)),
         AchievementDefinition("kcal_total_50k", "태양의 화신", "누적 50,000kcal 소모", "☀️", AchievementCondition.TotalCalories(50_000.0)),
     )

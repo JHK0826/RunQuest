@@ -1,0 +1,58 @@
+rules_version = '2';
+
+// RunQuest Cloud Firestore 보안 규칙
+// Firebase 콘솔 > Firestore Database > 규칙 에 붙여 넣고 게시하세요.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // 개인 데이터: 본인만 읽고 쓴다 (캐릭터, 러닝, 아이템, 퀘스트, 업적, 친구 목록)
+    match /users/{uid} {
+      allow read, write: if isOwner(uid);
+
+      match /{document=**} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    // 공개 프로필: 로그인한 사용자 누구나 읽고, 본인 문서만 쓴다
+    match /public_profiles/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isOwner(uid)
+        && request.resource.data.nickname is string
+        && request.resource.data.nickname.size() > 0
+        && request.resource.data.nickname.size() <= 12;
+      allow delete: if isOwner(uid);
+    }
+
+    // 친구 코드 → uid. 처음 만들 때만 쓸 수 있고(수정 불가), 본인 코드만 지울 수 있다
+    match /friend_codes/{code} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && code.size() == 6
+        && request.resource.data.uid == request.auth.uid;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // 주간 랭킹: 누구나 읽고, 본인 항목만 쓴다 (값 범위 검사)
+    match /leaderboards/{week}/entries/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isOwner(uid)
+        && request.resource.data.nickname is string
+        && request.resource.data.nickname.size() <= 12
+        && request.resource.data.distanceMeters is number
+        && request.resource.data.distanceMeters >= 0
+        && request.resource.data.distanceMeters < 1000000
+        && request.resource.data.runCount is int
+        && request.resource.data.runCount >= 0;
+      allow delete: if isOwner(uid);
+    }
+  }
+}

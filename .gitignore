@@ -9,3 +9,11 @@
 .externalNativeBuild/
 .cxx/
 .kotlin/
+
+# Firebase 설정 파일 (각자 Firebase 프로젝트에서 내려받음, 커밋하지 않음)
+/app/google-services.json
+
+# 정식 서명 키 (절대 커밋하지 않음)
+/keystore.properties
+*.jks
+*.keystore

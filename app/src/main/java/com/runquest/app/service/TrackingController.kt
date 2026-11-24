@@ -22,7 +22,11 @@ class TrackingController(
 
     fun pause() = manager.pause()
 
-    fun resume() = manager.resume()
+    /** 재개. 복구된 러닝처럼 서비스가 꺼져 있을 수 있으므로 서비스를 통해 위치 추적부터 다시 켠다. */
+    fun resume() {
+        val intent = Intent(context, RunTrackingService::class.java).setAction(RunTrackingService.ACTION_RESUME)
+        ContextCompat.startForegroundService(context, intent)
+    }
 
     /** 러닝을 끝내고 서비스를 정지한다. */
     fun stop(): CompletedRun? {

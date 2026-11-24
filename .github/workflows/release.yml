@@ -1,0 +1,87 @@
+name: Release APK
+
+# GitHub 에서 Release 를 발행하면(태그 vX.Y.Z) APK 를 빌드해 그 Release 에 첨부한다.
+# 본문이 비어 있으면 CHANGELOG.md 의 해당 버전 절로 채운다.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Check tag matches appVersionName
+        run: |
+          VERSION=$(sed -n 's/^val appVersionName = "\(.*\)"$/\1/p' app/build.gradle.kts)
+          if [ "v$VERSION" != "$TAG" ]; then
+            echo "::error::태그($TAG)와 app/build.gradle.kts 의 appVersionName(v$VERSION)이 다릅니다."
+            exit 1
+          fi
+
+      # 선택: Firebase 를 켠 APK (secret GOOGLE_SERVICES_JSON = google-services.json 을 base64 로 인코딩한 값)
+      - name: Firebase config (optional)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            echo "$GOOGLE_SERVICES_JSON" | base64 -d > app/google-services.json
+            echo "Firebase 설정 포함"
+          else
+            echo "GOOGLE_SERVICES_JSON 없음: 로컬 전용 모드로 빌드"
+          fi
+
+      # 선택: 정식 서명 (secret RELEASE_KEYSTORE_BASE64, RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD)
+      - name: Signing key (optional)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            {
+              echo "RUNQUEST_KEYSTORE_PATH=$RUNNER_TEMP/release.jks"
+              echo "RUNQUEST_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "RUNQUEST_KEY_ALIAS=$KEY_ALIAS"
+              echo "RUNQUEST_KEY_PASSWORD=$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Build APK
+        run: |
+          if [ -n "${RUNQUEST_KEYSTORE_PATH:-}" ]; then
+            ./gradlew assembleRelease --stacktrace
+            cp app/build/outputs/apk/release/app-release.apk "RunQuest-$TAG.apk"
+          else
+            ./gradlew assembleDebug --stacktrace
+            cp app/build/outputs/apk/debug/app-debug.apk "RunQuest-$TAG-debug.apk"
+          fi
+
+      - name: Attach APK and notes
+        env:
+          BODY: ${{ github.event.release.body }}
+        run: |
+          python3 tools/changelog_section.py "${TAG#v}" CHANGELOG.md > notes.md
+          if [ -z "$BODY" ]; then
+            gh release edit "$TAG" --notes-file notes.md
+          fi
+          gh release upload "$TAG" RunQuest-*.apk --clobber

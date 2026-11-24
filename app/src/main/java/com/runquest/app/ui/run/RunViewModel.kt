@@ -57,7 +57,9 @@ class RunViewModel(
     ) { tracking, p, character, s ->
         RunUiState(tracking, p, LevelSystem.levelInfo(character.totalXp), character.toProfile(), s)
     }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RunUiState())
+        // 처음부터 현재 러닝 상태로 시작한다. 빈 상태로 시작하면 러닝 중에 탭을 다시 열 때
+        // 드롭 개수가 0 → N 으로 늘어난 것처럼 보여 마지막 획득 배너가 다시 뜬다.
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RunUiState(tracking = controller.state.value))
 
     /** 위치 권한을 얻은 뒤 호출: 대기 화면에서 현재 좌표를 표시한다 (1단계 기능). */
     fun startPreview() {

@@ -10,11 +10,15 @@ import com.runquest.app.domain.CharacterStats
 import com.runquest.app.domain.Item
 import com.runquest.app.domain.Rarity
 import com.runquest.app.domain.Sex
+import com.runquest.app.domain.model.LatLng
 import com.runquest.app.domain.model.RunSummary
+import java.util.UUID
 
-@Entity(tableName = "runs")
+@Entity(tableName = "runs", indices = [Index(value = ["uuid"], unique = true)])
 data class RunEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** 기기 간 고유 ID (DB v4). 클라우드 문서 ID 로 쓴다. */
+    @ColumnInfo(defaultValue = "") val uuid: String = UUID.randomUUID().toString(),
     val startedAt: Long,
     val endedAt: Long,
     val distanceMeters: Double,
@@ -29,6 +33,8 @@ data class RunEntity(
     @ColumnInfo(defaultValue = "0") val goldEarned: Int = 0,
     /** 이 러닝에서 주운 아이템 수 (DB v3) */
     @ColumnInfo(defaultValue = "0") val itemsFound: Int = 0,
+    /** 걸음 수 (DB v5). 걸음 센서가 없거나 v5 이전 기록은 null. */
+    val steps: Int? = null,
 ) {
     fun toSummary() = RunSummary(id, startedAt, endedAt, distanceMeters, activeMillis, xpEarned, caloriesKcal ?: 0.0)
 }
@@ -104,9 +110,11 @@ data class AchievementEntity(
 )
 
 /** 보유 아이템 (DB v3). 기록을 지워도 아이템은 남도록 runs 와 외래키를 걸지 않는다. */
-@Entity(tableName = "items", indices = [Index("equipped")])
+@Entity(tableName = "items", indices = [Index("equipped"), Index(value = ["uuid"], unique = true)])
 data class ItemEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** 기기 간 고유 ID (DB v4). 클라우드 문서 ID 로 쓴다. */
+    @ColumnInfo(defaultValue = "") val uuid: String = UUID.randomUUID().toString(),
     val templateId: String,
     /** [Rarity] 의 이름 */
     val rarity: String,
@@ -119,6 +127,8 @@ data class ItemEntity(
     val equipped: Boolean = false,
     val acquiredAt: Long,
     val sourceRunId: Long? = null,
+    /** 얻은 러닝의 uuid (DB v4). 클라우드에서 내려받을 때 sourceRunId 를 다시 연결하는 데 쓴다. */
+    val sourceRunUuid: String? = null,
 ) {
     fun toItem() = Item(
         id = id,
@@ -132,3 +142,68 @@ data class ItemEntity(
         sourceRunId = sourceRunId,
     )
 }
+
+/** 저장된 경로 좌표를 구간별 목록으로 묶는다 (segment, seq 순). */
+fun List<RunPointEntity>.toSegments(): List<List<LatLng>> =
+    groupBy { it.segment }
+        .toSortedMap()
+        .values
+        .map { points -> points.sortedBy { it.seq }.map { LatLng(it.latitude, it.longitude) } }
+
+/** 구간별 경로를 저장용 좌표 행으로 펼친다. */
+fun List<List<LatLng>>.toPointEntities(runId: Long): List<RunPointEntity> =
+    flatMapIndexed { segIndex, segment ->
+        segment.mapIndexed { i, p ->
+            RunPointEntity(runId = runId, segment = segIndex, seq = i, latitude = p.latitude, longitude = p.longitude)
+        }
+    }
+
+/** 1km 구간 기록 (DB v5). 마지막 구간은 1km 보다 짧을 수 있다. */
+@Entity(
+    tableName = "run_splits",
+    primaryKeys = ["runId", "idx"],
+    foreignKeys = [
+        ForeignKey(entity = RunEntity::class, parentColumns = ["id"], childColumns = ["runId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("runId")],
+)
+data class RunSplitEntity(
+    val runId: Long,
+    val idx: Int,
+    val distanceMeters: Double,
+    val durationMillis: Long,
+) {
+    fun toSplit() = com.runquest.app.domain.Split(idx, distanceMeters, durationMillis)
+}
+
+fun List<com.runquest.app.domain.Split>.toSplitEntities(runId: Long) =
+    map { RunSplitEntity(runId, it.index, it.distanceMeters, it.durationMillis) }
+
+/**
+ * 진행 중인 러닝의 체크포인트 (DB v5, 1행). 앱이 강제 종료되어도 다시 열면 이어서 달릴 수 있게 한다.
+ * 구간·전리품은 [com.runquest.app.domain.CheckpointCodec] 문자열로 저장한다.
+ */
+@Entity(tableName = "active_run")
+data class ActiveRunEntity(
+    @PrimaryKey val id: Int = 1,
+    val startedAtWallClock: Long,
+    val activeMillis: Long,
+    val distanceMeters: Double,
+    val rejectedPoints: Int,
+    val flaggedDistanceMeters: Double,
+    val noStepFlaggedMeters: Double,
+    val playerLevel: Int,
+    val steps: Int?,
+    val splits: String,
+    val loot: String,
+    val updatedAt: Long,
+)
+
+/** 진행 중인 러닝의 경로 좌표 (DB v5). 좌표가 들어올 때마다 뒤에 추가만 한다. */
+@Entity(tableName = "active_run_points")
+data class ActiveRunPointEntity(
+    @PrimaryKey(autoGenerate = true) val seq: Long = 0,
+    val segment: Int,
+    val latitude: Double,
+    val longitude: Double,
+)

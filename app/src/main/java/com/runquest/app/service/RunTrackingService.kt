@@ -14,7 +14,9 @@ import androidx.lifecycle.lifecycleScope
 import com.runquest.app.MainActivity
 import com.runquest.app.R
 import com.runquest.app.RunQuestApplication
+import com.runquest.app.domain.Drop
 import com.runquest.app.domain.Formatters
+import com.runquest.app.domain.VoiceScript
 import com.runquest.app.domain.TrackingState
 import com.runquest.app.domain.TrackingStatus
 import kotlinx.coroutines.Job
@@ -35,7 +37,9 @@ class RunTrackingService : LifecycleService() {
         const val ACTION_RESUME = "com.runquest.action.RESUME"
         const val EXTRA_LEVEL = "level"
         private const val CHANNEL_ID = "run_tracking"
+        private const val RECOVERY_CHANNEL_ID = "run_recovery"
         private const val NOTIFICATION_ID = 1001
+        private const val RECOVERY_NOTIFICATION_ID = 1002
         private const val LOCATION_INTERVAL_MS = 1_000L
     }
 
@@ -43,26 +47,69 @@ class RunTrackingService : LifecycleService() {
     private val manager get() = container.trackingManager
 
     private var trackingJob: Job? = null
+    private var voice: VoiceCoach? = null
+
+    private fun voice(): VoiceCoach = voice ?: VoiceCoach(this).also { voice = it }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         when (intent?.action) {
-            ACTION_START -> startTracking(intent.getIntExtra(EXTRA_LEVEL, 1))
+            ACTION_START -> {
+                ensureTracking()
+                manager.start(intent.getIntExtra(EXTRA_LEVEL, 1))
+                if (container.appSettings.settings.value.voiceGuidance) voice().speak(VoiceScript.STARTED)
+            }
             ACTION_PAUSE -> manager.pause()
-            ACTION_RESUME -> manager.resume()
-            // 시스템이 서비스를 재시작한 경우(intent == null) 진행 중인 기록이 없으면 종료한다.
-            else -> if (!manager.state.value.isActive) stopSelf()
+            ACTION_RESUME -> {
+                // 앱에서 재개(복구된 러닝 포함)하거나 알림의 재개 버튼을 누른 경우
+                if (manager.state.value.isActive) ensureTracking()
+                manager.resume()
+            }
+            // 시스템이 강제 종료된 서비스를 다시 띄운 경우(intent == null)
+            else -> handleSystemRestart()
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
-    private fun startTracking(level: Int) {
+    /**
+     * 앱이 강제 종료된 뒤 시스템이 서비스를 재시작했다.
+     * Android 12+ 는 백그라운드에서 위치 추적을 다시 시작할 수 없으므로, 저장된 러닝을 일시정지 상태로
+     * 복원해 두고 "탭해서 이어가기" 알림만 띄운 뒤 서비스를 끝낸다.
+     */
+    private fun handleSystemRestart() {
+        lifecycleScope.launch {
+            container.awaitRecovery()
+            if (manager.state.value.isActive) showRecoveryNotification()
+            stopSelf()
+        }
+    }
+
+    private fun showRecoveryNotification() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(RECOVERY_CHANNEL_ID, "러닝 복구", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "앱이 종료되어 멈춘 러닝을 알려 줍니다"
+            }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+        val state = manager.state.value
+        val notification = NotificationCompat.Builder(this, RECOVERY_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_run)
+            .setContentTitle("러닝이 일시정지되었어요")
+            .setContentText("앱이 종료되어 ${Formatters.km(state.distanceMeters)} km 에서 멈췄습니다. 탭해서 이어 달리세요.")
+            .setContentIntent(openAppIntent())
+            .setAutoCancel(true)
+            .build()
+        runCatching { getSystemService(NotificationManager::class.java).notify(RECOVERY_NOTIFICATION_ID, notification) }
+    }
+
+    /** 포그라운드로 전환하고, 아직이면 위치·타이머·알림 갱신을 시작한다. */
+    private fun ensureTracking() {
         createChannel()
+        getSystemService(NotificationManager::class.java).cancel(RECOVERY_NOTIFICATION_ID)
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
         ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(manager.state.value), type)
 
         if (trackingJob?.isActive == true) return
-        manager.start(level)
 
         trackingJob = lifecycleScope.launch {
             launch {
@@ -75,13 +122,38 @@ class RunTrackingService : LifecycleService() {
                 }
             }
             launch {
+                // 걸음 센서 (없거나 권한이 없으면 바로 끝난다)
+                container.stepCounter.steps().collect { manager.onSteps(it) }
+            }
+            launch { announce() }
+            launch {
                 val nm = getSystemService(NotificationManager::class.java)
                 manager.state
                     .distinctUntilChangedBy {
-                        listOf(it.status, it.activeMillis / 1000, (it.distanceMeters / 10).toInt(), it.drops.size)
+                        listOf(it.status, it.autoPaused, it.activeMillis / 1000, (it.distanceMeters / 10).toInt(), it.drops.size)
                     }
                     .collect { if (it.isActive) nm.notify(NOTIFICATION_ID, buildNotification(it)) }
             }
+        }
+    }
+
+    /** 1km 구간, 자동 일시정지·재개, 희귀 이상 아이템을 음성으로 알린다. */
+    private suspend fun announce() {
+        var prev = manager.state.value
+        manager.state.collect { s ->
+            val settings = container.appSettings.settings.value
+            if (settings.voiceGuidance && s.isActive) {
+                if (s.splits.size > prev.splits.size) {
+                    s.splits.lastOrNull()?.let { voice().speak(VoiceScript.kilometer(it, s.activeMillis)) }
+                }
+                if (s.autoPaused && !prev.autoPaused) voice().speak(VoiceScript.AUTO_PAUSED)
+                if (prev.autoPaused && !s.autoPaused && s.status == TrackingStatus.RUNNING) voice().speak(VoiceScript.AUTO_RESUMED)
+                if (settings.voiceItemDrops && s.drops.size > prev.drops.size) {
+                    s.drops.drop(prev.drops.size).filterIsInstance<Drop.NewItem>().filter(VoiceScript::shouldAnnounce)
+                        .forEach { voice().speak(VoiceScript.itemDrop(it)) }
+                }
+            }
+            prev = s
         }
     }
 
@@ -94,19 +166,25 @@ class RunTrackingService : LifecycleService() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
+    private fun openAppIntent(): PendingIntent = PendingIntent.getActivity(
+        this, 0,
+        Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
     private fun buildNotification(state: TrackingState): Notification {
-        val openApp = PendingIntent.getActivity(
-            this, 0,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
+        val openApp = openAppIntent()
         val paused = state.status == TrackingStatus.PAUSED
         val toggleAction = if (paused) {
             NotificationCompat.Action(0, "재개", serviceIntent(ACTION_RESUME, 2))
         } else {
             NotificationCompat.Action(0, "일시정지", serviceIntent(ACTION_PAUSE, 1))
         }
-        val title = if (paused) "⏸ 일시정지됨" else "🏃 모험 진행 중"
+        val title = when {
+            paused && state.autoPaused -> "⏸ 자동 일시정지 (움직이면 다시 시작)"
+            paused -> "⏸ 일시정지됨"
+            else -> "🏃 모험 진행 중"
+        }
         val text = "${Formatters.km(state.distanceMeters)} km · ${Formatters.duration(state.activeMillis)} · " +
             "페이스 ${Formatters.pace(state.paceSecPerKm)} · 🎁 ${state.drops.size}"
 
@@ -132,6 +210,8 @@ class RunTrackingService : LifecycleService() {
 
     override fun onDestroy() {
         trackingJob?.cancel()
+        voice?.shutdown()
+        voice = null
         super.onDestroy()
     }
 }

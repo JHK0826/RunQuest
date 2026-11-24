@@ -75,7 +75,9 @@ import com.runquest.app.ui.components.RouteMap
 import com.runquest.app.ui.components.SectionCard
 import com.runquest.app.ui.components.StatItem
 import com.runquest.app.ui.components.XpBar
+import com.runquest.app.ui.theme.AppTheme
 import com.runquest.app.ui.theme.Danger
+import com.runquest.app.ui.theme.OnDarkOverlay
 import com.runquest.app.ui.theme.Gold
 import java.util.Locale
 
@@ -83,6 +85,8 @@ private val requiredPermissions: Array<String> = buildList {
     add(Manifest.permission.ACCESS_FINE_LOCATION)
     add(Manifest.permission.ACCESS_COARSE_LOCATION)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
+    // 선택 권한: 걸음 수 검사·케이던스 (거부해도 러닝 가능)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) add(Manifest.permission.ACTIVITY_RECOGNITION)
 }.toTypedArray()
 
 private fun Context.hasFineLocation() =
@@ -149,6 +153,7 @@ fun RunScreen(viewModel: RunViewModel = viewModel(factory = AppViewModelFactory.
                 }
                 CoordinateCard(currentLocation?.latitude, currentLocation?.longitude, accuracy)
             } else {
+                if (tracking.recovered) RecoveredBanner(tracking.distanceMeters)
                 LiveStats(state)
             }
 
@@ -211,7 +216,8 @@ private fun PermissionRequest(denied: Boolean, onRequest: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text(
             "달린 거리와 속도를 GPS 로 측정해 캐릭터의 경험치로 바꿉니다.\n" +
-                "'정확한 위치'를 허용해 주세요. 알림 권한은 화면이 꺼져도 기록이 계속되는 것을 보여주는 데 사용됩니다.",
+                "'정확한 위치'를 허용해 주세요. 알림 권한은 화면이 꺼져도 기록이 계속되는 것을 보여주는 데, " +
+                "신체 활동 권한은 걸음 수(케이던스)와 걸음 없는 이동 검사에 사용됩니다.",
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -231,19 +237,20 @@ private fun PermissionRequest(denied: Boolean, onRequest: () -> Unit) {
 
 @Composable
 private fun GpsChip(accuracy: Float?, weak: Boolean, modifier: Modifier = Modifier) {
+    val c = AppTheme.colors
     val (text, color) = when {
-        accuracy == null -> "GPS 검색 중…" to Color(0xFF8E8E93)
-        weak -> "GPS 약함 (±${accuracy.toInt()}m)" to Danger
-        accuracy <= 10f -> "GPS 좋음 (±${accuracy.toInt()}m)" to Color(0xFF34C759)
-        else -> "GPS 보통 (±${accuracy.toInt()}m)" to Gold
+        accuracy == null -> "GPS 검색 중…" to c.overlayMuted
+        weak -> "GPS 약함 (±${accuracy.toInt()}m)" to c.overlayBad
+        accuracy <= 10f -> "GPS 좋음 (±${accuracy.toInt()}m)" to c.overlayGood
+        else -> "GPS 보통 (±${accuracy.toInt()}m)" to c.overlayWarn
     }
     Row(
-        modifier.background(Color(0xCC000000), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier.background(c.overlay, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(8.dp).background(color, RoundedCornerShape(50)))
         Spacer(Modifier.size(6.dp))
-        Text(text, color = Color.White, style = MaterialTheme.typography.labelMedium)
+        Text(text, color = c.onOverlay, style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -273,7 +280,11 @@ private fun LiveStats(state: RunUiState) {
     val kcal = state.profile?.let { CalorieCalculator.kcal(it.weightKg, t.distanceMeters, t.activeMillis) }
     SectionCard {
         Text(
-            if (t.status == TrackingStatus.PAUSED) "⏸ 일시정지" else "🏃 달리는 중",
+            when {
+                t.status == TrackingStatus.PAUSED && t.autoPaused -> "⏸ 자동 일시정지 — 움직이면 다시 시작해요"
+                t.status == TrackingStatus.PAUSED -> "⏸ 일시정지"
+                else -> "🏃 달리는 중"
+            },
             style = MaterialTheme.typography.labelLarge,
             color = if (t.status == TrackingStatus.PAUSED) Gold else MaterialTheme.colorScheme.primary,
         )
@@ -289,6 +300,17 @@ private fun LiveStats(state: RunUiState) {
             StatItem(Formatters.kcal(kcal), "소모 kcal", Modifier.weight(1f))
             StatItem("+${xpPreview.totalXp}", "예상 XP (${xpPreview.band.label} ×${xpPreview.band.multiplier})", Modifier.weight(1f))
         }
+        if (t.splits.isNotEmpty() || t.cadenceSpm != null) {
+            Text(
+                listOfNotNull(
+                    t.splits.lastOrNull()?.let { "직전 ${it.index + 1}km ${Formatters.pace(it.paceSecPerKm)}" },
+                    t.cadenceSpm?.let { "케이던스 ${it.toInt()} spm" },
+                ).joinToString("  ·  "),
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             GoldIcon()
             Text(" ${t.goldCollected} 골드  ·  🎁 아이템 ${t.itemsCollected}개", fontWeight = FontWeight.Medium)
@@ -298,7 +320,7 @@ private fun LiveStats(state: RunUiState) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (t.flaggedDistanceMeters > 0 || t.rejectedPoints > 0) {
+        if (t.flaggedDistanceMeters > 0 || t.rejectedPoints > 0 || t.noStepFlaggedMeters > 0) {
             HorizontalDivider()
             Text(
                 buildString {
@@ -306,9 +328,12 @@ private fun LiveStats(state: RunUiState) {
                     if (t.flaggedDistanceMeters > 0) {
                         append(" · 비정상 속도 구간 ${t.flaggedDistanceMeters.toInt()}m 제외")
                     }
+                    if (t.noStepFlaggedMeters > 0) {
+                        append(" · 걸음 없는 이동 ${t.noStepFlaggedMeters.toInt()}m 제외")
+                    }
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = if (t.flaggedDistanceMeters > 0) Danger else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (t.flaggedDistanceMeters > 0 || t.noStepFlaggedMeters > 0) Danger else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -351,7 +376,10 @@ private fun ControlButtons(
             Button(
                 onClick = onStop,
                 modifier = big.weight(1f),
-                colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = AppTheme.colors.dangerContainer,
+                    contentColor = AppTheme.colors.onDangerContainer,
+                ),
             ) {
                 Icon(Icons.Default.Stop, null); Spacer(Modifier.size(6.dp)); Text("종료")
             }
@@ -423,20 +451,37 @@ private fun DropBanner(drops: List<Drop>, modifier: Modifier = Modifier) {
     }
     AnimatedVisibility(visible = shown != null, modifier = modifier, enter = fadeIn() + slideInVertically(), exit = fadeOut()) {
         val d = shown ?: return@AnimatedVisibility
-        Row(
-            Modifier.background(Color(0xE6000000), RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            when (d) {
-                is Drop.Gold -> {
-                    GoldIcon(22.dp)
-                    Text("  ${d.amount} 골드 획득!", color = Color.White, fontWeight = FontWeight.Bold)
-                }
-                is Drop.NewItem -> {
-                    RarityIcon(d.template?.iconKey, d.rarity, 28.dp)
-                    Text("  ${d.displayName} 획득!", color = d.rarity.color, fontWeight = FontWeight.Bold)
+        // 지도 위 배너는 두 모드 모두 어두운 바탕이므로 다크 팔레트로 그린다
+        OnDarkOverlay {
+            Row(
+                Modifier.background(AppTheme.colors.overlay, RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                when (d) {
+                    is Drop.Gold -> {
+                        GoldIcon(22.dp)
+                        Text("  ${d.amount} 골드 획득!", color = AppTheme.colors.onOverlay, fontWeight = FontWeight.Bold)
+                    }
+                    is Drop.NewItem -> {
+                        RarityIcon(d.template?.iconKey, d.rarity, 28.dp)
+                        Text("  ${d.displayName} 획득!", color = d.rarity.color, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
+    }
+}
+
+/** 앱이 강제 종료된 뒤 복원된 러닝 안내 */
+@Composable
+private fun RecoveredBanner(distanceMeters: Double) {
+    SectionCard {
+        Text("⚠️ 앱이 종료되어 러닝이 일시정지되었어요", fontWeight = FontWeight.Bold, color = Gold)
+        Text(
+            "지금까지의 기록(${Formatters.km(distanceMeters)} km, 전리품 포함)은 저장되어 있습니다. " +
+                "재개를 누르면 현재 위치에서 이어 달리고, 종료를 누르면 지금까지의 기록으로 보상을 받습니다.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

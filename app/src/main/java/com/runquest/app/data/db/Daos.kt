@@ -30,6 +30,18 @@ interface RunDao {
 
     @Query("DELETE FROM runs WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("SELECT * FROM runs WHERE id = :id")
+    suspend fun getById(id: Long): RunEntity?
+
+    @Insert
+    suspend fun insertSplits(splits: List<RunSplitEntity>)
+
+    @Query("SELECT * FROM run_splits WHERE runId = :runId ORDER BY idx")
+    suspend fun getSplits(runId: Long): List<RunSplitEntity>
+
+    @Query("DELETE FROM runs")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -39,6 +51,9 @@ interface CharacterDao {
 
     @Query("SELECT * FROM character WHERE id = 1")
     suspend fun get(): CharacterEntity?
+
+    @Query("DELETE FROM character")
+    suspend fun deleteAll()
 
     @Upsert
     suspend fun upsert(character: CharacterEntity)
@@ -63,6 +78,12 @@ interface ProgressDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAchievements(items: List<AchievementEntity>)
+
+    @Query("DELETE FROM quest_completions")
+    suspend fun deleteAllQuestCompletions()
+
+    @Query("DELETE FROM achievements")
+    suspend fun deleteAllAchievements()
 }
 
 @Dao
@@ -79,6 +100,18 @@ interface ItemDao {
     @Query("SELECT * FROM items WHERE equipped = 1")
     suspend fun getEquipped(): List<ItemEntity>
 
+    @Query("SELECT * FROM items ORDER BY id")
+    suspend fun getAll(): List<ItemEntity>
+
+    @Query("SELECT * FROM items WHERE id IN (:ids)")
+    suspend fun getByIds(ids: List<Long>): List<ItemEntity>
+
+    @Query("SELECT * FROM items WHERE sourceRunId = :runId")
+    suspend fun getByRun(runId: Long): List<ItemEntity>
+
+    @Query("DELETE FROM items")
+    suspend fun deleteAll()
+
     @Insert
     suspend fun insertAll(items: List<ItemEntity>)
 
@@ -90,4 +123,25 @@ interface ItemDao {
 
     @Query("DELETE FROM items WHERE id = :id")
     suspend fun delete(id: Long)
+}
+
+@Dao
+interface ActiveRunDao {
+    @Upsert
+    suspend fun upsertState(state: ActiveRunEntity)
+
+    @Insert
+    suspend fun insertPoints(points: List<ActiveRunPointEntity>)
+
+    @Query("SELECT * FROM active_run WHERE id = 1")
+    suspend fun getState(): ActiveRunEntity?
+
+    @Query("SELECT * FROM active_run_points ORDER BY seq")
+    suspend fun getPoints(): List<ActiveRunPointEntity>
+
+    @Query("DELETE FROM active_run")
+    suspend fun deleteState()
+
+    @Query("DELETE FROM active_run_points")
+    suspend fun deletePoints()
 }

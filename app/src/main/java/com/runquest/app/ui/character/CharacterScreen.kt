@@ -17,7 +17,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -67,6 +69,8 @@ import java.util.Locale
 @Composable
 fun CharacterScreen(
     onOpenInventory: () -> Unit = {},
+    onOpenAccount: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     viewModel: CharacterViewModel = viewModel(factory = AppViewModelFactory.instance),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -81,6 +85,16 @@ fun CharacterScreen(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onOpenSettings) {
+                Icon(Icons.Default.Settings, null, Modifier.size(20.dp))
+                Text("  설정")
+            }
+            TextButton(onClick = onOpenAccount) {
+                Icon(Icons.Default.AccountCircle, null, Modifier.size(20.dp))
+                Text("  계정 · 친구")
+            }
+        }
         // 캐릭터 카드
         SectionCard {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -206,7 +220,7 @@ private fun StatusCard(s: CharacterUiState) {
         val total = s.totalStats
         val max = maxOf(50, total.strength, total.endurance, total.agility, total.willpower)
         StatBar("💪 힘", s.stats.strength, s.equipmentBonus.strength, max, "누적 거리")
-        StatBar("🫀 지구력", s.stats.endurance, s.equipmentBonus.endurance, max, "최장 거리")
+        StatBar("❤️ 지구력", s.stats.endurance, s.equipmentBonus.endurance, max, "최장 거리")
         StatBar("⚡ 민첩", s.stats.agility, s.equipmentBonus.agility, max, "최고 페이스")
         StatBar("🔥 의지", s.stats.willpower, s.equipmentBonus.willpower, max, "연속 일수·횟수")
         Text(

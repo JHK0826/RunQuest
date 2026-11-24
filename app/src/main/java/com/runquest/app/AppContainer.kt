@@ -1,28 +1,111 @@
 package com.runquest.app
 
 import android.content.Context
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.runquest.app.data.account.AccountPrefs
+import com.runquest.app.data.account.AuthRepository
 import com.runquest.app.data.db.AppDatabase
 import com.runquest.app.data.location.LocationClient
 import com.runquest.app.data.repository.CharacterRepository
 import com.runquest.app.data.repository.ItemRepository
 import com.runquest.app.data.repository.RunRepository
+import com.runquest.app.data.sensor.StepCounterClient
+import com.runquest.app.data.settings.AppSettings
+import com.runquest.app.data.social.SocialRepository
+import com.runquest.app.data.sync.CloudSync
+import com.runquest.app.data.sync.CloudSyncRepository
+import com.runquest.app.data.sync.FirestoreCloudSync
+import com.runquest.app.data.sync.LocalDataStore
+import com.runquest.app.data.sync.NoOpCloudSync
+import com.runquest.app.data.tracking.ActiveRunStore
 import com.runquest.app.domain.FilterConfig
+import com.runquest.app.domain.LootRoller
 import com.runquest.app.domain.RandomLootRoller
 import com.runquest.app.service.TrackingController
 import com.runquest.app.service.TrackingManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/** Firebase 가 설정된 빌드에서만 만들어지는 계정·동기화·소셜 구성 요소 */
+class FirebaseServices(
+    val auth: FirebaseAuth,
+    val firestore: FirebaseFirestore,
+    val cloudSync: CloudSync,
+    val syncRepository: CloudSyncRepository,
+    val socialRepository: SocialRepository,
+)
 
 /** 간단한 수동 의존성 주입 컨테이너. 앱 전체에서 하나만 존재한다. */
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
 
+    /** 앱 수명 동안 살아 있는 백그라운드 작업용 (클라우드 반영 등) */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     val database: AppDatabase by lazy { AppDatabase.create(appContext) }
     val locationClient: LocationClient by lazy { LocationClient(appContext) }
-    val runRepository: RunRepository by lazy { RunRepository(database) }
-    val characterRepository: CharacterRepository by lazy { CharacterRepository(database) }
-    val itemRepository: ItemRepository by lazy { ItemRepository(database) }
+    val stepCounter: StepCounterClient by lazy { StepCounterClient(appContext) }
+    val appSettings: AppSettings by lazy { AppSettings(appContext) }
+
+    val accountPrefs: AccountPrefs by lazy { AccountPrefs(appContext) }
+    val authRepository: AuthRepository by lazy { AuthRepository(appContext) }
+    val localDataStore: LocalDataStore by lazy { LocalDataStore(database) }
+
+    /** google-services.json 없이 빌드했으면 null ("로컬 전용 모드") */
+    val firebase: FirebaseServices? by lazy {
+        val auth = authRepository.auth ?: return@lazy null
+        val firestore = FirebaseFirestore.getInstance()
+        FirebaseServices(
+            auth = auth,
+            firestore = firestore,
+            cloudSync = FirestoreCloudSync(firestore, auth, localDataStore, accountPrefs, appSettings, appScope),
+            syncRepository = CloudSyncRepository(firestore, localDataStore, accountPrefs, appSettings),
+            socialRepository = SocialRepository(firestore, accountPrefs),
+        )
+    }
+    private val cloudSync: CloudSync get() = firebase?.cloudSync ?: NoOpCloudSync
+
+    val runRepository: RunRepository by lazy { RunRepository(database, cloudSync) }
+    val characterRepository: CharacterRepository by lazy { CharacterRepository(database, cloudSync) }
+    val itemRepository: ItemRepository by lazy { ItemRepository(database, cloudSync) }
+
+    /** 드롭 추첨기. 스크린샷 테스트에서 결과를 고정하려고 trackingManager 를 처음 쓰기 전에 바꿀 수 있다. */
+    var lootRoller: LootRoller = RandomLootRoller()
 
     val trackingManager: TrackingManager by lazy {
-        TrackingManager(FilterConfig(allowMock = BuildConfig.ALLOW_MOCK_LOCATION), RandomLootRoller())
+        TrackingManager(
+            filterConfig = FilterConfig(allowMock = BuildConfig.ALLOW_MOCK_LOCATION),
+            // 늦게 바인딩: lootRoller 를 나중에 바꿔도 반영된다
+            lootRoller = LootRoller { level -> lootRoller.roll(level) },
+            store = ActiveRunStore(database),
+            scope = appScope,
+        )
+    }
+
+    private var recoveryJob: Job? = null
+    private var settingsJob: Job? = null
+
+    /** 설정(자동 일시정지·걸음 검사)이 바뀌면 진행 중인 러닝에도 바로 반영한다. */
+    fun startSettingsSync() {
+        if (settingsJob == null) {
+            settingsJob = appScope.launch {
+                appSettings.settings.collect { trackingManager.updateConfig(it.trackingConfig()) }
+            }
+        }
+    }
+
+    /** 앱 시작 시: 강제 종료로 멈춘 러닝이 저장되어 있으면 일시정지 상태로 복원한다. */
+    fun startRecovery() {
+        if (recoveryJob == null) recoveryJob = appScope.launch { trackingManager.restoreFromStore() }
+    }
+
+    suspend fun awaitRecovery() {
+        startRecovery()
+        recoveryJob?.join()
     }
     val trackingController: TrackingController by lazy { TrackingController(appContext, trackingManager) }
 }

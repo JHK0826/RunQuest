@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.runquest.app.data.db.RunEntity
 import com.runquest.app.domain.Formatters
+import com.runquest.app.domain.Split
 import com.runquest.app.domain.model.LatLng
 import com.runquest.app.domain.model.Pace
 import com.runquest.app.ui.AppViewModelFactory
@@ -134,6 +135,7 @@ fun RunDetailScreen(
 ) {
     val run by remember(runId) { viewModel.observeRun(runId) }.collectAsState(initial = null)
     val runItems by remember(runId) { viewModel.itemsFromRun(runId) }.collectAsState(initial = emptyList())
+    val splits by produceState<List<Split>>(emptyList(), runId) { value = viewModel.splits(runId) }
     val route by produceState<List<List<LatLng>>?>(null, runId) { value = viewModel.route(runId) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -176,6 +178,7 @@ fun RunDetailScreen(
                 Text("보상", style = MaterialTheme.typography.labelLarge)
                 Text("+${r.xpEarned} XP (페이스 배율 ×${r.paceMultiplier})", color = Gold, fontWeight = FontWeight.Bold)
             }
+            SplitsCard(splits, r.steps, r.activeMillis)
             if (r.goldEarned > 0 || r.itemsFound > 0) {
                 SectionCard {
                     Text("전리품", style = MaterialTheme.typography.labelLarge)
@@ -201,9 +204,9 @@ fun RunDetailScreen(
                 Text("부정 사용 방지 필터", style = MaterialTheme.typography.labelLarge)
                 Text("제외된 좌표: ${r.rejectedPoints}개 (정확도 낮음·튀는 좌표·비정상 속도)")
                 if (r.flaggedDistanceMeters > 0) {
-                    Text("비정상 속도 구간 ${r.flaggedDistanceMeters.toInt()}m 가 거리에서 제외되었습니다.", color = Danger)
+                    Text("비정상 구간(차량 속도·걸음 없는 이동) ${r.flaggedDistanceMeters.toInt()}m 가 거리에서 제외되었습니다.", color = Danger)
                 } else {
-                    Text("비정상 속도 구간 없음 ✅", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("비정상 구간 없음 ✅", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

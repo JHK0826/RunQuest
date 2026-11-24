@@ -1,0 +1,29 @@
+package com.runquest.app.data.sync
+
+import com.google.firebase.firestore.CollectionReference
+import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.FirebaseFirestore
+
+/** Firestore 경로. 구조와 권한은 저장소 루트의 firestore.rules 와 README 참고. */
+object FirestorePaths {
+    const val USERS = "users"
+    const val RUNS = "runs"
+    const val ITEMS = "items"
+    const val QUESTS = "quests"
+    const val ACHIEVEMENTS = "achievements"
+    const val FRIENDS = "friends"
+    const val PUBLIC_PROFILES = "public_profiles"
+    const val FRIEND_CODES = "friend_codes"
+    const val LEADERBOARDS = "leaderboards"
+    const val ENTRIES = "entries"
+
+    /** 사용자 문서 아래 개인 데이터 컬렉션 */
+    val USER_COLLECTIONS = listOf(RUNS, ITEMS, QUESTS, ACHIEVEMENTS, FRIENDS)
+
+    fun FirebaseFirestore.user(uid: String): DocumentReference = collection(USERS).document(uid)
+    fun FirebaseFirestore.userCollection(uid: String, name: String): CollectionReference = user(uid).collection(name)
+    fun FirebaseFirestore.publicProfile(uid: String): DocumentReference = collection(PUBLIC_PROFILES).document(uid)
+    fun FirebaseFirestore.friendCode(code: String): DocumentReference = collection(FRIEND_CODES).document(code)
+    fun FirebaseFirestore.leaderboardEntries(weekKey: String): CollectionReference =
+        collection(LEADERBOARDS).document(weekKey).collection(ENTRIES)
+}

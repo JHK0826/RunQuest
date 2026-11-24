@@ -1,0 +1,113 @@
+package com.runquest.app.data.repository
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.runquest.app.data.RecordingCloudSync
+import com.runquest.app.data.TestData
+import com.runquest.app.data.db.AppDatabase
+import com.runquest.app.data.db.CharacterEntity
+import com.runquest.app.domain.BodyProfile
+import com.runquest.app.domain.CharacterStats
+import com.runquest.app.domain.CompletedRun
+import com.runquest.app.domain.Drop
+import com.runquest.app.domain.Rarity
+import com.runquest.app.domain.Sex
+import com.runquest.app.domain.Split
+import com.runquest.app.domain.model.LatLng
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+@RunWith(AndroidJUnit4::class)
+class RunRepositoryTest {
+    private val zone = ZoneId.of("Asia/Seoul")
+    private lateinit var db: AppDatabase
+    private lateinit var cloud: RecordingCloudSync
+    private lateinit var repo: RunRepository
+
+    @Before
+    fun setUp() {
+        db = TestData.inMemoryDb()
+        cloud = RecordingCloudSync()
+        repo = RunRepository(db, cloud) { zone }
+    }
+
+    @After
+    fun tearDown() = db.close()
+
+    private fun completedRun(): CompletedRun {
+        val end = LocalDateTime.of(2026, 11, 23, 9, 0).atZone(zone).toInstant().toEpochMilli()
+        return CompletedRun(
+            startedAt = end - 11 * 60_000L,
+            endedAt = end,
+            distanceMeters = 2_000.0,
+            activeMillis = 11 * 60_000L, // 5'30" → ×1.3 → 260 XP
+            segments = listOf(listOf(LatLng(37.5, 127.0), LatLng(37.51, 127.0)), listOf(LatLng(37.52, 127.0))),
+            rejectedPoints = 1,
+            flaggedDistanceMeters = 0.0,
+            drops = listOf(Drop.Gold(20), Drop.NewItem("gloves", Rarity.RARE, 1, CharacterStats(4, 0, 4, 0)), Drop.Gold(15)),
+            splits = listOf(Split(0, 1000.0, 330_000), Split(1, 1000.0, 330_000)),
+            steps = 1_870,
+        )
+    }
+
+    @Test
+    fun saveRunPersistsRunRewardsItemsAndGold() = runBlocking {
+        db.characterDao().upsert(CharacterEntity().withProfile(BodyProfile(175.0, 70.0, 1996, Sex.MALE)))
+
+        val outcome = repo.saveRun(completedRun())
+
+        val run = db.runDao().getAll().single()
+        assertEquals(260, run.xpEarned)
+        assertEquals(35, run.goldEarned)
+        assertEquals(1, run.itemsFound)
+        assertNotNull(run.caloriesKcal)
+        assertEquals(2, repo.getRoute(run.id).size) // 경로 구간 2개 보존
+        assertEquals(3, db.runDao().getPoints(run.id).size)
+        assertEquals(completedRun().splits, repo.getSplits(run.id))
+        assertEquals(1_870, run.steps)
+
+        val item = db.itemDao().getAll().single()
+        assertEquals(run.id, item.sourceRunId)
+        assertEquals(run.uuid, item.sourceRunUuid)
+        assertEquals("RARE", item.rarity)
+
+        // 워밍업(30) + 스피드(50) 퀘스트 보상, 첫 러닝 업적
+        val character = db.characterDao().get()!!
+        assertEquals(outcome.totalXpAfter, character.totalXp)
+        assertEquals(260L + 80L, character.totalXp)
+        assertEquals(35L, character.gold)
+        assertEquals(setOf("daily_warmup", "daily_speed"), db.progressDao().getQuestCompletions().map { it.questId }.toSet())
+        assertTrue(db.progressDao().getAchievements().any { it.id == "first_run" })
+
+        assertEquals(listOf("runSaved:${run.id}"), cloud.calls)
+    }
+
+    @Test
+    fun questRewardIsNotGrantedTwiceInSamePeriod() = runBlocking {
+        repo.saveRun(completedRun())
+        val second = repo.saveRun(completedRun().copy(startedAt = completedRun().startedAt + 1))
+        assertTrue(second.completedQuests.none { it.id == "daily_warmup" })
+        assertEquals(2, db.runDao().getAll().size)
+    }
+
+    @Test
+    fun deleteRunRemovesPointsAndNotifiesCloud() = runBlocking {
+        repo.saveRun(completedRun())
+        val run = db.runDao().getAll().single()
+        cloud.calls.clear()
+
+        repo.deleteRun(run.id)
+
+        assertTrue(db.runDao().getAll().isEmpty())
+        assertTrue(db.runDao().getPoints(run.id).isEmpty()) // CASCADE
+        assertEquals(1, db.itemDao().getAll().size) // 아이템은 남는다
+        assertEquals(listOf("runDeleted:${run.uuid}"), cloud.calls)
+    }
+}

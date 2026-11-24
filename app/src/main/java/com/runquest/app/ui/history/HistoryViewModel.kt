@@ -6,6 +6,7 @@ import com.runquest.app.data.db.RunEntity
 import com.runquest.app.data.repository.ItemRepository
 import com.runquest.app.data.repository.RunRepository
 import com.runquest.app.domain.Item
+import com.runquest.app.domain.Split
 import com.runquest.app.domain.model.LatLng
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,6 +26,8 @@ class HistoryViewModel(
 
     /** 그 러닝에서 얻은 아이템 중 아직 보유 중인 것 */
     fun itemsFromRun(id: Long): Flow<List<Item>> = itemRepository.observeItemsFromRun(id)
+
+    suspend fun splits(id: Long): List<Split> = repository.getSplits(id)
 
     suspend fun route(id: Long): List<List<LatLng>> = repository.getRoute(id)
 
