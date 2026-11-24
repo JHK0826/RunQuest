@@ -297,6 +297,17 @@ private fun LiveStats(state: RunUiState) {
             StatItem(Formatters.kcal(kcal), "소모 kcal", Modifier.weight(1f))
             StatItem("+${xpPreview.totalXp}", "예상 XP (${xpPreview.band.label} ×${xpPreview.band.multiplier})", Modifier.weight(1f))
         }
+        if (t.splits.isNotEmpty() || t.cadenceSpm != null) {
+            Text(
+                listOfNotNull(
+                    t.splits.lastOrNull()?.let { "직전 ${it.index + 1}km ${Formatters.pace(it.paceSecPerKm)}" },
+                    t.cadenceSpm?.let { "케이던스 ${it.toInt()} spm" },
+                ).joinToString("  ·  "),
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             GoldIcon()
             Text(" ${t.goldCollected} 골드  ·  🎁 아이템 ${t.itemsCollected}개", fontWeight = FontWeight.Medium)
@@ -306,7 +317,7 @@ private fun LiveStats(state: RunUiState) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (t.flaggedDistanceMeters > 0 || t.rejectedPoints > 0) {
+        if (t.flaggedDistanceMeters > 0 || t.rejectedPoints > 0 || t.noStepFlaggedMeters > 0) {
             HorizontalDivider()
             Text(
                 buildString {
@@ -314,9 +325,12 @@ private fun LiveStats(state: RunUiState) {
                     if (t.flaggedDistanceMeters > 0) {
                         append(" · 비정상 속도 구간 ${t.flaggedDistanceMeters.toInt()}m 제외")
                     }
+                    if (t.noStepFlaggedMeters > 0) {
+                        append(" · 걸음 없는 이동 ${t.noStepFlaggedMeters.toInt()}m 제외")
+                    }
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = if (t.flaggedDistanceMeters > 0) Danger else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (t.flaggedDistanceMeters > 0 || t.noStepFlaggedMeters > 0) Danger else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

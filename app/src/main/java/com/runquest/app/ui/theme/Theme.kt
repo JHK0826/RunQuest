@@ -5,6 +5,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 val Gold = Color(0xFFF2B33D)
@@ -39,7 +41,25 @@ private val LightColors = lightColorScheme(
     surfaceContainer = Color(0xFFF1ECF8),
 )
 
+/**
+ * 차트 색. dataviz 검증 스크립트로 라이트(표면 #F1ECF8)·다크(표면 #1E1B29) 각각
+ * 명도 범위·채도·색각 이상 구분(ΔE)·표면 대비 3:1 을 통과한 값이다.
+ */
+data class ChartColors(
+    /** 일반 막대 */
+    val bar: Color,
+    /** 강조 막대 (최고 구간) */
+    val highlight: Color,
+)
+
+private val LightChart = ChartColors(bar = Color(0xFF8F7CD6), highlight = Color(0xFFB37800))
+private val DarkChart = ChartColors(bar = Color(0xFF7C6AB8), highlight = Color(0xFFBF8420))
+
+val LocalChartColors = staticCompositionLocalOf { LightChart }
+
 @Composable
 fun RunQuestTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (darkTheme) DarkColors else LightColors, content = content)
+    CompositionLocalProvider(LocalChartColors provides if (darkTheme) DarkChart else LightChart) {
+        MaterialTheme(colorScheme = if (darkTheme) DarkColors else LightColors, content = content)
+    }
 }
