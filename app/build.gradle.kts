@@ -3,6 +3,8 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    // 화면 스크린샷 (./gradlew recordRoborazziDebug → docs/screenshots/)
+    alias(libs.plugins.roborazzi)
 }
 
 // Firebase(계정·동기화·랭킹)는 app/google-services.json 이 있을 때만 켠다.
@@ -112,4 +114,7 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.ui.test.junit4)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.roborazzi.junit.rule)
 }

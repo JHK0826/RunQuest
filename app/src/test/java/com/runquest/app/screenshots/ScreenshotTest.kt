@@ -1,0 +1,316 @@
+package com.runquest.app.screenshots
+
+import android.Manifest
+import android.os.SystemClock
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.runquest.app.RunQuestApplication
+import com.runquest.app.data.account.AccountUser
+import com.runquest.app.domain.BodyProfile
+import com.runquest.app.domain.CharacterStats
+import com.runquest.app.domain.CompletedRun
+import com.runquest.app.domain.Drop
+import com.runquest.app.domain.ItemCatalog
+import com.runquest.app.domain.LootRoller
+import com.runquest.app.domain.Rarity
+import com.runquest.app.domain.Sex
+import com.runquest.app.domain.Split
+import com.runquest.app.domain.model.LatLng
+import com.runquest.app.domain.model.LocationSample
+import com.runquest.app.domain.sync.DataSummary
+import com.runquest.app.domain.sync.SyncAction
+import com.runquest.app.ui.account.AccountSetupScreen
+import com.runquest.app.ui.account.LoginScreen
+import com.runquest.app.ui.account.PrivacyChoice
+import com.runquest.app.ui.account.SessionState
+import com.runquest.app.ui.character.CharacterScreen
+import com.runquest.app.ui.history.HistoryScreen
+import com.runquest.app.ui.history.RunDetailScreen
+import com.runquest.app.ui.inventory.InventoryScreen
+import com.runquest.app.ui.quest.QuestScreen
+import com.runquest.app.ui.run.RunScreen
+import com.runquest.app.ui.settings.PrivacyPolicyScreen
+import com.runquest.app.ui.settings.SettingsScreen
+import com.runquest.app.ui.theme.RunQuestTheme
+import kotlinx.coroutines.runBlocking
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * 주요 화면 스크린샷. `./gradlew recordRoborazziDebug` 로 docs/screenshots/ 에 PNG 를 만든다.
+ * 일반 테스트 실행(`testDebugUnitTest`)에서는 이미지를 쓰지 않고 화면이 오류 없이 그려지는지만 확인한다.
+ * 지도(osmdroid)는 테스트 환경에서 타일을 받지 않으므로 경로 선만 회색 배경 위에 그려진다.
+ */
+@OptIn(ExperimentalRoborazziApi::class)
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class ScreenshotTest {
+
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val app get() = ApplicationProvider.getApplicationContext<RunQuestApplication>()
+    private val c get() = app.container
+
+    private fun file(name: String) = "$DIR/$name.png"
+
+    private fun setScreen(dark: Boolean = false, content: @Composable () -> Unit) {
+        compose.setContent {
+            RunQuestTheme(darkTheme = dark) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun shot(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
+        setScreen(dark, content)
+        compose.onRoot().captureRoboImage(file(name))
+    }
+
+    @Before
+    fun seed(): Unit = runBlocking {
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        c.characterRepository.rename("바람의러너")
+        c.characterRepository.updateProfile(BodyProfile(172.0, 64.0, 2001, Sex.MALE))
+        val now = System.currentTimeMillis()
+        val day = 86_400_000L
+        SAMPLE_RUNS.forEachIndexed { i, (daysAgo, km, paceSec) ->
+            val active = (km * paceSec * 1000).toLong()
+            val start = now - daysAgo * day - active - 3_600_000L
+            c.runRepository.saveRun(
+                CompletedRun(
+                    startedAt = start,
+                    endedAt = start + active,
+                    distanceMeters = km * 1000,
+                    activeMillis = active,
+                    segments = listOf(loop(km, i)),
+                    rejectedPoints = 3 + i,
+                    flaggedDistanceMeters = if (i == 2) 180.0 else 0.0,
+                    drops = sampleDrops(i),
+                    splits = splits(km, paceSec, i),
+                    steps = (active / 60_000.0 * 168).toInt(),
+                ),
+            )
+        }
+        // 장비 장착·강화
+        val items = c.database.itemDao().getAll()
+        items.groupBy { it.toItem().slot }.values.mapNotNull { list -> list.maxByOrNull { Rarity.valueOf(it.rarity).ordinal } }
+            .take(4).forEach { c.itemRepository.equip(it.id) }
+        items.firstOrNull { it.rarity == "EPIC" }?.let { c.database.itemDao().update(it.copy(enhanceLevel = 3)) }
+        Unit
+    }
+
+    @Test
+    fun login() = shot("01_login") { LoginScreen(busy = false, error = null, onSignIn = {}) }
+
+    @Test
+    fun accountSetup() = shot("02_account_setup") {
+        AccountSetupScreen(
+            state = SessionState.Setup(
+                user = AccountUser("uid", "runner@example.com", "러너"),
+                loading = false,
+                local = DataSummary(totalXp = 2400, level = 9, runCount = 5, totalDistanceMeters = 25_300.0, itemCount = 7),
+                cloud = DataSummary(totalXp = 900, level = 5, runCount = 2, totalDistanceMeters = 8_100.0, itemCount = 3),
+                action = SyncAction.ASK_USER,
+                suggestedNickname = "바람의러너",
+                privacy = PrivacyChoice(uploadRoutes = true, uploadBodyInfo = false, joinLeaderboard = true),
+            ),
+            onComplete = { _, _, _ -> },
+            onRetry = {},
+            onCancel = {},
+        )
+    }
+
+    @Test
+    fun runIdle() {
+        c.trackingManager.onLocation(LocationSample(37.5283, 126.9326, SystemClock.elapsedRealtime(), 4f))
+        shot("03_run_idle") { RunScreen() }
+    }
+
+    private fun simulateRun(seconds: Int = 1_560, mps: Double = 3.3) {
+        c.lootRoller = scriptedRoller()
+        val tm = c.trackingManager
+        tm.start(level = 9)
+        val base = SystemClock.elapsedRealtime()
+        tm.onSteps(50_000)
+        val path = loop(seconds * mps / 1000.0, 7, points = seconds)
+        path.forEachIndexed { i, p ->
+            tm.onLocation(LocationSample(p.latitude, p.longitude, base + i * 1000L, 4f, mps.toFloat()))
+            if (i % 10 == 0) tm.onSteps(50_000L + i * 172 / 60)
+        }
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(path.size - 1L))
+        tm.tick()
+    }
+
+    @Test
+    fun runActive() {
+        simulateRun()
+        shot("04_run_active") { RunScreen() }
+    }
+
+    @Test
+    fun runActiveDark() {
+        simulateRun()
+        shot("04_run_active_dark", dark = true) { RunScreen() }
+    }
+
+    @Test
+    fun rewardDialog() {
+        simulateRun()
+        setScreen { RunScreen() }
+        compose.onNodeWithText("종료").performClick()
+        compose.onNode(hasText("종료") and hasAnyAncestor(isDialog())).performClick()
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithText("총 획득", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        captureScreenRoboImage(file("05_reward"))
+    }
+
+    /** DB 에서 읽어 오는 화면은 내용이 나타날 때까지 기다린 뒤 찍는다. */
+    private fun shotWhenShown(name: String, waitForText: String, dark: Boolean = false, content: @Composable () -> Unit) {
+        setScreen(dark, content)
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(waitForText, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onRoot().captureRoboImage(file(name))
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1300dp-xxhdpi")
+    fun character() = shotWhenShown("06_character", "스테이터스") { CharacterScreen() }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1300dp-xxhdpi")
+    fun characterDark() = shotWhenShown("06_character_dark", "스테이터스", dark = true) { CharacterScreen() }
+
+    @Test
+    fun quests() = shot("07_quests") { QuestScreen() }
+
+    @Test
+    fun ranking() {
+        setScreen { QuestScreen() }
+        compose.onNodeWithText("랭킹").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage(file("08_ranking"))
+    }
+
+    @Test
+    fun history() = shotWhenShown("09_history", "누적 기록") { HistoryScreen(onOpenRun = {}) }
+
+    private fun latestRunId() = runBlocking { c.database.runDao().getAll().first().id }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1500dp-xxhdpi")
+    fun runDetail() {
+        val id = latestRunId()
+        shotWhenShown("10_run_detail", "직전 대비") { RunDetailScreen(runId = id, onBack = {}) }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1500dp-xxhdpi")
+    fun runDetailDark() {
+        val id = latestRunId()
+        shotWhenShown("10_run_detail_dark", "직전 대비", dark = true) { RunDetailScreen(runId = id, onBack = {}) }
+    }
+
+    @Test
+    fun inventory() = shotWhenShown("11_inventory", "보유 아이템") { InventoryScreen() }
+
+    @Test
+    fun inventoryDark() = shotWhenShown("11_inventory_dark", "보유 아이템", dark = true) { InventoryScreen() }
+
+    @Test
+    fun itemSheet() {
+        setScreen { InventoryScreen() }
+        val epic = ItemCatalog.get(runBlocking { c.database.itemDao().getAll().first { it.rarity == "EPIC" }.templateId })!!
+        compose.onAllNodesWithText(epic.name).onFirst().performClick()
+        compose.waitForIdle()
+        captureScreenRoboImage(file("12_item_sheet"))
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1100dp-xxhdpi")
+    fun settings() = shot("13_settings") { SettingsScreen(onBack = {}) }
+
+    @Test
+    fun privacyPolicy() = shot("14_privacy_policy") { PrivacyPolicyScreen(onBack = {}) }
+
+    companion object {
+        /** 모듈(app) 폴더 기준 → 저장소의 docs/screenshots */
+        const val DIR = "../docs/screenshots"
+
+        /** (며칠 전, km, 페이스 초/km) */
+        val SAMPLE_RUNS = listOf(Triple(6, 3.2, 372.0), Triple(4, 5.1, 355.0), Triple(3, 4.0, 398.0), Triple(1, 6.4, 342.0), Triple(0, 7.3, 336.0))
+
+        /** 한강 공원 근처를 도는 그럴듯한 경로 */
+        fun loop(km: Double, seed: Int, points: Int = 240): List<LatLng> {
+            val center = LatLng(37.5283 + seed * 0.0007, 126.9326 + seed * 0.0011)
+            val radiusDeg = km / (2 * Math.PI) / 111.0
+            return List(points) { i ->
+                val t = 2 * Math.PI * i / (points - 1)
+                LatLng(center.latitude + radiusDeg * 0.6 * sin(t), center.longitude + radiusDeg * 1.3 * cos(t) / 0.79)
+            }
+        }
+
+        fun splits(km: Double, paceSec: Double, seed: Int): List<Split> {
+            val full = km.toInt()
+            val wobble = listOf(8, -4, 3, -9, 5, -2, -7, 6)
+            val list = (0 until full).map { i -> Split(i, 1000.0, ((paceSec + wobble[(i + seed) % wobble.size]) * 1000).toLong()) }
+            val rest = (km - full) * 1000
+            return if (rest >= 1) list + Split(full, rest, (rest / 1000 * (paceSec - 6) * 1000).toLong()) else list
+        }
+
+        fun sampleDrops(seed: Int): List<Drop> {
+            val templates = listOf("plain_dagger", "running_shoe", "gem_pendant", "breastplate", "gloves", "crystal_earrings", "battle_axe")
+            val rarities = listOf(Rarity.EPIC, Rarity.RARE, Rarity.UNCOMMON, Rarity.COMMON, Rarity.RARE, Rarity.LEGENDARY, Rarity.UNCOMMON)
+            val t = templates[seed % templates.size]
+            val r = rarities[seed % rarities.size]
+            val template = ItemCatalog.get(t)!!
+            val stats = template.baseStats.let { b -> CharacterStats(b.strength * 2, b.endurance * 2, b.agility * 2, b.willpower * 2) }
+            return listOf(Drop.Gold(20 + seed * 7), Drop.NewItem(t, r, 3 + seed, stats), Drop.Gold(15 + seed))
+        }
+
+        /** 러닝 중 화면용: 골드·영웅 단검·골드·꽝·희귀 신발 … 순서로 고정 */
+        fun scriptedRoller(): LootRoller {
+            val script = listOf<Drop?>(
+                Drop.Gold(23),
+                Drop.NewItem("plain_dagger", Rarity.EPIC, 9, CharacterStats(3, 0, 12, 0)),
+                Drop.Gold(18),
+                null,
+                Drop.NewItem("running_shoe", Rarity.RARE, 9, CharacterStats(0, 2, 8, 0)),
+                Drop.Gold(27),
+                Drop.Gold(21),
+                Drop.NewItem("gem_pendant", Rarity.LEGENDARY, 9, CharacterStats(0, 5, 0, 20)),
+            )
+            var i = 0
+            return LootRoller { script.getOrNull(i++ % script.size) }
+        }
+    }
+}

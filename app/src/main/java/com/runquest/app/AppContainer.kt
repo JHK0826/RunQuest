@@ -20,6 +20,7 @@ import com.runquest.app.data.sync.LocalDataStore
 import com.runquest.app.data.sync.NoOpCloudSync
 import com.runquest.app.data.tracking.ActiveRunStore
 import com.runquest.app.domain.FilterConfig
+import com.runquest.app.domain.LootRoller
 import com.runquest.app.domain.RandomLootRoller
 import com.runquest.app.service.TrackingController
 import com.runquest.app.service.TrackingManager
@@ -72,10 +73,14 @@ class AppContainer(context: Context) {
     val characterRepository: CharacterRepository by lazy { CharacterRepository(database, cloudSync) }
     val itemRepository: ItemRepository by lazy { ItemRepository(database, cloudSync) }
 
+    /** 드롭 추첨기. 스크린샷 테스트에서 결과를 고정하려고 trackingManager 를 처음 쓰기 전에 바꿀 수 있다. */
+    var lootRoller: LootRoller = RandomLootRoller()
+
     val trackingManager: TrackingManager by lazy {
         TrackingManager(
             filterConfig = FilterConfig(allowMock = BuildConfig.ALLOW_MOCK_LOCATION),
-            lootRoller = RandomLootRoller(),
+            // 늦게 바인딩: lootRoller 를 나중에 바꿔도 반영된다
+            lootRoller = LootRoller { level -> lootRoller.roll(level) },
             store = ActiveRunStore(database),
             scope = appScope,
         )

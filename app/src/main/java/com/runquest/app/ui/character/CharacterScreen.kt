@@ -220,7 +220,7 @@ private fun StatusCard(s: CharacterUiState) {
         val total = s.totalStats
         val max = maxOf(50, total.strength, total.endurance, total.agility, total.willpower)
         StatBar("💪 힘", s.stats.strength, s.equipmentBonus.strength, max, "누적 거리")
-        StatBar("🫀 지구력", s.stats.endurance, s.equipmentBonus.endurance, max, "최장 거리")
+        StatBar("❤️ 지구력", s.stats.endurance, s.equipmentBonus.endurance, max, "최장 거리")
         StatBar("⚡ 민첩", s.stats.agility, s.equipmentBonus.agility, max, "최고 페이스")
         StatBar("🔥 의지", s.stats.willpower, s.equipmentBonus.willpower, max, "연속 일수·횟수")
         Text(

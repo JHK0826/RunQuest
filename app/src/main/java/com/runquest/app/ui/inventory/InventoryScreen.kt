@@ -274,7 +274,7 @@ private fun ItemSheet(
 private fun StatCompare(stats: CharacterStats, compareTo: CharacterStats?) {
     val rows = listOf(
         Triple("💪 힘", stats.strength, compareTo?.strength),
-        Triple("🫀 지구력", stats.endurance, compareTo?.endurance),
+        Triple("❤️ 지구력", stats.endurance, compareTo?.endurance),
         Triple("⚡ 민첩", stats.agility, compareTo?.agility),
         Triple("🔥 의지", stats.willpower, compareTo?.willpower),
     ).filter { it.second != 0 || (it.third ?: 0) != 0 }
