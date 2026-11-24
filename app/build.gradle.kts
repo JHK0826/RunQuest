@@ -55,6 +55,15 @@ android {
         compose = true
         buildConfig = true
     }
+    testOptions {
+        // Robolectric: 단위 테스트에서 Android 리소스·에셋을 쓴다
+        unitTests.isIncludeAndroidResources = true
+    }
+    sourceSets {
+        // Room MigrationTestHelper 가 내보낸 스키마(JSON)를 에셋으로 읽는다.
+        // Robolectric 은 debug 변형의 병합된 에셋을 쓰므로 debug 에만 넣는다 (release APK 에는 포함되지 않음).
+        getByName("debug").assets.srcDir("$projectDir/schemas")
+    }
 }
 
 ksp {
@@ -93,6 +102,14 @@ dependencies {
     implementation(libs.googleid)
 
     debugImplementation(libs.androidx.ui.tooling)
+    debugImplementation(libs.androidx.ui.test.manifest)
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.androidx.room.testing)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.ui.test.junit4)
 }

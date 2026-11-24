@@ -8,6 +8,9 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
+/** 현재 DB 스키마 버전. 올릴 때는 마이그레이션(자동 또는 MANUAL_MIGRATIONS)을 함께 추가한다. */
+const val DB_VERSION = 4
+
 @Database(
     entities = [
         RunEntity::class,
@@ -17,7 +20,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AchievementEntity::class,
         ItemEntity::class,
     ],
-    version = 4,
+    version = DB_VERSION,
     exportSchema = true,
     autoMigrations = [
         // v2: runs.caloriesKcal, character 신체 정보(키·몸무게·출생 연도·성별) 컬럼 추가 (모두 nullable)
@@ -33,9 +36,11 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun itemDao(): ItemDao
 
     companion object {
+        const val VERSION = DB_VERSION
+
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "runquest.db")
-                .addMigrations(MIGRATION_3_4)
+                .addMigrations(*MANUAL_MIGRATIONS)
                 .build()
 
         /**
@@ -58,5 +63,8 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_items_uuid` ON `items` (`uuid`)")
             }
         }
+
+        /** 자동 마이그레이션이 아닌, 직접 작성한 마이그레이션 목록 */
+        val MANUAL_MIGRATIONS: Array<Migration> get() = arrayOf(MIGRATION_3_4)
     }
 }
