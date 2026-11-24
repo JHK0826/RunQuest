@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.runquest.app.FirebaseServices
 import com.runquest.app.data.account.AccountUser
 import com.runquest.app.data.account.AuthRepository
+import com.runquest.app.data.settings.AppSettings
 import com.runquest.app.data.sync.LocalDataStore
 import com.runquest.app.domain.LevelSystem
 import com.runquest.app.domain.sync.DataSummary
@@ -18,6 +19,13 @@ import kotlinx.coroutines.launch
 
 /** 첫 로그인 때 기기·클라우드 데이터가 모두 있으면 무엇을 남길지 */
 enum class DataChoice { USE_CLOUD, USE_LOCAL }
+
+/** 첫 설정 화면에서 고르는 개인정보 항목 */
+data class PrivacyChoice(
+    val uploadRoutes: Boolean = true,
+    val uploadBodyInfo: Boolean = true,
+    val joinLeaderboard: Boolean = true,
+)
 
 sealed interface SessionState {
     data object Loading : SessionState
@@ -35,6 +43,8 @@ sealed interface SessionState {
         val cloud: DataSummary? = null,
         val action: SyncAction = SyncAction.NOTHING,
         val suggestedNickname: String = "",
+        /** 계정에 저장된(없으면 기기의) 개인정보 설정으로 미리 채운다 */
+        val privacy: PrivacyChoice = PrivacyChoice(),
         val working: Boolean = false,
         val error: String? = null,
     ) : SessionState
@@ -47,6 +57,7 @@ class SessionViewModel(
     private val auth: AuthRepository,
     private val firebase: FirebaseServices?,
     private val local: LocalDataStore,
+    private val appSettings: AppSettings,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<SessionState>(SessionState.Loading)
@@ -93,6 +104,7 @@ class SessionViewModel(
                 val localSummary = local.summary()
                 val cloudSummary = fb.syncRepository.cloudSummary(user.uid)
                 val (cloudNickname, _) = fb.socialRepository.loadProfile(user.uid)
+                val p = fb.syncRepository.cloudPrivacy(user.uid) ?: appSettings.settings.value
                 SessionState.Setup(
                     user = user,
                     loading = false,
@@ -100,6 +112,7 @@ class SessionViewModel(
                     cloud = cloudSummary,
                     action = SyncDecision.decide(localSummary, cloudSummary),
                     suggestedNickname = (cloudNickname ?: user.displayName ?: "러너").take(NICKNAME_MAX),
+                    privacy = PrivacyChoice(p.uploadRoutes, p.uploadBodyInfo, p.joinLeaderboard),
                 )
             }.onSuccess { _state.value = it }
                 .onFailure { _state.value = SessionState.Setup(user = user, loading = false, error = it.message ?: "불러오기에 실패했습니다.") }
@@ -111,7 +124,7 @@ class SessionViewModel(
     }
 
     /** 첫 설정 완료: 데이터 동기화 → 프로필·친구 코드 생성 → 메인 화면 */
-    fun completeSetup(nickname: String, choice: DataChoice) {
+    fun completeSetup(nickname: String, choice: DataChoice, privacy: PrivacyChoice) {
         val fb = firebase ?: return
         val setup = _state.value as? SessionState.Setup ?: return
         if (setup.working) return
@@ -124,6 +137,12 @@ class SessionViewModel(
         viewModelScope.launch {
             runCatching {
                 val uid = setup.user.uid
+                val applyPrivacy = {
+                    appSettings.update {
+                        it.copy(uploadRoutes = privacy.uploadRoutes, uploadBodyInfo = privacy.uploadBodyInfo, joinLeaderboard = privacy.joinLeaderboard)
+                    }
+                }
+                applyPrivacy() // 업로드 전에 적용해야 경로·신체 정보 제외가 반영된다
                 when (setup.action) {
                     SyncAction.NOTHING -> Unit
                     SyncAction.UPLOAD_LOCAL -> fb.syncRepository.uploadAll(uid, replaceCloud = false)
@@ -133,10 +152,11 @@ class SessionViewModel(
                         DataChoice.USE_LOCAL -> fb.syncRepository.uploadAll(uid, replaceCloud = true)
                     }
                 }
+                applyPrivacy() // 내려받은 계정 설정보다 지금 고른 값을 우선한다
                 val level = LevelSystem.levelInfo(local.character()?.totalXp ?: 0).level
                 fb.socialRepository.setupProfile(uid, name, level, LevelSystem.tierFor(level).title)
                 fb.syncRepository.markSynced(uid)
-                fb.cloudSync.refreshStats()
+                fb.cloudSync.privacyChanged() // 개인정보 설정 저장 + 캐릭터·랭킹 반영
             }.onSuccess { _state.value = SessionState.Ready }
                 .onFailure { _state.value = setup.copy(working = false, error = it.message ?: "설정에 실패했습니다.") }
         }

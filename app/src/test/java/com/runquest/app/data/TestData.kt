@@ -24,6 +24,7 @@ class RecordingCloudSync : CloudSync {
     override fun itemDeleted(itemUuid: String) { calls += "itemDeleted:$itemUuid" }
     override fun characterChanged() { calls += "characterChanged" }
     override fun refreshStats() { calls += "refreshStats" }
+    override fun privacyChanged() { calls += "privacyChanged" }
 }
 
 /** nextDouble() 이 항상 [value] 인 Random */

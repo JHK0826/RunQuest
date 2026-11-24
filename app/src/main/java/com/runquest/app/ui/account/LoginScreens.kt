@@ -38,11 +38,17 @@ import com.runquest.app.domain.Formatters
 import com.runquest.app.domain.sync.DataSummary
 import com.runquest.app.domain.sync.SyncAction
 import com.runquest.app.ui.components.SectionCard
+import com.runquest.app.ui.settings.SettingSwitch
 import com.runquest.app.ui.theme.Danger
 import com.runquest.app.ui.theme.Gold
 
 @Composable
-fun LoginScreen(busy: Boolean, error: String?, onSignIn: (android.content.Context) -> Unit) {
+fun LoginScreen(
+    busy: Boolean,
+    error: String?,
+    onSignIn: (android.content.Context) -> Unit,
+    onOpenPrivacyPolicy: () -> Unit = {},
+) {
     val context = LocalContext.current
     Column(
         Modifier.fillMaxSize().padding(32.dp),
@@ -65,15 +71,18 @@ fun LoginScreen(busy: Boolean, error: String?, onSignIn: (android.content.Contex
             Spacer(Modifier.height(12.dp))
             Text(it, color = Danger, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
         }
+        Spacer(Modifier.height(16.dp))
+        TextButton(onClick = onOpenPrivacyPolicy) { Text("개인정보 처리방침") }
     }
 }
 
 @Composable
 fun AccountSetupScreen(
     state: SessionState.Setup,
-    onComplete: (nickname: String, choice: DataChoice) -> Unit,
+    onComplete: (nickname: String, choice: DataChoice, privacy: PrivacyChoice) -> Unit,
     onRetry: () -> Unit,
     onCancel: () -> Unit,
+    onOpenPrivacyPolicy: () -> Unit = {},
 ) {
     if (state.loading) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -87,6 +96,9 @@ fun AccountSetupScreen(
     }
     var nickname by rememberSaveable(state.suggestedNickname) { mutableStateOf(state.suggestedNickname) }
     var choice by rememberSaveable { mutableStateOf(DataChoice.USE_CLOUD) }
+    var uploadRoutes by rememberSaveable(state.privacy) { mutableStateOf(state.privacy.uploadRoutes) }
+    var uploadBody by rememberSaveable(state.privacy) { mutableStateOf(state.privacy.uploadBodyInfo) }
+    var joinRanking by rememberSaveable(state.privacy) { mutableStateOf(state.privacy.joinLeaderboard) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -119,10 +131,18 @@ fun AccountSetupScreen(
             SummaryCard(if (state.action == SyncAction.UPLOAD_LOCAL) "이 기기" else "계정", if (state.action == SyncAction.UPLOAD_LOCAL) state.local else state.cloud)
         }
 
+        SectionCard {
+            Text("개인정보 (나중에 설정에서 바꿀 수 있어요)", fontWeight = FontWeight.Bold)
+            SettingSwitch("경로를 클라우드에 저장", "끄면 러닝 경로(위치 좌표)는 이 기기에만 저장합니다.", uploadRoutes, { uploadRoutes = it })
+            SettingSwitch("신체 정보를 클라우드에 저장", "끄면 키·몸무게·출생 연도·성별은 이 기기에만 둡니다.", uploadBody, { uploadBody = it })
+            SettingSwitch("랭킹 참여", "닉네임·레벨·이번 주 거리가 다른 사용자의 랭킹에 보입니다.", joinRanking, { joinRanking = it })
+            TextButton(onClick = onOpenPrivacyPolicy) { Text("개인정보 처리방침 보기") }
+        }
+
         state.error?.let { Text(it, color = Danger) }
 
         Button(
-            onClick = { onComplete(nickname, choice) },
+            onClick = { onComplete(nickname, choice, PrivacyChoice(uploadRoutes, uploadBody, joinRanking)) },
             enabled = !state.working && nickname.isNotBlank(),
             modifier = Modifier.fillMaxWidth().height(52.dp),
         ) {

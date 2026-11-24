@@ -2,10 +2,13 @@ package com.runquest.app.data.sync
 
 import com.google.firebase.firestore.AggregateField
 import com.google.firebase.firestore.AggregateSource
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.WriteBatch
 import com.runquest.app.data.account.AccountPrefs
+import com.runquest.app.data.settings.AppSettings
+import com.runquest.app.data.settings.Settings
 import com.runquest.app.data.sync.FirestorePaths.user
 import com.runquest.app.data.sync.FirestorePaths.userCollection
 import com.runquest.app.domain.LevelSystem
@@ -21,6 +24,7 @@ class CloudSyncRepository(
     private val firestore: FirebaseFirestore,
     private val local: LocalDataStore,
     private val prefs: AccountPrefs,
+    private val settings: AppSettings,
 ) {
     fun isSyncedWith(uid: String): Boolean = prefs.syncedUid == uid
 
@@ -54,9 +58,15 @@ class CloudSyncRepository(
     suspend fun uploadAll(uid: String, replaceCloud: Boolean) = network {
         if (replaceCloud) deleteCollections(uid, FirestorePaths.USER_COLLECTIONS - FirestorePaths.FRIENDS)
         val snapshot = local.snapshot()
+        val privacy = settings.settings.value
         val writes = ArrayList<(WriteBatch) -> Unit>()
         snapshot.runs.forEach { r ->
-            writes += { b -> b.set(firestore.userCollection(uid, FirestorePaths.RUNS).document(r.run.uuid), FirestoreMappers.runToMap(r)) }
+            writes += { b ->
+                b.set(
+                    firestore.userCollection(uid, FirestorePaths.RUNS).document(r.run.uuid),
+                    FirestoreMappers.runToMap(r, includeRoute = privacy.uploadRoutes),
+                )
+            }
         }
         snapshot.items.forEach { i ->
             writes += { b -> b.set(firestore.userCollection(uid, FirestorePaths.ITEMS).document(i.uuid), FirestoreMappers.itemToMap(i)) }
@@ -71,7 +81,11 @@ class CloudSyncRepository(
             writes += { b ->
                 b.set(
                     firestore.user(uid),
-                    mapOf("character" to FirestoreMappers.characterToMap(c), "updatedAt" to System.currentTimeMillis()),
+                    mapOf(
+                        "character" to FirestoreMappers.characterToMap(c, includeBody = privacy.uploadBodyInfo),
+                        "privacy" to FirestoreMappers.privacyToMap(privacy),
+                        "updatedAt" to System.currentTimeMillis(),
+                    ),
                     SetOptions.merge(),
                 )
             }
@@ -88,6 +102,10 @@ class CloudSyncRepository(
         val userDoc = firestore.user(uid).get().await()
         @Suppress("UNCHECKED_CAST")
         val character = (userDoc.get("character") as? Map<String, Any?>)?.let(FirestoreMappers::mapToCharacter)
+            ?.let { FirestoreMappers.mergeBodyInfo(it, local.character()) }
+        // 계정에 저장된 개인정보 설정을 이 기기에도 적용한다
+        val cloudPrivacy = userDoc.get("privacy") as? Map<*, *>
+        settings.update { FirestoreMappers.applyPrivacy(it, cloudPrivacy) }
         suspend fun docs(name: String) = firestore.userCollection(uid, name).get().await().documents.mapNotNull { it.data }
         val snapshot = LocalSnapshot(
             character = character,
@@ -104,6 +122,22 @@ class CloudSyncRepository(
         uploadAll(uid, replaceCloud = false)
         downloadAll(uid)
         markSynced(uid)
+    }
+
+    /** 계정에 저장된 개인정보 설정 (없으면 null) */
+    suspend fun cloudPrivacy(uid: String): Settings? = network {
+        (firestore.user(uid).get().await().get("privacy") as? Map<*, *>)?.let { FirestoreMappers.applyPrivacy(settings.settings.value, it) }
+    }
+
+    /** 클라우드에 이미 올라간 러닝 경로를 모두 지운다. 지운 러닝 수를 반환한다. */
+    suspend fun deleteCloudRoutes(uid: String): Int = network {
+        val refs = firestore.userCollection(uid, FirestorePaths.RUNS).get().await().documents.map { it.reference }
+        refs.chunked(BATCH_LIMIT).forEach { chunk ->
+            val batch = firestore.batch()
+            chunk.forEach { batch.update(it, "route", FieldValue.delete()) }
+            batch.commit().await()
+        }
+        refs.size
     }
 
     fun markSynced(uid: String) {

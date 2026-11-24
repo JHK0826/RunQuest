@@ -61,8 +61,8 @@ class AppContainer(context: Context) {
         FirebaseServices(
             auth = auth,
             firestore = firestore,
-            cloudSync = FirestoreCloudSync(firestore, auth, localDataStore, accountPrefs, appScope),
-            syncRepository = CloudSyncRepository(firestore, localDataStore, accountPrefs),
+            cloudSync = FirestoreCloudSync(firestore, auth, localDataStore, accountPrefs, appSettings, appScope),
+            syncRepository = CloudSyncRepository(firestore, localDataStore, accountPrefs, appSettings),
             socialRepository = SocialRepository(firestore, accountPrefs),
         )
     }

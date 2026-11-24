@@ -68,6 +68,18 @@ fun LeaderboardScreen(viewModel: LeaderboardViewModel = viewModel(factory = AppV
                 }
             }
         }
+        if (s.optedOut) {
+            item {
+                SectionCard {
+                    Text("랭킹 비공개 중", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        "설정 > 개인정보에서 랭킹 참여를 껐어요. 다른 사람의 순위는 볼 수 있지만 내 기록은 올라가지 않습니다.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
         s.me?.let { (me, rank) ->
             item {
                 SectionCard {

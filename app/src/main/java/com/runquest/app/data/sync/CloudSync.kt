@@ -15,6 +15,9 @@ interface CloudSync {
 
     /** 이번 주 랭킹 항목과 공개 프로필(레벨)을 다시 계산해 올린다. */
     fun refreshStats()
+
+    /** 개인정보 설정이 바뀜: 설정을 계정에 저장하고 캐릭터(신체 정보)·랭킹에 반영한다. */
+    fun privacyChanged()
 }
 
 object NoOpCloudSync : CloudSync {
@@ -24,4 +27,5 @@ object NoOpCloudSync : CloudSync {
     override fun itemDeleted(itemUuid: String) = Unit
     override fun characterChanged() = Unit
     override fun refreshStats() = Unit
+    override fun privacyChanged() = Unit
 }

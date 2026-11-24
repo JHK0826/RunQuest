@@ -69,7 +69,7 @@ class LootAndItemTest {
     }
 
     @Test
-    fun `랜덤 편차는 ±10% 이내`() {
+    fun `랜덤 편차는 ±10퍼센트 이내`() {
         val template = ItemCatalog.get("gem_necklace")!! // 의지 5
         val random = Random(3)
         repeat(1_000) {

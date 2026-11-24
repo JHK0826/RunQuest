@@ -1,6 +1,7 @@
 package com.runquest.app.ui.account
 
 import android.content.Intent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,7 +65,12 @@ private val syncFormat = DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AccountScreen(onBack: () -> Unit, viewModel: AccountViewModel = viewModel(factory = AppViewModelFactory.instance)) {
+fun AccountScreen(
+    onBack: () -> Unit,
+    onOpenSettings: () -> Unit = {},
+    onOpenPrivacyPolicy: () -> Unit = {},
+    viewModel: AccountViewModel = viewModel(factory = AppViewModelFactory.instance),
+) {
     val s by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(s.message) {
@@ -92,6 +98,18 @@ fun AccountScreen(onBack: () -> Unit, viewModel: AccountViewModel = viewModel(fa
             FriendCodeCard(s.friendCode)
             FriendsCard(s, onAdd = viewModel::addFriend, onRemove = viewModel::removeFriend)
             SyncCard(s, onSync = viewModel::syncNow)
+            SectionCard {
+                Text(
+                    "설정 · 개인정보 (경로·신체 정보 업로드, 랭킹 참여) ›",
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenSettings).padding(vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    "개인정보 처리방침 ›",
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenPrivacyPolicy).padding(vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             DangerZone(s, onSignOut = { viewModel.signOut() }, onDelete = viewModel::deleteAccount)
         }
     }

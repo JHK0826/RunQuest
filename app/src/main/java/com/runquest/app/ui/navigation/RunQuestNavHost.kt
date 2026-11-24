@@ -29,6 +29,7 @@ import com.runquest.app.ui.history.HistoryScreen
 import com.runquest.app.ui.history.RunDetailScreen
 import com.runquest.app.ui.inventory.InventoryScreen
 import com.runquest.app.ui.quest.QuestScreen
+import com.runquest.app.ui.settings.PrivacyPolicyScreen
 import com.runquest.app.ui.settings.SettingsScreen
 import com.runquest.app.ui.run.RunScreen
 
@@ -43,6 +44,7 @@ private enum class Tab(val route: String, val label: String, val icon: ImageVect
 private const val RUN_DETAIL = "history/{runId}"
 private const val ACCOUNT = "account"
 private const val SETTINGS = "settings"
+private const val PRIVACY = "privacy"
 
 @Composable
 fun RunQuestNavHost() {
@@ -83,8 +85,17 @@ fun RunQuestNavHost() {
                     onOpenSettings = { navController.navigate(SETTINGS) },
                 )
             }
-            composable(SETTINGS) { SettingsScreen(onBack = { navController.popBackStack() }) }
-            composable(ACCOUNT) { AccountScreen(onBack = { navController.popBackStack() }) }
+            composable(SETTINGS) {
+                SettingsScreen(onBack = { navController.popBackStack() }, onOpenPrivacyPolicy = { navController.navigate(PRIVACY) })
+            }
+            composable(PRIVACY) { PrivacyPolicyScreen(onBack = { navController.popBackStack() }) }
+            composable(ACCOUNT) {
+                AccountScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenSettings = { navController.navigate(SETTINGS) },
+                    onOpenPrivacyPolicy = { navController.navigate(PRIVACY) },
+                )
+            }
             composable(Tab.QUEST.route) { QuestScreen() }
             composable(Tab.HISTORY.route) {
                 HistoryScreen(onOpenRun = { id -> navController.navigate("history/$id") })

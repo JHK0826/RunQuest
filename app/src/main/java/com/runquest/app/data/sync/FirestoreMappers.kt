@@ -5,6 +5,7 @@ import com.runquest.app.data.db.CharacterEntity
 import com.runquest.app.data.db.ItemEntity
 import com.runquest.app.data.db.QuestCompletionEntity
 import com.runquest.app.data.db.RunEntity
+import com.runquest.app.data.settings.Settings
 import com.runquest.app.domain.PolylineCodec
 import com.runquest.app.domain.Split
 
@@ -15,8 +16,9 @@ import com.runquest.app.domain.Split
  */
 object FirestoreMappers {
 
-    fun runToMap(record: RunRecord): Map<String, Any?> = with(record.run) {
-        mapOf(
+    /** @param includeRoute false 면 경로 좌표를 빼고 올린다 (개인정보 설정 "경로를 클라우드에 저장" 꺼짐) */
+    fun runToMap(record: RunRecord, includeRoute: Boolean = true): Map<String, Any?> = with(record.run) {
+        val map = mutableMapOf<String, Any?>(
             "uuid" to uuid,
             "startedAt" to startedAt,
             "endedAt" to endedAt,
@@ -34,6 +36,8 @@ object FirestoreMappers {
             "splits" to record.splits.map { mapOf("distanceMeters" to it.distanceMeters, "durationMillis" to it.durationMillis) },
             "steps" to steps,
         )
+        if (!includeRoute) map.remove("route")
+        map
     }
 
     fun mapToRun(m: Map<String, Any?>): RunRecord {
@@ -89,16 +93,44 @@ object FirestoreMappers {
         sourceRunUuid = m["sourceRunUuid"] as? String,
     )
 
-    fun characterToMap(c: CharacterEntity): Map<String, Any?> = mapOf(
+    /**
+     * @param includeBody false 면 신체 정보(키·몸무게·출생 연도·성별)를 null 로 올려 클라우드에서 지운다
+     *   (개인정보 설정 "신체 정보를 클라우드에 저장" 꺼짐).
+     */
+    fun characterToMap(c: CharacterEntity, includeBody: Boolean = true): Map<String, Any?> = mapOf(
         "name" to c.name,
         "totalXp" to c.totalXp,
         "gold" to c.gold,
         "createdAt" to c.createdAt,
-        "heightCm" to c.heightCm,
-        "weightKg" to c.weightKg,
-        "birthYear" to c.birthYear,
-        "sex" to c.sex,
+        "heightCm" to c.heightCm.takeIf { includeBody },
+        "weightKg" to c.weightKg.takeIf { includeBody },
+        "birthYear" to c.birthYear.takeIf { includeBody },
+        "sex" to c.sex.takeIf { includeBody },
     )
+
+    /** 클라우드 데이터에 신체 정보가 없을 때, 기기에 있는 신체 정보를 지우지 않고 유지한다. */
+    fun mergeBodyInfo(fromCloud: CharacterEntity, local: CharacterEntity?): CharacterEntity =
+        if (fromCloud.toProfile() == null && local?.toProfile() != null) {
+            fromCloud.copy(heightCm = local.heightCm, weightKg = local.weightKg, birthYear = local.birthYear, sex = local.sex)
+        } else {
+            fromCloud
+        }
+
+    fun privacyToMap(s: Settings): Map<String, Any?> = mapOf(
+        "uploadRoutes" to s.uploadRoutes,
+        "uploadBodyInfo" to s.uploadBodyInfo,
+        "joinLeaderboard" to s.joinLeaderboard,
+    )
+
+    /** 클라우드에 저장된 개인정보 설정을 기기 설정에 덮어쓴다. 없는 항목은 그대로 둔다. */
+    fun applyPrivacy(s: Settings, m: Map<*, *>?): Settings {
+        if (m == null) return s
+        return s.copy(
+            uploadRoutes = m["uploadRoutes"] as? Boolean ?: s.uploadRoutes,
+            uploadBodyInfo = m["uploadBodyInfo"] as? Boolean ?: s.uploadBodyInfo,
+            joinLeaderboard = m["joinLeaderboard"] as? Boolean ?: s.joinLeaderboard,
+        )
+    }
 
     fun mapToCharacter(m: Map<String, Any?>): CharacterEntity = CharacterEntity(
         name = m["name"] as? String ?: "러너",

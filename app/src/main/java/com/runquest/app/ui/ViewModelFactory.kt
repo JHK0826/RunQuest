@@ -34,16 +34,17 @@ object AppViewModelFactory {
         initializer { InventoryViewModel(container().itemRepository, container().characterRepository) }
         initializer {
             val c = container()
-            SessionViewModel(c.authRepository, c.firebase, c.localDataStore)
+            SessionViewModel(c.authRepository, c.firebase, c.localDataStore, c.appSettings)
         }
         initializer {
             val c = container()
             AccountViewModel(c.authRepository, c.firebase, c.accountPrefs, c.localDataStore)
         }
-        initializer { LeaderboardViewModel(container().authRepository, container().firebase) }
+        initializer { LeaderboardViewModel(container().authRepository, container().firebase, container().appSettings) }
         initializer {
             val app = this[APPLICATION_KEY] as RunQuestApplication
-            SettingsViewModel(app, app.container.appSettings, app.container.stepCounter)
+            val c = app.container
+            SettingsViewModel(app, c.appSettings, c.stepCounter, c.firebase, c.authRepository)
         }
         initializer { QuestViewModel(container().characterRepository, container().runRepository) }
     }

@@ -3,6 +3,8 @@ package com.runquest.app.ui.settings
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.runquest.app.FirebaseServices
+import com.runquest.app.data.account.AuthRepository
 import com.runquest.app.data.sensor.StepCounterClient
 import com.runquest.app.data.settings.AppSettings
 import com.runquest.app.data.settings.Settings
@@ -18,7 +20,38 @@ class SettingsViewModel(
     private val appContext: Context,
     private val appSettings: AppSettings,
     private val stepCounter: StepCounterClient,
+    private val firebase: FirebaseServices? = null,
+    private val auth: AuthRepository? = null,
 ) : ViewModel() {
+
+    /** 계정·클라우드 기능이 켜진 빌드이고 로그인한 상태인지 */
+    val cloudEnabled: Boolean get() = firebase != null && auth?.currentUser?.value != null
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    private val _working = MutableStateFlow(false)
+    val working: StateFlow<Boolean> = _working.asStateFlow()
+
+    fun dismissMessage() { _message.value = null }
+
+    /** 개인정보 설정을 바꾸고 클라우드(계정 설정·캐릭터·랭킹)에 바로 반영한다. */
+    fun updatePrivacy(transform: (Settings) -> Settings) {
+        appSettings.update(transform)
+        firebase?.cloudSync?.privacyChanged()
+    }
+
+    fun deleteCloudRoutes() {
+        val fb = firebase ?: return
+        val uid = auth?.currentUser?.value?.uid ?: return
+        if (_working.value) return
+        viewModelScope.launch {
+            _working.value = true
+            _message.value = runCatching { fb.syncRepository.deleteCloudRoutes(uid) }
+                .fold({ "클라우드에서 러닝 ${it}개의 경로를 지웠습니다." }, { "경로 삭제 실패: ${it.message}" })
+            _working.value = false
+        }
+    }
 
     val settings: StateFlow<Settings> = appSettings.settings
 

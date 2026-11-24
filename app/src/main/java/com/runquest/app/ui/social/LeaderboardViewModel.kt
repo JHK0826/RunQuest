@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.runquest.app.FirebaseServices
 import com.runquest.app.data.account.AuthRepository
+import com.runquest.app.data.settings.AppSettings
 import com.runquest.app.domain.social.Leaderboard
 import com.runquest.app.domain.social.LeaderboardEntry
 import com.runquest.app.domain.social.RankedEntry
@@ -27,11 +28,14 @@ data class LeaderboardUiState(
     val me: Pair<LeaderboardEntry, Int>? = null,
     val myUid: String? = null,
     val error: String? = null,
+    /** 개인정보 설정에서 랭킹 참여를 끔 */
+    val optedOut: Boolean = false,
 )
 
 class LeaderboardViewModel(
     private val auth: AuthRepository,
     private val firebase: FirebaseServices?,
+    private val appSettings: AppSettings? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(LeaderboardUiState(available = firebase != null))
@@ -52,7 +56,8 @@ class LeaderboardViewModel(
         val uid = auth.currentUser.value?.uid ?: return
         val week = Leaderboard.weekKey(Instant.now(), ZoneId.systemDefault())
         viewModelScope.launch {
-            _state.update { it.copy(loading = true, error = null, weekKey = week, myUid = uid) }
+            val optedOut = appSettings?.settings?.value?.joinLeaderboard == false
+            _state.update { it.copy(loading = true, error = null, weekKey = week, myUid = uid, optedOut = optedOut) }
             runCatching {
                 val list = when (_state.value.mode) {
                     LeaderboardMode.GLOBAL -> fb.socialRepository.globalLeaderboard(week)

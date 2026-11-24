@@ -22,11 +22,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,9 +50,13 @@ import com.runquest.app.ui.theme.Danger
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
-    privacySection: @Composable () -> Unit = {},
+    onOpenPrivacyPolicy: () -> Unit = {},
     viewModel: SettingsViewModel = viewModel(factory = AppViewModelFactory.instance),
 ) {
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    val working by viewModel.working.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(message) { message?.let { snackbar.showSnackbar(it); viewModel.dismissMessage() } }
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val stepPermission by viewModel.stepPermission.collectAsStateWithLifecycle()
     val voiceStatus by viewModel.voiceStatus.collectAsStateWithLifecycle()
@@ -70,6 +78,7 @@ fun SettingsScreen(
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "뒤로") } },
             )
         },
+        snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
@@ -132,7 +141,44 @@ fun SettingsScreen(
                 }
             }
 
-            privacySection()
+            SectionCard {
+                Text("개인정보", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                val cloud = viewModel.cloudEnabled
+                if (!cloud) Note("로컬 전용 모드이거나 로그인하지 않아 클라우드에 아무것도 올리지 않습니다.")
+                SettingSwitch(
+                    title = "경로를 클라우드에 저장",
+                    description = "끄면 러닝 경로(위치 좌표)는 이 기기에만 저장합니다. 거리·시간 등 기록은 계속 저장됩니다.",
+                    checked = settings.uploadRoutes,
+                    enabled = cloud,
+                    onChange = { v -> viewModel.updatePrivacy { it.copy(uploadRoutes = v) } },
+                )
+                if (cloud && !settings.uploadRoutes) {
+                    OutlinedButton(onClick = viewModel::deleteCloudRoutes, enabled = !working) { Text("이미 올린 경로 삭제") }
+                }
+                HorizontalDivider()
+                SettingSwitch(
+                    title = "신체 정보를 클라우드에 저장",
+                    description = "끄면 키·몸무게·출생 연도·성별을 클라우드에서 지우고 이 기기에만 둡니다.",
+                    checked = settings.uploadBodyInfo,
+                    enabled = cloud,
+                    onChange = { v -> viewModel.updatePrivacy { it.copy(uploadBodyInfo = v) } },
+                )
+                HorizontalDivider()
+                SettingSwitch(
+                    title = "랭킹 참여",
+                    description = "끄면 이번 주 랭킹에서 빠지고 주간 기록을 올리지 않습니다. 친구 목록에는 계속 보입니다.",
+                    checked = settings.joinLeaderboard,
+                    enabled = cloud,
+                    onChange = { v -> viewModel.updatePrivacy { it.copy(joinLeaderboard = v) } },
+                )
+                HorizontalDivider()
+                Text(
+                    "개인정보 처리방침 보기 ›",
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenPrivacyPolicy).padding(vertical = 8.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
         }
     }
 }

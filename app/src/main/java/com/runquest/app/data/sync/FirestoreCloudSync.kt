@@ -5,6 +5,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.runquest.app.data.account.AccountPrefs
+import com.runquest.app.data.settings.AppSettings
 import com.runquest.app.data.sync.FirestorePaths.leaderboardEntries
 import com.runquest.app.data.sync.FirestorePaths.publicProfile
 import com.runquest.app.data.sync.FirestorePaths.user
@@ -26,6 +27,7 @@ class FirestoreCloudSync(
     private val auth: FirebaseAuth,
     private val local: LocalDataStore,
     private val prefs: AccountPrefs,
+    private val settings: AppSettings,
     private val scope: CoroutineScope,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) : CloudSync {
@@ -43,7 +45,10 @@ class FirestoreCloudSync(
         val record = local.runRecord(runId) ?: return@launchFor
         val endedAt = record.run.endedAt
         val batch = firestore.batch()
-        batch.set(firestore.userCollection(uid, FirestorePaths.RUNS).document(record.run.uuid), FirestoreMappers.runToMap(record))
+        batch.set(
+            firestore.userCollection(uid, FirestorePaths.RUNS).document(record.run.uuid),
+            FirestoreMappers.runToMap(record, includeRoute = settings.settings.value.uploadRoutes),
+        )
         local.itemsFromRun(runId).forEach {
             batch.set(firestore.userCollection(uid, FirestorePaths.ITEMS).document(it.uuid), FirestoreMappers.itemToMap(it))
         }
@@ -90,21 +95,34 @@ class FirestoreCloudSync(
 
     override fun refreshStats() = launchFor { uid -> pushStats(uid) }
 
+    override fun privacyChanged() = launchFor { uid ->
+        val s = settings.settings.value
+        val update = mutableMapOf<String, Any?>("privacy" to FirestoreMappers.privacyToMap(s))
+        local.character()?.let { update += characterUpdate(it) }
+        firestore.user(uid).set(update, SetOptions.merge())
+        pushStats(uid)
+    }
+
     /** 이번 주 랭킹 항목과 공개 프로필(레벨)을 갱신한다. */
     private suspend fun pushStats(uid: String) {
         val now = Instant.now()
         val totals = Leaderboard.weeklyTotals(local.runs().map { it.toSummary() }, now, zone())
         val level = LevelSystem.levelInfo(local.character()?.totalXp ?: 0).level
         val nickname = prefs.nickname ?: "러너"
-        firestore.leaderboardEntries(Leaderboard.weekKey(now, zone())).document(uid).set(
-            mapOf(
-                "nickname" to nickname,
-                "level" to level,
-                "distanceMeters" to totals.distanceMeters,
-                "runCount" to totals.runCount,
-                "updatedAt" to now.toEpochMilli(),
-            ),
-        )
+        val entry = firestore.leaderboardEntries(Leaderboard.weekKey(now, zone())).document(uid)
+        if (!settings.settings.value.joinLeaderboard) {
+            entry.delete() // 랭킹 참여 끔: 이번 주 항목을 지우고 올리지 않는다
+        } else {
+            entry.set(
+                mapOf(
+                    "nickname" to nickname,
+                    "level" to level,
+                    "distanceMeters" to totals.distanceMeters,
+                    "runCount" to totals.runCount,
+                    "updatedAt" to now.toEpochMilli(),
+                ),
+            )
+        }
         firestore.publicProfile(uid).set(
             mapOf("nickname" to nickname, "level" to level, "title" to LevelSystem.tierFor(level).title),
             SetOptions.merge(),
@@ -112,7 +130,7 @@ class FirestoreCloudSync(
     }
 
     private fun characterUpdate(c: com.runquest.app.data.db.CharacterEntity) = mapOf(
-        "character" to FirestoreMappers.characterToMap(c),
+        "character" to FirestoreMappers.characterToMap(c, includeBody = settings.settings.value.uploadBodyInfo),
         "updatedAt" to System.currentTimeMillis(),
     )
 
