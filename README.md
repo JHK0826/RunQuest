@@ -698,10 +698,10 @@ v0.1.0부터 [Semantic Versioning](https://semver.org/lang/ko/)(`MAJOR.MINOR.PAT
 
 ### CI (GitHub Actions)
 - [`ci.yml`](.github/workflows/ci.yml): `main`·`claude/**` 브랜치 push와 PR마다 `./gradlew assembleDebug testDebugUnitTest`(테스트 118개)를 실행하고 디버그 APK를 아티팩트로 올립니다.
-- [`release.yml`](.github/workflows/release.yml): GitHub에서 Release를 **발행**하면 실행됩니다.
-  1. 태그(`vX.Y.Z`)와 `appVersionName`이 같은지 검사
-  2. APK 빌드 (서명 secret이 있으면 정식 서명, 없으면 디버그 서명)
-  3. Release에 `RunQuest-vX.Y.Z(-debug).apk` 첨부, 본문이 비어 있으면 CHANGELOG의 해당 절로 채움 ([`tools/changelog_section.py`](tools/changelog_section.py))
+- [`release.yml`](.github/workflows/release.yml): 두 가지 방법으로 실행됩니다.
+  - **수동 실행** (Actions → Release APK → Run workflow): `ref`(기본 `main`)의 `appVersionName`으로 태그 `vX.Y.Z`와 Release를 새로 만듭니다. 같은 버전의 태그나 Release가 이미 있으면 멈춥니다. `version`을 적으면 `appVersionName`과 같은지도 검사합니다.
+  - **Release 발행**: GitHub에서 태그 `vX.Y.Z`로 Release를 직접 발행하면, 태그와 `appVersionName`이 같은지 검사합니다.
+  - 두 경우 모두 APK를 빌드하고(서명 secret이 있으면 정식 서명, 없으면 디버그 서명) Release에 `RunQuest-vX.Y.Z(-debug).apk`를 첨부합니다. 노트는 CHANGELOG의 해당 절로 채웁니다([`tools/changelog_section.py`](tools/changelog_section.py)). 직접 발행할 때 본문을 적었다면 그대로 둡니다.
 
 선택 secret (저장소 Settings > Secrets and variables > Actions):
 
@@ -715,8 +715,9 @@ v0.1.0부터 [Semantic Versioning](https://semver.org/lang/ko/)(`MAJOR.MINOR.PAT
 ### 릴리스 절차
 1. `appVersionName`을 올리고, `CHANGELOG.md`의 `[Unreleased]` 내용을 새 버전 절로 옮깁니다.
 2. PR을 만들고 CI가 통과하면 `main`에 병합합니다.
-3. GitHub **Releases → Draft a new release** → 태그 `vX.Y.Z`(대상 `main`)를 만들고 **Publish**합니다. 본문은 비워 두어도 됩니다.
-4. release 워크플로가 APK와 노트를 붙입니다.
+3. **Actions → Release APK → Run workflow**를 `main`으로 실행합니다. 태그·Release·APK·노트가 한 번에 만들어집니다.
+   - 또는 GitHub **Releases → Draft a new release**에서 태그 `vX.Y.Z`(대상 `main`)를 만들고 **Publish**합니다. 본문은 비워 두어도 됩니다.
+4. Release 페이지에 APK가 붙었는지 확인합니다.
 
 | 버전 | 날짜 | 요약 |
 | --- | --- | --- |
