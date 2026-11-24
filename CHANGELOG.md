@@ -5,6 +5,9 @@
 
 ## [Unreleased]
 
+### 변경
+- release 워크플로를 Actions 탭에서 수동 실행할 수 있게 함(`workflow_dispatch`). 지정한 커밋의 `appVersionName`으로 태그·Release를 만들고 APK·노트를 붙인다. Release를 직접 발행하는 기존 방법도 그대로 동작한다.
+
 ## [0.2.0] - 2026-11-24
 
 ### 추가

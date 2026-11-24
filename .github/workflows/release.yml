@@ -1,25 +1,51 @@
 name: Release APK
 
-# GitHub 에서 Release 를 발행하면(태그 vX.Y.Z) APK 를 빌드해 그 Release 에 첨부한다.
-# 본문이 비어 있으면 CHANGELOG.md 의 해당 버전 절로 채운다.
+# 두 가지 방법으로 릴리스한다.
+# 1) GitHub 에서 Release 를 직접 발행(태그 vX.Y.Z) → APK 를 빌드해 그 Release 에 첨부하고, 본문이 비어 있으면 CHANGELOG 로 채운다.
+# 2) Actions 탭에서 이 워크플로를 수동 실행(workflow_dispatch) → 지정한 커밋의 appVersionName 으로 태그 vX.Y.Z 와
+#    Release 를 새로 만들고 APK·노트를 붙인다. (Claude Code 세션처럼 태그를 직접 푸시할 수 없는 곳에서도 릴리스 가능)
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "릴리스할 브랜치 또는 커밋 (기본: main)"
+        required: false
+        default: main
+      version:
+        description: "확인용 버전 (예: 0.2.0). 비우면 app/build.gradle.kts 의 appVersionName 을 쓴다"
+        required: false
+        default: ""
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      TAG: ${{ github.event.release.tag_name }}
       GH_TOKEN: ${{ github.token }}
+      EVENT: ${{ github.event_name }}
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+      INPUT_VERSION: ${{ inputs.version }}
     steps:
+      # 릴리스할 코드 (Release 발행: 그 태그 / 수동 실행: 입력한 ref)
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.ref }}
+
+      # 노트 추출 스크립트는 이 워크플로가 있는 커밋에서 가져온다 (예전 커밋에는 없을 수 있음)
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .release-tools
+          sparse-checkout: tools
 
       - uses: actions/setup-java@v4
         with:
@@ -28,13 +54,36 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Check tag matches appVersionName
+      - name: Resolve version and tag
         run: |
           VERSION=$(sed -n 's/^val appVersionName = "\(.*\)"$/\1/p' app/build.gradle.kts)
-          if [ "v$VERSION" != "$TAG" ]; then
-            echo "::error::태그($TAG)와 app/build.gradle.kts 의 appVersionName(v$VERSION)이 다릅니다."
+          if [ -z "$VERSION" ]; then
+            echo "::error::app/build.gradle.kts 에서 appVersionName 을 찾지 못했습니다."
             exit 1
           fi
+          if [ "$EVENT" = "release" ]; then
+            TAG="$RELEASE_TAG"
+            if [ "v$VERSION" != "$TAG" ]; then
+              echo "::error::태그($TAG)와 appVersionName(v$VERSION)이 다릅니다."
+              exit 1
+            fi
+          else
+            TAG="v$VERSION"
+            if [ -n "$INPUT_VERSION" ] && [ "$INPUT_VERSION" != "$VERSION" ]; then
+              echo "::error::입력한 버전($INPUT_VERSION)과 appVersionName($VERSION)이 다릅니다."
+              exit 1
+            fi
+            if gh release view "$TAG" > /dev/null 2>&1; then
+              echo "::error::Release $TAG 가 이미 있습니다. appVersionName 을 올린 뒤 다시 실행하세요."
+              exit 1
+            fi
+            if [ -n "$(git ls-remote --tags origin "refs/tags/$TAG")" ]; then
+              echo "::error::태그 $TAG 가 이미 있습니다(Release 없이). 그 태그로 Release 를 발행하거나 태그를 지운 뒤 다시 실행하세요."
+              exit 1
+            fi
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "릴리스: $TAG ($(git rev-parse --short HEAD))"
 
       # 선택: Firebase 를 켠 APK (secret GOOGLE_SERVICES_JSON = google-services.json 을 base64 로 인코딩한 값)
       - name: Firebase config (optional)
@@ -76,12 +125,25 @@ jobs:
             cp app/build/outputs/apk/debug/app-debug.apk "RunQuest-$TAG-debug.apk"
           fi
 
-      - name: Attach APK and notes
+      - name: Release notes
+        run: python3 .release-tools/tools/changelog_section.py "${TAG#v}" CHANGELOG.md > notes.md
+
+      # Release 를 직접 발행한 경우: APK 첨부, 본문이 비어 있으면 노트로 채움
+      - name: Attach to published release
+        if: github.event_name == 'release'
         env:
           BODY: ${{ github.event.release.body }}
         run: |
-          python3 tools/changelog_section.py "${TAG#v}" CHANGELOG.md > notes.md
           if [ -z "$BODY" ]; then
             gh release edit "$TAG" --notes-file notes.md
           fi
           gh release upload "$TAG" RunQuest-*.apk --clobber
+
+      # 수동 실행: 태그와 Release 를 만들고 APK 첨부
+      - name: Create release
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          gh release create "$TAG" RunQuest-*.apk \
+            --target "$(git rev-parse HEAD)" \
+            --title "RunQuest $TAG" \
+            --notes-file notes.md
