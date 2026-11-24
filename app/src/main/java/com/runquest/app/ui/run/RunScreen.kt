@@ -83,6 +83,8 @@ private val requiredPermissions: Array<String> = buildList {
     add(Manifest.permission.ACCESS_FINE_LOCATION)
     add(Manifest.permission.ACCESS_COARSE_LOCATION)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
+    // 선택 권한: 걸음 수 검사·케이던스 (거부해도 러닝 가능)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) add(Manifest.permission.ACTIVITY_RECOGNITION)
 }.toTypedArray()
 
 private fun Context.hasFineLocation() =
@@ -212,7 +214,8 @@ private fun PermissionRequest(denied: Boolean, onRequest: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text(
             "달린 거리와 속도를 GPS 로 측정해 캐릭터의 경험치로 바꿉니다.\n" +
-                "'정확한 위치'를 허용해 주세요. 알림 권한은 화면이 꺼져도 기록이 계속되는 것을 보여주는 데 사용됩니다.",
+                "'정확한 위치'를 허용해 주세요. 알림 권한은 화면이 꺼져도 기록이 계속되는 것을 보여주는 데, " +
+                "신체 활동 권한은 걸음 수(케이던스)와 걸음 없는 이동 검사에 사용됩니다.",
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

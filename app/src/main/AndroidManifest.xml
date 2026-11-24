@@ -7,6 +7,8 @@
     <!-- 화면이 꺼져도 기록하기 위한 Foreground Service (Android 14+ 는 타입별 권한 필요) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- 걸음 센서 (Android 10+, 걸음 없는 이동 검사·케이던스). 거부해도 러닝은 가능 -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <!-- Android 13+ 알림 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- 지도 타일(OpenStreetMap) 다운로드 -->
@@ -14,6 +16,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.sensor.stepcounter" android:required="false" />
 
     <application
         android:name=".RunQuestApplication"

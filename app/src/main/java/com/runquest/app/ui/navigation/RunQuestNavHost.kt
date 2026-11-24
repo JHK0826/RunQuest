@@ -29,6 +29,7 @@ import com.runquest.app.ui.history.HistoryScreen
 import com.runquest.app.ui.history.RunDetailScreen
 import com.runquest.app.ui.inventory.InventoryScreen
 import com.runquest.app.ui.quest.QuestScreen
+import com.runquest.app.ui.settings.SettingsScreen
 import com.runquest.app.ui.run.RunScreen
 
 private enum class Tab(val route: String, val label: String, val icon: ImageVector) {
@@ -41,6 +42,7 @@ private enum class Tab(val route: String, val label: String, val icon: ImageVect
 
 private const val RUN_DETAIL = "history/{runId}"
 private const val ACCOUNT = "account"
+private const val SETTINGS = "settings"
 
 @Composable
 fun RunQuestNavHost() {
@@ -78,8 +80,10 @@ fun RunQuestNavHost() {
                 CharacterScreen(
                     onOpenInventory = { navigateToTab(Tab.INVENTORY) },
                     onOpenAccount = { navController.navigate(ACCOUNT) },
+                    onOpenSettings = { navController.navigate(SETTINGS) },
                 )
             }
+            composable(SETTINGS) { SettingsScreen(onBack = { navController.popBackStack() }) }
             composable(ACCOUNT) { AccountScreen(onBack = { navController.popBackStack() }) }
             composable(Tab.QUEST.route) { QuestScreen() }
             composable(Tab.HISTORY.route) {

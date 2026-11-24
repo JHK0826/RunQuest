@@ -14,7 +14,9 @@ import androidx.lifecycle.lifecycleScope
 import com.runquest.app.MainActivity
 import com.runquest.app.R
 import com.runquest.app.RunQuestApplication
+import com.runquest.app.domain.Drop
 import com.runquest.app.domain.Formatters
+import com.runquest.app.domain.VoiceScript
 import com.runquest.app.domain.TrackingState
 import com.runquest.app.domain.TrackingStatus
 import kotlinx.coroutines.Job
@@ -45,6 +47,9 @@ class RunTrackingService : LifecycleService() {
     private val manager get() = container.trackingManager
 
     private var trackingJob: Job? = null
+    private var voice: VoiceCoach? = null
+
+    private fun voice(): VoiceCoach = voice ?: VoiceCoach(this).also { voice = it }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
@@ -52,6 +57,7 @@ class RunTrackingService : LifecycleService() {
             ACTION_START -> {
                 ensureTracking()
                 manager.start(intent.getIntExtra(EXTRA_LEVEL, 1))
+                if (container.appSettings.settings.value.voiceGuidance) voice().speak(VoiceScript.STARTED)
             }
             ACTION_PAUSE -> manager.pause()
             ACTION_RESUME -> {
@@ -116,6 +122,11 @@ class RunTrackingService : LifecycleService() {
                 }
             }
             launch {
+                // 걸음 센서 (없거나 권한이 없으면 바로 끝난다)
+                container.stepCounter.steps().collect { manager.onSteps(it) }
+            }
+            launch { announce() }
+            launch {
                 val nm = getSystemService(NotificationManager::class.java)
                 manager.state
                     .distinctUntilChangedBy {
@@ -123,6 +134,26 @@ class RunTrackingService : LifecycleService() {
                     }
                     .collect { if (it.isActive) nm.notify(NOTIFICATION_ID, buildNotification(it)) }
             }
+        }
+    }
+
+    /** 1km 구간, 자동 일시정지·재개, 희귀 이상 아이템을 음성으로 알린다. */
+    private suspend fun announce() {
+        var prev = manager.state.value
+        manager.state.collect { s ->
+            val settings = container.appSettings.settings.value
+            if (settings.voiceGuidance && s.isActive) {
+                if (s.splits.size > prev.splits.size) {
+                    s.splits.lastOrNull()?.let { voice().speak(VoiceScript.kilometer(it, s.activeMillis)) }
+                }
+                if (s.autoPaused && !prev.autoPaused) voice().speak(VoiceScript.AUTO_PAUSED)
+                if (prev.autoPaused && !s.autoPaused && s.status == TrackingStatus.RUNNING) voice().speak(VoiceScript.AUTO_RESUMED)
+                if (settings.voiceItemDrops && s.drops.size > prev.drops.size) {
+                    s.drops.drop(prev.drops.size).filterIsInstance<Drop.NewItem>().filter(VoiceScript::shouldAnnounce)
+                        .forEach { voice().speak(VoiceScript.itemDrop(it)) }
+                }
+            }
+            prev = s
         }
     }
 
@@ -179,6 +210,8 @@ class RunTrackingService : LifecycleService() {
 
     override fun onDestroy() {
         trackingJob?.cancel()
+        voice?.shutdown()
+        voice = null
         super.onDestroy()
     }
 }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -69,6 +70,7 @@ import java.util.Locale
 fun CharacterScreen(
     onOpenInventory: () -> Unit = {},
     onOpenAccount: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     viewModel: CharacterViewModel = viewModel(factory = AppViewModelFactory.instance),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -84,6 +86,10 @@ fun CharacterScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onOpenSettings) {
+                Icon(Icons.Default.Settings, null, Modifier.size(20.dp))
+                Text("  설정")
+            }
             TextButton(onClick = onOpenAccount) {
                 Icon(Icons.Default.AccountCircle, null, Modifier.size(20.dp))
                 Text("  계정 · 친구")

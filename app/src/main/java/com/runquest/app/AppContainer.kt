@@ -10,6 +10,8 @@ import com.runquest.app.data.location.LocationClient
 import com.runquest.app.data.repository.CharacterRepository
 import com.runquest.app.data.repository.ItemRepository
 import com.runquest.app.data.repository.RunRepository
+import com.runquest.app.data.sensor.StepCounterClient
+import com.runquest.app.data.settings.AppSettings
 import com.runquest.app.data.social.SocialRepository
 import com.runquest.app.data.sync.CloudSync
 import com.runquest.app.data.sync.CloudSyncRepository
@@ -45,6 +47,8 @@ class AppContainer(context: Context) {
 
     val database: AppDatabase by lazy { AppDatabase.create(appContext) }
     val locationClient: LocationClient by lazy { LocationClient(appContext) }
+    val stepCounter: StepCounterClient by lazy { StepCounterClient(appContext) }
+    val appSettings: AppSettings by lazy { AppSettings(appContext) }
 
     val accountPrefs: AccountPrefs by lazy { AccountPrefs(appContext) }
     val authRepository: AuthRepository by lazy { AuthRepository(appContext) }
@@ -78,6 +82,16 @@ class AppContainer(context: Context) {
     }
 
     private var recoveryJob: Job? = null
+    private var settingsJob: Job? = null
+
+    /** 설정(자동 일시정지·걸음 검사)이 바뀌면 진행 중인 러닝에도 바로 반영한다. */
+    fun startSettingsSync() {
+        if (settingsJob == null) {
+            settingsJob = appScope.launch {
+                appSettings.settings.collect { trackingManager.updateConfig(it.trackingConfig()) }
+            }
+        }
+    }
 
     /** 앱 시작 시: 강제 종료로 멈춘 러닝이 저장되어 있으면 일시정지 상태로 복원한다. */
     fun startRecovery() {
