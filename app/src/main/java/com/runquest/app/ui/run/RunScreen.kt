@@ -149,6 +149,7 @@ fun RunScreen(viewModel: RunViewModel = viewModel(factory = AppViewModelFactory.
                 }
                 CoordinateCard(currentLocation?.latitude, currentLocation?.longitude, accuracy)
             } else {
+                if (tracking.recovered) RecoveredBanner(tracking.distanceMeters)
                 LiveStats(state)
             }
 
@@ -273,7 +274,11 @@ private fun LiveStats(state: RunUiState) {
     val kcal = state.profile?.let { CalorieCalculator.kcal(it.weightKg, t.distanceMeters, t.activeMillis) }
     SectionCard {
         Text(
-            if (t.status == TrackingStatus.PAUSED) "⏸ 일시정지" else "🏃 달리는 중",
+            when {
+                t.status == TrackingStatus.PAUSED && t.autoPaused -> "⏸ 자동 일시정지 — 움직이면 다시 시작해요"
+                t.status == TrackingStatus.PAUSED -> "⏸ 일시정지"
+                else -> "🏃 달리는 중"
+            },
             style = MaterialTheme.typography.labelLarge,
             color = if (t.status == TrackingStatus.PAUSED) Gold else MaterialTheme.colorScheme.primary,
         )
@@ -438,5 +443,19 @@ private fun DropBanner(drops: List<Drop>, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+}
+
+/** 앱이 강제 종료된 뒤 복원된 러닝 안내 */
+@Composable
+private fun RecoveredBanner(distanceMeters: Double) {
+    SectionCard {
+        Text("⚠️ 앱이 종료되어 러닝이 일시정지되었어요", fontWeight = FontWeight.Bold, color = Gold)
+        Text(
+            "지금까지의 기록(${Formatters.km(distanceMeters)} km, 전리품 포함)은 저장되어 있습니다. " +
+                "재개를 누르면 현재 위치에서 이어 달리고, 종료를 누르면 지금까지의 기록으로 보상을 받습니다.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

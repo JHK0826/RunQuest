@@ -72,6 +72,9 @@ class MigrationTest {
             assertNull(run.caloriesKcal) // v2 컬럼: 기존 기록은 null
             assertEquals(0, run.goldEarned) // v3 컬럼: 기본값 0
             assertEquals(32, run.uuid.length) // v4: 랜덤 uuid 채움
+            assertNull(run.steps) // v5 컬럼: 기존 기록은 null
+            assertTrue(db.runDao().getSplits(1).isEmpty()) // v5: 구간 테이블
+            assertNull(db.activeRunDao().getState()) // v5: 진행 중 러닝 없음
             assertEquals(2, db.runDao().getPoints(1).size)
 
             val character = db.characterDao().get()!!

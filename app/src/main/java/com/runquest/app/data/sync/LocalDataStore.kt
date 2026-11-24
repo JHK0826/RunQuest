@@ -9,12 +9,14 @@ import com.runquest.app.data.db.QuestCompletionEntity
 import com.runquest.app.data.db.RunEntity
 import com.runquest.app.data.db.toPointEntities
 import com.runquest.app.data.db.toSegments
+import com.runquest.app.data.db.toSplitEntities
 import com.runquest.app.domain.LevelSystem
+import com.runquest.app.domain.Split
 import com.runquest.app.domain.model.LatLng
 import com.runquest.app.domain.sync.DataSummary
 
-/** 러닝 1회 + 경로 */
-data class RunRecord(val run: RunEntity, val segments: List<List<LatLng>>)
+/** 러닝 1회 + 경로 + 1km 구간 */
+data class RunRecord(val run: RunEntity, val segments: List<List<LatLng>>, val splits: List<Split> = emptyList())
 
 /** 로컬 DB 전체 (클라우드 업로드·다운로드 단위) */
 data class LocalSnapshot(
@@ -42,13 +44,13 @@ class LocalDataStore(private val db: AppDatabase) {
 
     suspend fun runRecord(id: Long): RunRecord? {
         val run = runDao.getById(id) ?: return null
-        return RunRecord(run, runDao.getPoints(id).toSegments())
+        return RunRecord(run, runDao.getPoints(id).toSegments(), runDao.getSplits(id).map { it.toSplit() })
     }
 
     suspend fun snapshot(): LocalSnapshot = db.withTransaction {
         LocalSnapshot(
             character = characterDao.get(),
-            runs = runDao.getAll().map { RunRecord(it, runDao.getPoints(it.id).toSegments()) },
+            runs = runDao.getAll().map { RunRecord(it, runDao.getPoints(it.id).toSegments(), runDao.getSplits(it.id).map { s -> s.toSplit() }) },
             items = itemDao.getAll(),
             quests = progressDao.getQuestCompletions(),
             achievements = progressDao.getAchievements(),
@@ -77,6 +79,7 @@ class LocalDataStore(private val db: AppDatabase) {
             val newId = runDao.insert(record.run.copy(id = 0))
             idByUuid[record.run.uuid] = newId
             runDao.insertPoints(record.segments.toPointEntities(newId))
+            runDao.insertSplits(record.splits.toSplitEntities(newId))
         }
         itemDao.insertAll(snapshot.items.map { it.copy(id = 0, sourceRunId = it.sourceRunUuid?.let(idByUuid::get)) })
         progressDao.insertQuestCompletions(snapshot.quests)

@@ -5,6 +5,7 @@ import com.runquest.app.data.db.CharacterEntity
 import com.runquest.app.data.db.ItemEntity
 import com.runquest.app.data.db.QuestCompletionEntity
 import com.runquest.app.data.db.RunEntity
+import com.runquest.app.domain.Split
 import com.runquest.app.domain.model.LatLng
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -17,21 +18,24 @@ class FirestoreMappersTest {
         val run = RunEntity(
             id = 42, uuid = "run-uuid", startedAt = 1_000, endedAt = 2_000, distanceMeters = 3_210.5,
             activeMillis = 1_200_000, xpEarned = 417, paceMultiplier = 1.3, rejectedPoints = 3,
-            flaggedDistanceMeters = 45.0, caloriesKcal = 210.4, goldEarned = 35, itemsFound = 2,
+            flaggedDistanceMeters = 45.0, caloriesKcal = 210.4, goldEarned = 35, itemsFound = 2, steps = 3_400,
         )
+        val splits = listOf(Split(0, 1000.0, 372_000), Split(1, 1000.0, 365_000), Split(2, 1210.5, 463_000))
         val segments = listOf(
             listOf(LatLng(37.5, 127.0), LatLng(37.5001, 127.0002)),
             listOf(LatLng(37.51, 127.01)),
         )
-        val map = FirestoreMappers.runToMap(RunRecord(run, segments))
+        val map = FirestoreMappers.runToMap(RunRecord(run, segments, splits))
         assertEquals(2, (map["route"] as List<*>).size)
 
         // Firestore 는 정수를 Long 으로 돌려준다
         val fromFirestore = map.mapValues { (_, v) -> if (v is Int) v.toLong() else v }
+        // 구간 목록 안의 숫자도 Firestore 는 Long/Double 로 돌려준다 (그대로 두어도 Number 로 읽음)
         val back = FirestoreMappers.mapToRun(fromFirestore)
         assertEquals(run.copy(id = 0), back.run)
         assertEquals(segments.size, back.segments.size)
         assertEquals(37.5001, back.segments[0][1].latitude, 1e-9)
+        assertEquals(splits, back.splits)
     }
 
     @Test

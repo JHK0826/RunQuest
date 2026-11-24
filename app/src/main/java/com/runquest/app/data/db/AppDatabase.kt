@@ -9,7 +9,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /** 현재 DB 스키마 버전. 올릴 때는 마이그레이션(자동 또는 MANUAL_MIGRATIONS)을 함께 추가한다. */
-const val DB_VERSION = 4
+const val DB_VERSION = 5
 
 @Database(
     entities = [
@@ -19,6 +19,9 @@ const val DB_VERSION = 4
         QuestCompletionEntity::class,
         AchievementEntity::class,
         ItemEntity::class,
+        RunSplitEntity::class,
+        ActiveRunEntity::class,
+        ActiveRunPointEntity::class,
     ],
     version = DB_VERSION,
     exportSchema = true,
@@ -27,6 +30,8 @@ const val DB_VERSION = 4
         AutoMigration(from = 1, to = 2),
         // v3: items 테이블, character.gold, runs.goldEarned·itemsFound 추가
         AutoMigration(from = 2, to = 3),
+        // v5: run_splits(1km 구간), runs.steps, 진행 중 러닝 체크포인트(active_run, active_run_points)
+        AutoMigration(from = 4, to = 5),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -34,6 +39,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun characterDao(): CharacterDao
     abstract fun progressDao(): ProgressDao
     abstract fun itemDao(): ItemDao
+    abstract fun activeRunDao(): ActiveRunDao
 
     companion object {
         const val VERSION = DB_VERSION

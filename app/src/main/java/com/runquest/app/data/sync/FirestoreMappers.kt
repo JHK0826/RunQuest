@@ -6,6 +6,7 @@ import com.runquest.app.data.db.ItemEntity
 import com.runquest.app.data.db.QuestCompletionEntity
 import com.runquest.app.data.db.RunEntity
 import com.runquest.app.domain.PolylineCodec
+import com.runquest.app.domain.Split
 
 /**
  * Room 엔티티 ↔ Firestore 문서(Map) 변환.
@@ -30,6 +31,8 @@ object FirestoreMappers {
             "itemsFound" to itemsFound,
             // 배열 안의 배열은 저장할 수 없으므로 구간마다 encoded polyline 문자열 1개
             "route" to record.segments.map { PolylineCodec.encode(it) },
+            "splits" to record.splits.map { mapOf("distanceMeters" to it.distanceMeters, "durationMillis" to it.durationMillis) },
+            "steps" to steps,
         )
     }
 
@@ -47,9 +50,13 @@ object FirestoreMappers {
             caloriesKcal = m.doubleOrNull("caloriesKcal"),
             goldEarned = m.int("goldEarned"),
             itemsFound = m.int("itemsFound"),
+            steps = (m["steps"] as? Number)?.toInt(),
         )
         val route = (m["route"] as? List<*>).orEmpty().filterIsInstance<String>().map { PolylineCodec.decode(it) }
-        return RunRecord(run, route)
+        val splits = (m["splits"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>().mapIndexed { i, s ->
+            Split(i, (s["distanceMeters"] as? Number)?.toDouble() ?: 0.0, (s["durationMillis"] as? Number)?.toLong() ?: 0L)
+        }
+        return RunRecord(run, route, splits)
     }
 
     fun itemToMap(i: ItemEntity): Map<String, Any?> = mapOf(

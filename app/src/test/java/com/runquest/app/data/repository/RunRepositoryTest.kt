@@ -11,6 +11,7 @@ import com.runquest.app.domain.CompletedRun
 import com.runquest.app.domain.Drop
 import com.runquest.app.domain.Rarity
 import com.runquest.app.domain.Sex
+import com.runquest.app.domain.Split
 import com.runquest.app.domain.model.LatLng
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -51,6 +52,8 @@ class RunRepositoryTest {
             rejectedPoints = 1,
             flaggedDistanceMeters = 0.0,
             drops = listOf(Drop.Gold(20), Drop.NewItem("gloves", Rarity.RARE, 1, CharacterStats(4, 0, 4, 0)), Drop.Gold(15)),
+            splits = listOf(Split(0, 1000.0, 330_000), Split(1, 1000.0, 330_000)),
+            steps = 1_870,
         )
     }
 
@@ -67,6 +70,8 @@ class RunRepositoryTest {
         assertNotNull(run.caloriesKcal)
         assertEquals(2, repo.getRoute(run.id).size) // 경로 구간 2개 보존
         assertEquals(3, db.runDao().getPoints(run.id).size)
+        assertEquals(completedRun().splits, repo.getSplits(run.id))
+        assertEquals(1_870, run.steps)
 
         val item = db.itemDao().getAll().single()
         assertEquals(run.id, item.sourceRunId)

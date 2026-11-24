@@ -11,6 +11,7 @@ class RunQuestApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        container.startRecovery()
 
         // OpenStreetMap 타일 서버 정책: User-Agent 에 앱 식별자를 넣어야 한다.
         Configuration.getInstance().apply {

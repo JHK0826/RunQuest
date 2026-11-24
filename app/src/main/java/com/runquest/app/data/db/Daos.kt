@@ -34,6 +34,12 @@ interface RunDao {
     @Query("SELECT * FROM runs WHERE id = :id")
     suspend fun getById(id: Long): RunEntity?
 
+    @Insert
+    suspend fun insertSplits(splits: List<RunSplitEntity>)
+
+    @Query("SELECT * FROM run_splits WHERE runId = :runId ORDER BY idx")
+    suspend fun getSplits(runId: Long): List<RunSplitEntity>
+
     @Query("DELETE FROM runs")
     suspend fun deleteAll()
 }
@@ -117,4 +123,25 @@ interface ItemDao {
 
     @Query("DELETE FROM items WHERE id = :id")
     suspend fun delete(id: Long)
+}
+
+@Dao
+interface ActiveRunDao {
+    @Upsert
+    suspend fun upsertState(state: ActiveRunEntity)
+
+    @Insert
+    suspend fun insertPoints(points: List<ActiveRunPointEntity>)
+
+    @Query("SELECT * FROM active_run WHERE id = 1")
+    suspend fun getState(): ActiveRunEntity?
+
+    @Query("SELECT * FROM active_run_points ORDER BY seq")
+    suspend fun getPoints(): List<ActiveRunPointEntity>
+
+    @Query("DELETE FROM active_run")
+    suspend fun deleteState()
+
+    @Query("DELETE FROM active_run_points")
+    suspend fun deletePoints()
 }

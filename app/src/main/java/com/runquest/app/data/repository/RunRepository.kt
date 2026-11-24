@@ -9,6 +9,8 @@ import com.runquest.app.data.db.QuestCompletionEntity
 import com.runquest.app.data.db.RunEntity
 import com.runquest.app.data.db.toPointEntities
 import com.runquest.app.data.db.toSegments
+import com.runquest.app.data.db.toSplitEntities
+import com.runquest.app.domain.Split
 import com.runquest.app.data.sync.CloudSync
 import com.runquest.app.data.sync.NoOpCloudSync
 import com.runquest.app.domain.CalorieCalculator
@@ -41,6 +43,9 @@ class RunRepository(
     fun observeRun(id: Long): Flow<RunEntity?> = runDao.observeById(id)
 
     suspend fun getRoute(runId: Long): List<List<LatLng>> = runDao.getPoints(runId).toSegments()
+
+    /** 1km 구간 기록 (v0.2.0 이전 기록은 비어 있음) */
+    suspend fun getSplits(runId: Long): List<Split> = runDao.getSplits(runId).map { it.toSplit() }
 
     suspend fun deleteRun(id: Long) {
         val uuid = runDao.getById(id)?.uuid ?: return
@@ -77,6 +82,7 @@ class RunRepository(
                 caloriesKcal = calories,
                 goldEarned = gold,
                 itemsFound = newItems.size,
+                steps = run.steps,
             ),
         )
         val runUuid = runDao.getById(runId)?.uuid
@@ -97,6 +103,7 @@ class RunRepository(
             },
         )
         runDao.insertPoints(run.segments.toPointEntities(runId))
+        runDao.insertSplits(run.splits.toSplitEntities(runId))
 
         val now = Instant.ofEpochMilli(run.endedAt)
         val outcome = RewardCalculator.compute(

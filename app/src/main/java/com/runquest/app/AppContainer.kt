@@ -16,13 +16,16 @@ import com.runquest.app.data.sync.CloudSyncRepository
 import com.runquest.app.data.sync.FirestoreCloudSync
 import com.runquest.app.data.sync.LocalDataStore
 import com.runquest.app.data.sync.NoOpCloudSync
+import com.runquest.app.data.tracking.ActiveRunStore
 import com.runquest.app.domain.FilterConfig
 import com.runquest.app.domain.RandomLootRoller
 import com.runquest.app.service.TrackingController
 import com.runquest.app.service.TrackingManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** Firebase 가 설정된 빌드에서만 만들어지는 계정·동기화·소셜 구성 요소 */
 class FirebaseServices(
@@ -66,7 +69,24 @@ class AppContainer(context: Context) {
     val itemRepository: ItemRepository by lazy { ItemRepository(database, cloudSync) }
 
     val trackingManager: TrackingManager by lazy {
-        TrackingManager(FilterConfig(allowMock = BuildConfig.ALLOW_MOCK_LOCATION), RandomLootRoller())
+        TrackingManager(
+            filterConfig = FilterConfig(allowMock = BuildConfig.ALLOW_MOCK_LOCATION),
+            lootRoller = RandomLootRoller(),
+            store = ActiveRunStore(database),
+            scope = appScope,
+        )
+    }
+
+    private var recoveryJob: Job? = null
+
+    /** 앱 시작 시: 강제 종료로 멈춘 러닝이 저장되어 있으면 일시정지 상태로 복원한다. */
+    fun startRecovery() {
+        if (recoveryJob == null) recoveryJob = appScope.launch { trackingManager.restoreFromStore() }
+    }
+
+    suspend fun awaitRecovery() {
+        startRecovery()
+        recoveryJob?.join()
     }
     val trackingController: TrackingController by lazy { TrackingController(appContext, trackingManager) }
 }
