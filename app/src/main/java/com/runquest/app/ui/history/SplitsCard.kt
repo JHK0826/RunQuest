@@ -24,7 +24,7 @@ import com.runquest.app.domain.Formatters
 import com.runquest.app.domain.Split
 import com.runquest.app.domain.VoiceScript
 import com.runquest.app.ui.components.SectionCard
-import com.runquest.app.ui.theme.LocalChartColors
+import com.runquest.app.ui.theme.AppTheme
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToLong
@@ -60,7 +60,7 @@ fun SplitsCard(splits: List<Split>, steps: Int?, activeMillis: Long) {
         val maxSpeed = speeds.maxOrNull()?.takeIf { it > 0 } ?: 1.0
         val full = splits.filter { it.distanceMeters >= 999.0 }
         val best = full.minByOrNull { it.paceSecPerKm ?: Double.MAX_VALUE }?.takeIf { full.size >= 2 }
-        val chart = LocalChartColors.current
+        val chart = AppTheme.colors
 
         Row(Modifier.fillMaxWidth()) {
             Header("구간", Modifier.width(56.dp))
@@ -90,7 +90,7 @@ fun SplitsCard(splits: List<Split>, steps: Int?, activeMillis: Long) {
                             .fillMaxWidth(fraction)
                             .fillMaxHeight()
                             // 기준선(왼쪽)은 각지게, 값 끝(오른쪽)만 4dp 둥글게
-                            .background(if (isBest) chart.highlight else chart.bar, RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp)),
+                            .background(if (isBest) chart.chartHighlight else chart.chartBar, RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp)),
                     )
                 }
                 Text(

@@ -18,7 +18,7 @@ enum class EquipmentSlot(val label: String) {
  * @param statMultiplier 능력치 배율
  * @param sellBase 판매 기본가(골드)
  * @param enhanceBase 강화 기본 비용(골드)
- * @param colorHex 표시 색 (0xAARRGGBB)
+ * 표시 색은 테마(ui/theme/Theme.kt 의 AppColors.rarity)에서 라이트·다크별로 정한다.
  */
 enum class Rarity(
     val label: String,
@@ -26,13 +26,12 @@ enum class Rarity(
     val statMultiplier: Double,
     val sellBase: Int,
     val enhanceBase: Int,
-    val colorHex: Long,
 ) {
-    COMMON("일반", 60, 1.0, 20, 30, 0xFF9E9E9E),
-    UNCOMMON("고급", 25, 1.4, 50, 60, 0xFF4CAF50),
-    RARE("희귀", 10, 2.0, 120, 120, 0xFF2196F3),
-    EPIC("영웅", 4, 3.0, 300, 250, 0xFFAB47BC),
-    LEGENDARY("전설", 1, 4.5, 800, 500, 0xFFFF9800),
+    COMMON("일반", 60, 1.0, 20, 30),
+    UNCOMMON("고급", 25, 1.4, 50, 60),
+    RARE("희귀", 10, 2.0, 120, 120),
+    EPIC("영웅", 4, 3.0, 300, 250),
+    LEGENDARY("전설", 1, 4.5, 800, 500),
 }
 
 /** 아이템 종류(도감). 실제로 드롭되는 아이템은 이 템플릿에 등급·레벨·능력치가 붙은 [Item] 이다. */

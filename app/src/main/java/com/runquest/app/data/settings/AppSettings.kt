@@ -6,8 +6,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** 화면 테마 */
+enum class ThemeMode(val label: String) {
+    SYSTEM("시스템 설정"),
+    LIGHT("라이트"),
+    DARK("다크"),
+}
+
 /** 사용자 설정 (기기에 저장). 개인정보 항목은 계정에도 저장해 기기 간에 맞춘다. */
 data class Settings(
+    // 화면
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     // 러닝
     val autoPause: Boolean = true,
     val voiceGuidance: Boolean = true,
@@ -29,6 +38,7 @@ class AppSettings(context: Context) {
     fun update(transform: (Settings) -> Settings) {
         val next = transform(_settings.value)
         prefs.edit()
+            .putString(THEME, next.themeMode.name)
             .putBoolean(AUTO_PAUSE, next.autoPause)
             .putBoolean(VOICE, next.voiceGuidance)
             .putBoolean(VOICE_ITEMS, next.voiceItemDrops)
@@ -41,6 +51,7 @@ class AppSettings(context: Context) {
     }
 
     private fun read() = Settings(
+        themeMode = prefs.getString(THEME, null)?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM,
         autoPause = prefs.getBoolean(AUTO_PAUSE, true),
         voiceGuidance = prefs.getBoolean(VOICE, true),
         voiceItemDrops = prefs.getBoolean(VOICE_ITEMS, true),
@@ -51,6 +62,7 @@ class AppSettings(context: Context) {
     )
 
     private companion object {
+        const val THEME = "theme_mode"
         const val AUTO_PAUSE = "auto_pause"
         const val VOICE = "voice_guidance"
         const val VOICE_ITEMS = "voice_item_drops"

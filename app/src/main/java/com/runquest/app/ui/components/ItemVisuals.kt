@@ -11,6 +11,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,8 +25,11 @@ import com.runquest.app.R
 import com.runquest.app.domain.EquipmentSlot
 import com.runquest.app.domain.Item
 import com.runquest.app.domain.Rarity
+import com.runquest.app.ui.theme.AppTheme
 
-val Rarity.color: Color get() = Color(colorHex)
+/** 등급 색 (현재 테마의 라이트·다크 값) */
+val Rarity.color: Color
+    @Composable @ReadOnlyComposable get() = AppTheme.colors.rarity(this)
 
 /** 아이콘 키(템플릿 id) → game-icons.net 에서 변환한 VectorDrawable */
 @DrawableRes
@@ -88,10 +92,10 @@ fun ItemIcon(item: Item, size: Dp = 56.dp, modifier: Modifier = Modifier) {
     Box(modifier.size(size)) {
         RarityIcon(item.template?.iconKey, item.rarity, size)
         if (item.enhanceLevel > 0) {
-            Badge("+${item.enhanceLevel}", Color(0xCC000000), Modifier.align(Alignment.TopEnd))
+            Badge("+${item.enhanceLevel}", AppTheme.colors.overlay, AppTheme.colors.onOverlay, Modifier.align(Alignment.TopEnd))
         }
         if (item.equipped) {
-            Badge("E", MaterialTheme.colorScheme.primary, Modifier.align(Alignment.BottomStart))
+            Badge("E", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, Modifier.align(Alignment.BottomStart))
         }
     }
 }
@@ -112,14 +116,14 @@ fun EmptySlotIcon(slot: EquipmentSlot, size: Dp = 56.dp, modifier: Modifier = Mo
 }
 
 @Composable
-private fun Badge(text: String, bg: Color, modifier: Modifier) {
+private fun Badge(text: String, bg: Color, fg: Color, modifier: Modifier) {
     Text(
         text,
         modifier = modifier
             .padding(2.dp)
             .background(bg, RoundedCornerShape(4.dp))
             .padding(horizontal = 4.dp),
-        color = Color.White,
+        color = fg,
         fontSize = 10.sp,
         fontWeight = FontWeight.Bold,
     )
@@ -128,5 +132,5 @@ private fun Badge(text: String, bg: Color, modifier: Modifier) {
 /** 골드 아이콘 + 숫자 */
 @Composable
 fun GoldIcon(size: Dp = 18.dp, modifier: Modifier = Modifier) {
-    Icon(painterResource(R.drawable.ic_gold), contentDescription = "골드", tint = Color(0xFFF2B33D), modifier = modifier.size(size))
+    Icon(painterResource(R.drawable.ic_gold), contentDescription = "골드", tint = AppTheme.colors.reward, modifier = modifier.size(size))
 }

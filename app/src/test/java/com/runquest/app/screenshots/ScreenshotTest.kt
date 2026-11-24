@@ -214,6 +214,9 @@ class ScreenshotTest {
     fun quests() = shot("07_quests") { QuestScreen() }
 
     @Test
+    fun questsDark() = shot("07_quests_dark", dark = true) { QuestScreen() }
+
+    @Test
     fun ranking() {
         setScreen { QuestScreen() }
         compose.onNodeWithText("랭킹").performClick()
@@ -256,8 +259,12 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h1100dp-xxhdpi")
+    @Config(qualifiers = "w411dp-h1300dp-xxhdpi")
     fun settings() = shot("13_settings") { SettingsScreen(onBack = {}) }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1300dp-xxhdpi")
+    fun settingsDark() = shot("13_settings_dark", dark = true) { SettingsScreen(onBack = {}) }
 
     @Test
     fun privacyPolicy() = shot("14_privacy_policy") { PrivacyPolicyScreen(onBack = {}) }

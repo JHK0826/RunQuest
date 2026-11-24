@@ -22,6 +22,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -41,6 +44,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.runquest.app.data.settings.ThemeMode
 import com.runquest.app.service.VoiceCoach
 import com.runquest.app.ui.AppViewModelFactory
 import com.runquest.app.ui.components.SectionCard
@@ -84,6 +88,21 @@ fun SettingsScreen(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            SectionCard {
+                Text("화면", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("테마", fontWeight = FontWeight.Medium)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    ThemeMode.entries.forEachIndexed { i, mode ->
+                        SegmentedButton(
+                            selected = settings.themeMode == mode,
+                            onClick = { viewModel.update { it.copy(themeMode = mode) } },
+                            shape = SegmentedButtonDefaults.itemShape(index = i, count = ThemeMode.entries.size),
+                        ) { Text(mode.label) }
+                    }
+                }
+                Note("시스템 설정을 고르면 기기의 다크 모드 설정을 따릅니다. 다크 모드에서는 지도도 어둡게 표시합니다.")
+            }
+
             SectionCard {
                 Text("러닝", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 SettingSwitch(

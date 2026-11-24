@@ -288,7 +288,7 @@ private fun StatCompare(stats: CharacterStats, compareTo: CharacterStats?) {
                     val (text, color) = when {
                         diff > 0 -> "  ▲$diff" to XpGreen
                         diff < 0 -> "  ▼${-diff}" to Danger
-                        else -> "  =" to Color.Gray
+                        else -> "  =" to MaterialTheme.colorScheme.onSurfaceVariant
                     }
                     Text(text, color = color)
                 }

@@ -75,7 +75,9 @@ import com.runquest.app.ui.components.RouteMap
 import com.runquest.app.ui.components.SectionCard
 import com.runquest.app.ui.components.StatItem
 import com.runquest.app.ui.components.XpBar
+import com.runquest.app.ui.theme.AppTheme
 import com.runquest.app.ui.theme.Danger
+import com.runquest.app.ui.theme.OnDarkOverlay
 import com.runquest.app.ui.theme.Gold
 import java.util.Locale
 
@@ -235,19 +237,20 @@ private fun PermissionRequest(denied: Boolean, onRequest: () -> Unit) {
 
 @Composable
 private fun GpsChip(accuracy: Float?, weak: Boolean, modifier: Modifier = Modifier) {
+    val c = AppTheme.colors
     val (text, color) = when {
-        accuracy == null -> "GPS 검색 중…" to Color(0xFF8E8E93)
-        weak -> "GPS 약함 (±${accuracy.toInt()}m)" to Danger
-        accuracy <= 10f -> "GPS 좋음 (±${accuracy.toInt()}m)" to Color(0xFF34C759)
-        else -> "GPS 보통 (±${accuracy.toInt()}m)" to Gold
+        accuracy == null -> "GPS 검색 중…" to c.overlayMuted
+        weak -> "GPS 약함 (±${accuracy.toInt()}m)" to c.overlayBad
+        accuracy <= 10f -> "GPS 좋음 (±${accuracy.toInt()}m)" to c.overlayGood
+        else -> "GPS 보통 (±${accuracy.toInt()}m)" to c.overlayWarn
     }
     Row(
-        modifier.background(Color(0xCC000000), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier.background(c.overlay, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(8.dp).background(color, RoundedCornerShape(50)))
         Spacer(Modifier.size(6.dp))
-        Text(text, color = Color.White, style = MaterialTheme.typography.labelMedium)
+        Text(text, color = c.onOverlay, style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -373,7 +376,10 @@ private fun ControlButtons(
             Button(
                 onClick = onStop,
                 modifier = big.weight(1f),
-                colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = AppTheme.colors.dangerContainer,
+                    contentColor = AppTheme.colors.onDangerContainer,
+                ),
             ) {
                 Icon(Icons.Default.Stop, null); Spacer(Modifier.size(6.dp)); Text("종료")
             }
@@ -445,18 +451,21 @@ private fun DropBanner(drops: List<Drop>, modifier: Modifier = Modifier) {
     }
     AnimatedVisibility(visible = shown != null, modifier = modifier, enter = fadeIn() + slideInVertically(), exit = fadeOut()) {
         val d = shown ?: return@AnimatedVisibility
-        Row(
-            Modifier.background(Color(0xE6000000), RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            when (d) {
-                is Drop.Gold -> {
-                    GoldIcon(22.dp)
-                    Text("  ${d.amount} 골드 획득!", color = Color.White, fontWeight = FontWeight.Bold)
-                }
-                is Drop.NewItem -> {
-                    RarityIcon(d.template?.iconKey, d.rarity, 28.dp)
-                    Text("  ${d.displayName} 획득!", color = d.rarity.color, fontWeight = FontWeight.Bold)
+        // 지도 위 배너는 두 모드 모두 어두운 바탕이므로 다크 팔레트로 그린다
+        OnDarkOverlay {
+            Row(
+                Modifier.background(AppTheme.colors.overlay, RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                when (d) {
+                    is Drop.Gold -> {
+                        GoldIcon(22.dp)
+                        Text("  ${d.amount} 골드 획득!", color = AppTheme.colors.onOverlay, fontWeight = FontWeight.Bold)
+                    }
+                    is Drop.NewItem -> {
+                        RarityIcon(d.template?.iconKey, d.rarity, 28.dp)
+                        Text("  ${d.displayName} 획득!", color = d.rarity.color, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
