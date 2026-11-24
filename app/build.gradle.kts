@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -23,6 +25,17 @@ val appVersionCode = appVersionName.split(".").map { it.toInt() }.let { (major, 
     major * 10_000 + minor * 100 + patch
 }
 
+/**
+ * 선택적 정식 서명. 환경변수(RUNQUEST_KEYSTORE_PATH 등, CI) 또는 저장소 루트의 keystore.properties(로컬, 커밋 금지)가
+ * 있을 때만 release 빌드에 적용한다. 없으면 release APK 는 서명되지 않는다(배포는 디버그 서명 APK 사용).
+ */
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun signingValue(env: String, prop: String): String? = System.getenv(env) ?: keystoreProps.getProperty(prop)
+val releaseStoreFile = signingValue("RUNQUEST_KEYSTORE_PATH", "storeFile")
+
 android {
     namespace = "com.runquest.app"
     compileSdk = 35
@@ -35,12 +48,24 @@ android {
         versionName = appVersionName
     }
 
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile)
+                storePassword = signingValue("RUNQUEST_KEYSTORE_PASSWORD", "storePassword")
+                keyAlias = signingValue("RUNQUEST_KEY_ALIAS", "keyAlias")
+                keyPassword = signingValue("RUNQUEST_KEY_PASSWORD", "keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             // 에뮬레이터의 GPS 경로 재생(모의 위치)으로 테스트할 수 있도록 디버그 빌드에서는 허용
             buildConfigField("boolean", "ALLOW_MOCK_LOCATION", "true")
         }
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             buildConfigField("boolean", "ALLOW_MOCK_LOCATION", "false")
