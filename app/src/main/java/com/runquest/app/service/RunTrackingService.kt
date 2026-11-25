@@ -16,6 +16,8 @@ import com.runquest.app.R
 import com.runquest.app.RunQuestApplication
 import com.runquest.app.domain.Drop
 import com.runquest.app.domain.Formatters
+import com.runquest.app.domain.GoalMilestone
+import com.runquest.app.domain.RunGoal
 import com.runquest.app.domain.VoiceScript
 import com.runquest.app.domain.TrackingState
 import com.runquest.app.domain.TrackingStatus
@@ -36,6 +38,7 @@ class RunTrackingService : LifecycleService() {
         const val ACTION_PAUSE = "com.runquest.action.PAUSE"
         const val ACTION_RESUME = "com.runquest.action.RESUME"
         const val EXTRA_LEVEL = "level"
+        const val EXTRA_GOAL = "goal"
         private const val CHANNEL_ID = "run_tracking"
         private const val RECOVERY_CHANNEL_ID = "run_recovery"
         private const val NOTIFICATION_ID = 1001
@@ -56,7 +59,7 @@ class RunTrackingService : LifecycleService() {
         when (intent?.action) {
             ACTION_START -> {
                 ensureTracking()
-                manager.start(intent.getIntExtra(EXTRA_LEVEL, 1))
+                manager.start(intent.getIntExtra(EXTRA_LEVEL, 1), RunGoal.decode(intent.getStringExtra(EXTRA_GOAL)))
                 if (container.appSettings.settings.value.voiceGuidance) voice().speak(VoiceScript.STARTED)
             }
             ACTION_PAUSE -> manager.pause()
@@ -130,21 +133,36 @@ class RunTrackingService : LifecycleService() {
                 val nm = getSystemService(NotificationManager::class.java)
                 manager.state
                     .distinctUntilChangedBy {
-                        listOf(it.status, it.autoPaused, it.activeMillis / 1000, (it.distanceMeters / 10).toInt(), it.drops.size)
+                        listOf(it.status, it.autoPaused, it.activeMillis / 1000, (it.distanceMeters / 10).toInt(), it.drops.size, it.goal)
                     }
                     .collect { if (it.isActive) nm.notify(NOTIFICATION_ID, buildNotification(it)) }
             }
         }
     }
 
-    /** 1km 구간, 자동 일시정지·재개, 희귀 이상 아이템을 음성으로 알린다. */
+    /** 1km 구간, 목표 절반·달성, 자동 일시정지·재개, 희귀 이상 아이템을 음성으로 알린다. */
     private suspend fun announce() {
         var prev = manager.state.value
+        // 목표 안내는 러닝마다 지점별로 한 번만 (걸음 검사로 거리가 줄었다가 다시 넘어도 반복하지 않는다)
+        var goalRun: Long? = null
+        val announcedGoal = HashSet<GoalMilestone>()
         manager.state.collect { s ->
+            if (s.isActive && s.startedAtWallClock != goalRun) {
+                goalRun = s.startedAtWallClock
+                announcedGoal.clear()
+                // 복원된 러닝처럼 이미 넘은 지점은 안내하지 않는다
+                announcedGoal += GoalMilestone.entries.filter { (s.goalProgress ?: 0.0) >= it.fraction }
+            }
             val settings = container.appSettings.settings.value
             if (settings.voiceGuidance && s.isActive) {
                 if (s.splits.size > prev.splits.size) {
                     s.splits.lastOrNull()?.let { voice().speak(VoiceScript.kilometer(it, s.activeMillis)) }
+                }
+                val goal = s.goal
+                if (goal != null) {
+                    GoalMilestone.crossed(prev.goalProgress ?: 0.0, s.goalProgress ?: 0.0)
+                        .filter { announcedGoal.add(it) }
+                        .forEach { voice().speak(VoiceScript.goal(goal, it)) }
                 }
                 if (s.autoPaused && !prev.autoPaused) voice().speak(VoiceScript.AUTO_PAUSED)
                 if (prev.autoPaused && !s.autoPaused && s.status == TrackingStatus.RUNNING) voice().speak(VoiceScript.AUTO_RESUMED)
@@ -185,8 +203,12 @@ class RunTrackingService : LifecycleService() {
             paused -> "⏸ 일시정지됨"
             else -> "🏃 모험 진행 중"
         }
+        val goalText = state.goal?.let { goal ->
+            val p = state.goalProgress ?: 0.0
+            if (p >= 1.0) " · 🎯 목표 달성" else " · 🎯 ${(p * 100).toInt()}%"
+        }.orEmpty()
         val text = "${Formatters.km(state.distanceMeters)} km · ${Formatters.duration(state.activeMillis)} · " +
-            "페이스 ${Formatters.pace(state.paceSecPerKm)} · 🎁 ${state.drops.size}"
+            "페이스 ${Formatters.pace(state.paceSecPerKm)} · 🎁 ${state.drops.size}$goalText"
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_run)

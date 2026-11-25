@@ -72,6 +72,7 @@ fun HistoryScreen(
     viewModel: HistoryViewModel = viewModel(factory = AppViewModelFactory.instance),
 ) {
     val runs by viewModel.runs.collectAsStateWithLifecycle()
+    val stats by viewModel.stats.collectAsStateWithLifecycle()
     val list = runs
     when {
         list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -93,6 +94,13 @@ fun HistoryScreen(
                         StatItem(Formatters.kcal(list.sumOf { it.caloriesKcal ?: 0.0 }), "총 kcal")
                     }
                 }
+            }
+            stats?.let { st ->
+                item(key = "period_stats") { PeriodStatsCard(st.period, st.totals, onPeriod = viewModel::selectPeriod) }
+                item(key = "bests") { PersonalBestsCard(st.bests) }
+            }
+            item(key = "list_header") {
+                Text("러닝 기록", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
             }
             items(list, key = { it.id }) { run -> RunRow(run, onClick = { onOpenRun(run.id) }) }
         }

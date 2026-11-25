@@ -8,6 +8,7 @@ import com.runquest.app.data.db.CharacterEntity
 import com.runquest.app.data.db.ItemEntity
 import com.runquest.app.data.db.QuestCompletionEntity
 import com.runquest.app.data.db.RunEntity
+import com.runquest.app.data.db.RunSplitEntity
 import com.runquest.app.data.db.toPointEntities
 import com.runquest.app.data.db.toSegments
 import com.runquest.app.data.db.toSplitEntities
@@ -18,10 +19,13 @@ import com.runquest.app.domain.CalorieCalculator
 import com.runquest.app.domain.CompletedRun
 import com.runquest.app.domain.Drop
 import com.runquest.app.domain.ExperienceCalculator
+import com.runquest.app.domain.PersonalBests
 import com.runquest.app.domain.RewardCalculator
 import com.runquest.app.domain.RewardOutcome
+import com.runquest.app.domain.RunRecordInput
 import com.runquest.app.domain.model.LatLng
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import java.time.Instant
 import java.time.ZoneId
 
@@ -49,6 +53,17 @@ class RunRepository(
     /** 1km 구간 기록 (v0.2.0 이전 기록은 비어 있음) */
     suspend fun getSplits(runId: Long): List<Split> = runDao.getSplits(runId).map { it.toSplit() }
 
+    /** 통계·최고 기록용: 모든 러닝과 구간 */
+    fun observeRecordInputs(): Flow<List<RunRecordInput>> =
+        combine(runDao.observeAll(), runDao.observeAllSplits()) { runs, splits -> toRecordInputs(runs, splits) }
+
+    private suspend fun recordInputs(): List<RunRecordInput> = toRecordInputs(runDao.getAll(), runDao.getAllSplits())
+
+    private fun toRecordInputs(runs: List<RunEntity>, splits: List<RunSplitEntity>): List<RunRecordInput> {
+        val byRun = splits.groupBy({ it.runId }, { it.toSplit() })
+        return runs.map { RunRecordInput(it.id, it.startedAt, it.endedAt, it.distanceMeters, it.activeMillis, byRun[it.id].orEmpty()) }
+    }
+
     suspend fun deleteRun(id: Long) {
         val uuid = runDao.getById(id)?.uuid ?: return
         runDao.delete(id)
@@ -68,6 +83,7 @@ class RunRepository(
     }
 
     private suspend fun saveRunLocally(run: CompletedRun): Pair<RewardOutcome, Long> = db.withTransaction {
+        val earlier = recordInputs()
         val xp = ExperienceCalculator.calculate(run.distanceMeters, run.activeMillis)
         val character = characterDao.get() ?: CharacterEntity()
         // 저장 시점의 몸무게로 계산해 기록에 고정한다 (나중에 몸무게를 바꿔도 과거 기록은 유지).
@@ -123,6 +139,12 @@ class RunRepository(
             zone = zone(),
             caloriesKcal = calories,
             drops = run.drops,
+        ).copy(
+            newRecords = PersonalBests.newRecords(
+                previousBests = PersonalBests.compute(earlier),
+                run = RunRecordInput(runId, run.startedAt, run.endedAt, run.distanceMeters, run.activeMillis, run.splits),
+                hadEarlierRuns = earlier.isNotEmpty(),
+            ),
         )
 
         progressDao.insertQuestCompletions(

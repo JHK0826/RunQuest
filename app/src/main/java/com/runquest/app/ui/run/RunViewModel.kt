@@ -5,10 +5,12 @@ import androidx.lifecycle.viewModelScope
 import com.runquest.app.data.location.LocationClient
 import com.runquest.app.data.repository.CharacterRepository
 import com.runquest.app.data.repository.RunRepository
+import com.runquest.app.data.settings.AppSettings
 import com.runquest.app.domain.BodyProfile
 import com.runquest.app.domain.LevelInfo
 import com.runquest.app.domain.LevelSystem
 import com.runquest.app.domain.RewardOutcome
+import com.runquest.app.domain.RunGoal
 import com.runquest.app.domain.TrackingState
 import com.runquest.app.domain.model.LocationSample
 import com.runquest.app.service.TrackingController
@@ -31,13 +33,25 @@ data class RunUiState(
     /** 신체 정보. 없으면 러닝 시작 전에 입력받는다. */
     val profile: BodyProfile? = null,
     val saving: Boolean = false,
+    /** 다음 러닝의 목표 (대기 화면에서 고른 값) */
+    val goal: RunGoal? = null,
 )
+
+/** 러닝 종료 결과: 보상과 목표 달성 정도 */
+data class RunResult(
+    val outcome: RewardOutcome,
+    val goal: RunGoal? = null,
+    val goalProgress: Double? = null,
+) {
+    val goalReached: Boolean get() = (goalProgress ?: 0.0) >= 1.0
+}
 
 class RunViewModel(
     private val controller: TrackingController,
     private val locationClient: LocationClient,
     private val runRepository: RunRepository,
     private val characterRepository: CharacterRepository,
+    private val settings: AppSettings,
     /** 기록 저장용. 화면이 닫혀도(ViewModel 이 정리되어도) 저장을 끝까지 하도록 앱 범위 스코프를 쓴다. */
     private val saveScope: CoroutineScope,
 ) : ViewModel() {
@@ -46,9 +60,9 @@ class RunViewModel(
     private val saving = MutableStateFlow(false)
     private var previewJob: Job? = null
 
-    private val _result = MutableStateFlow<RewardOutcome?>(null)
+    private val _result = MutableStateFlow<RunResult?>(null)
     /** 러닝 종료 후 보상 결과 (다이얼로그 표시용) */
-    val result: StateFlow<RewardOutcome?> = _result.asStateFlow()
+    val result: StateFlow<RunResult?> = _result.asStateFlow()
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
@@ -58,8 +72,9 @@ class RunViewModel(
         preview,
         characterRepository.observeCharacter(),
         saving,
-    ) { tracking, p, character, s ->
-        RunUiState(tracking, p, LevelSystem.levelInfo(character.totalXp), character.toProfile(), s)
+        settings.settings,
+    ) { tracking, p, character, s, prefs ->
+        RunUiState(tracking, p, LevelSystem.levelInfo(character.totalXp), character.toProfile(), s, prefs.lastGoal)
     }
         // 처음부터 현재 러닝 상태로 시작한다. 빈 상태로 시작하면 러닝 중에 탭을 다시 열 때
         // 드롭 개수가 0 → N 으로 늘어난 것처럼 보여 마지막 획득 배너가 다시 뜬다.
@@ -80,8 +95,11 @@ class RunViewModel(
 
     fun start() {
         stopPreview() // 러닝 중에는 서비스가 위치를 수집한다
-        controller.start(uiState.value.levelInfo.level)
+        controller.start(uiState.value.levelInfo.level, settings.settings.value.lastGoal)
     }
+
+    /** 다음 러닝의 목표를 고른다 (다음에 앱을 열어도 기억한다). */
+    fun selectGoal(goal: RunGoal?) = settings.update { it.copy(lastGoal = goal) }
 
     /** 첫 러닝 전 입력한 신체 정보를 저장하고 바로 러닝을 시작한다. */
     fun saveProfileAndStart(profile: BodyProfile) {
@@ -110,7 +128,7 @@ class RunViewModel(
         saveScope.launch {
             try {
                 controller.awaitPersisted()
-                _result.value = runRepository.saveRun(completed)
+                _result.value = RunResult(runRepository.saveRun(completed), completed.goal, completed.goalProgress)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

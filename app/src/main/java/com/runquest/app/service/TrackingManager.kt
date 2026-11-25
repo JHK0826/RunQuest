@@ -6,6 +6,7 @@ import com.runquest.app.data.tracking.CheckpointStore
 import com.runquest.app.domain.CompletedRun
 import com.runquest.app.domain.FilterConfig
 import com.runquest.app.domain.LootRoller
+import com.runquest.app.domain.RunGoal
 import com.runquest.app.domain.SessionCheckpoint
 import com.runquest.app.domain.TrackingConfig
 import com.runquest.app.domain.TrackingSession
@@ -85,7 +86,7 @@ class TrackingManager(
         maybePersist(before, after)
     }
 
-    fun start(level: Int) = mutate { start(clock.elapsed(), clock.wall(), level) }
+    fun start(level: Int, goal: RunGoal? = null) = mutate { start(clock.elapsed(), clock.wall(), level, goal) }
     fun pause() = mutate { pause(clock.elapsed()) }
     fun resume() = mutate { resume(clock.elapsed()) }
     fun tick() = mutate { tick(clock.elapsed()) }

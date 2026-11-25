@@ -31,6 +31,7 @@ import com.runquest.app.domain.Drop
 import com.runquest.app.domain.ItemCatalog
 import com.runquest.app.domain.LootRoller
 import com.runquest.app.domain.Rarity
+import com.runquest.app.domain.RunGoal
 import com.runquest.app.domain.Sex
 import com.runquest.app.domain.Split
 import com.runquest.app.domain.model.LatLng
@@ -151,15 +152,18 @@ class ScreenshotTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h1000dp-xxhdpi")
     fun runIdle() {
+        c.appSettings.update { it.copy(lastGoal = RunGoal.Distance(5_000.0)) }
         c.trackingManager.onLocation(LocationSample(37.5283, 126.9326, SystemClock.elapsedRealtime(), 4f))
         shot("03_run_idle") { RunScreen() }
     }
 
-    private fun simulateRun(seconds: Int = 1_560, mps: Double = 3.3) {
+    /** 약 5.1km 를 5'03" 페이스로 달린 상태를 만든다 (목표 10km 면 51%) */
+    private fun simulateRun(seconds: Int = 1_560, mps: Double = 3.3, goal: RunGoal? = RunGoal.Distance(10_000.0)) {
         c.lootRoller = scriptedRoller()
         val tm = c.trackingManager
-        tm.start(level = 9)
+        tm.start(level = 9, goal = goal)
         val base = SystemClock.elapsedRealtime()
         tm.onSteps(50_000)
         val path = loop(seconds * mps / 1000.0, 7, points = seconds)
@@ -184,8 +188,10 @@ class ScreenshotTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h1100dp-xxhdpi")
     fun rewardDialog() {
-        simulateRun()
+        // 목표 5km 달성 + 앞선 기록보다 빠른 1km·5km → 새 기록
+        simulateRun(goal = RunGoal.Distance(5_000.0))
         setScreen { RunScreen() }
         compose.onNodeWithText("종료").performClick()
         compose.onNode(hasText("종료") and hasAnyAncestor(isDialog())).performClick()
@@ -225,7 +231,12 @@ class ScreenshotTest {
     }
 
     @Test
-    fun history() = shotWhenShown("09_history", "누적 기록") { HistoryScreen(onOpenRun = {}) }
+    @Config(qualifiers = "w411dp-h1400dp-xxhdpi")
+    fun history() = shotWhenShown("09_history", "최고 기록") { HistoryScreen(onOpenRun = {}) }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1400dp-xxhdpi")
+    fun historyDark() = shotWhenShown("09_history_dark", "최고 기록", dark = true) { HistoryScreen(onOpenRun = {}) }
 
     private fun latestRunId() = runBlocking { c.database.runDao().getAll().first().id }
 

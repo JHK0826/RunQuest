@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
 import com.runquest.app.domain.CompletedRun
+import com.runquest.app.domain.RunGoal
 
 /** ViewModel 이 Context 에 직접 의존하지 않도록 서비스 제어를 감싼다. */
 class TrackingController(
@@ -12,11 +13,15 @@ class TrackingController(
 ) {
     val state get() = manager.state
 
-    /** @param level 현재 캐릭터 레벨 (드롭 아이템·골드량 계산용) */
-    fun start(level: Int) {
+    /**
+     * @param level 현재 캐릭터 레벨 (드롭 아이템·골드량 계산용)
+     * @param goal 이번 러닝의 목표 (없으면 null)
+     */
+    fun start(level: Int, goal: RunGoal? = null) {
         val intent = Intent(context, RunTrackingService::class.java)
             .setAction(RunTrackingService.ACTION_START)
             .putExtra(RunTrackingService.EXTRA_LEVEL, level)
+            .putExtra(RunTrackingService.EXTRA_GOAL, RunGoal.encode(goal))
         ContextCompat.startForegroundService(context, intent)
     }
 

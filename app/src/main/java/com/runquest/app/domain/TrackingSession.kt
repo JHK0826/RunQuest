@@ -60,8 +60,13 @@ data class TrackingState(
     val steps: Int? = null,
     /** 걸음 없이 이동한 것으로 판정되어 제외된 거리 */
     val noStepFlaggedMeters: Double = 0.0,
+    /** 시작할 때 고른 목표 (없으면 null) */
+    val goal: RunGoal? = null,
 ) {
     val paceSecPerKm: Double? get() = Pace.secPerKm(distanceMeters, activeMillis)
+
+    /** 목표 진행률 (1.0 = 달성). 목표가 없으면 null. */
+    val goalProgress: Double? get() = goal?.progress(distanceMeters, activeMillis)
     val goldCollected: Int get() = drops.filterIsInstance<Drop.Gold>().sumOf { it.amount }
     val itemsCollected: Int get() = drops.count { it is Drop.NewItem }
     val isActive: Boolean get() = status != TrackingStatus.IDLE
@@ -84,7 +89,10 @@ data class CompletedRun(
     /** 1km 구간 (마지막 부분 구간 포함) */
     val splits: List<Split> = emptyList(),
     val steps: Int? = null,
-)
+    val goal: RunGoal? = null,
+) {
+    val goalProgress: Double? get() = goal?.progress(distanceMeters, activeMillis)
+}
 
 /** 드롭과, 그 드롭이 나온 거리 지점. 거리가 차감되면 그 지점 이후의 드롭도 취소한다. */
 data class LootRecord(val drop: Drop, val atDistanceMeters: Double)
@@ -102,6 +110,7 @@ data class SessionCheckpoint(
     val splits: List<Split>,
     val playerLevel: Int,
     val steps: Int?,
+    val goal: RunGoal? = null,
 )
 
 /**
@@ -139,8 +148,11 @@ class TrackingSession(
 
     fun snapshot(): TrackingState = state
 
-    /** @param level 드롭 아이템·골드량 계산에 쓰는 현재 캐릭터 레벨 */
-    fun start(nowElapsed: Long, nowWallClock: Long, level: Int = 1) {
+    /**
+     * @param level 드롭 아이템·골드량 계산에 쓰는 현재 캐릭터 레벨
+     * @param goal 이번 러닝의 목표 (없으면 null)
+     */
+    fun start(nowElapsed: Long, nowWallClock: Long, level: Int = 1, goal: RunGoal? = null) {
         if (state.status != TrackingStatus.IDLE) return
         playerLevel = level
         filter = LocationFilter(filterConfig)
@@ -158,6 +170,7 @@ class TrackingSession(
             startedAtWallClock = nowWallClock,
             lastLocation = state.lastLocation,
             lastAccuracyMeters = state.lastAccuracyMeters,
+            goal = goal,
         )
     }
 
@@ -362,6 +375,7 @@ class TrackingSession(
             splits = splits.toList(),
             playerLevel = playerLevel,
             steps = steps,
+            goal = state.goal,
         )
     }
 
@@ -395,6 +409,7 @@ class TrackingSession(
             saveFailed = afterSaveFailure,
             steps = cp.steps,
             noStepFlaggedMeters = cp.noStepFlaggedMeters,
+            goal = cp.goal,
         )
     }
 
@@ -419,6 +434,7 @@ class TrackingSession(
             drops = loot.map { it.drop },
             splits = finalSplits,
             steps = steps,
+            goal = state.goal,
         )
         state = TrackingState(lastLocation = state.lastLocation, lastAccuracyMeters = state.lastAccuracyMeters)
         accumulatedMillis = 0L

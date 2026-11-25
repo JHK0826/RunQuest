@@ -5,6 +5,7 @@ import com.runquest.app.data.db.ActiveRunEntity
 import com.runquest.app.data.db.ActiveRunPointEntity
 import com.runquest.app.data.db.AppDatabase
 import com.runquest.app.domain.CheckpointCodec
+import com.runquest.app.domain.RunGoal
 import com.runquest.app.domain.SessionCheckpoint
 import com.runquest.app.domain.model.LatLng
 
@@ -53,6 +54,7 @@ class ActiveRunStore(private val db: AppDatabase) : CheckpointStore {
                 splits = CheckpointCodec.encodeSplits(checkpoint.splits),
                 loot = CheckpointCodec.encodeLoot(checkpoint.loot),
                 updatedAt = System.currentTimeMillis(),
+                goal = RunGoal.encode(checkpoint.goal),
             ),
         )
         maxOf(total, alreadySavedPoints)
@@ -77,6 +79,7 @@ class ActiveRunStore(private val db: AppDatabase) : CheckpointStore {
             splits = CheckpointCodec.decodeSplits(s.splits),
             playerLevel = s.playerLevel,
             steps = s.steps,
+            goal = RunGoal.decode(s.goal),
         )
     }
 

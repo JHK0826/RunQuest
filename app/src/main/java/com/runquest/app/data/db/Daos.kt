@@ -40,6 +40,13 @@ interface RunDao {
     @Query("SELECT * FROM run_splits WHERE runId = :runId ORDER BY idx")
     suspend fun getSplits(runId: Long): List<RunSplitEntity>
 
+    /** 모든 러닝의 구간 (최고 기록 계산용) */
+    @Query("SELECT * FROM run_splits ORDER BY runId, idx")
+    suspend fun getAllSplits(): List<RunSplitEntity>
+
+    @Query("SELECT * FROM run_splits ORDER BY runId, idx")
+    fun observeAllSplits(): Flow<List<RunSplitEntity>>
+
     @Query("DELETE FROM runs")
     suspend fun deleteAll()
 }

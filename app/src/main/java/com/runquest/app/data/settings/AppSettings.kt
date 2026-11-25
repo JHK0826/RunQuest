@@ -1,6 +1,7 @@
 package com.runquest.app.data.settings
 
 import android.content.Context
+import com.runquest.app.domain.RunGoal
 import com.runquest.app.domain.TrackingConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +23,8 @@ data class Settings(
     val voiceGuidance: Boolean = true,
     val voiceItemDrops: Boolean = true,
     val cadenceCheck: Boolean = true,
+    /** 마지막으로 고른 러닝 목표 (대기 화면에서 미리 선택) */
+    val lastGoal: RunGoal? = null,
     // 개인정보 (클라우드)
     val uploadRoutes: Boolean = true,
     val uploadBodyInfo: Boolean = true,
@@ -43,6 +46,7 @@ class AppSettings(context: Context) {
             .putBoolean(VOICE, next.voiceGuidance)
             .putBoolean(VOICE_ITEMS, next.voiceItemDrops)
             .putBoolean(CADENCE, next.cadenceCheck)
+            .putString(LAST_GOAL, RunGoal.encode(next.lastGoal))
             .putBoolean(UPLOAD_ROUTES, next.uploadRoutes)
             .putBoolean(UPLOAD_BODY, next.uploadBodyInfo)
             .putBoolean(LEADERBOARD, next.joinLeaderboard)
@@ -56,6 +60,7 @@ class AppSettings(context: Context) {
         voiceGuidance = prefs.getBoolean(VOICE, true),
         voiceItemDrops = prefs.getBoolean(VOICE_ITEMS, true),
         cadenceCheck = prefs.getBoolean(CADENCE, true),
+        lastGoal = RunGoal.decode(prefs.getString(LAST_GOAL, null)),
         uploadRoutes = prefs.getBoolean(UPLOAD_ROUTES, true),
         uploadBodyInfo = prefs.getBoolean(UPLOAD_BODY, true),
         joinLeaderboard = prefs.getBoolean(LEADERBOARD, true),
@@ -67,6 +72,7 @@ class AppSettings(context: Context) {
         const val VOICE = "voice_guidance"
         const val VOICE_ITEMS = "voice_item_drops"
         const val CADENCE = "cadence_check"
+        const val LAST_GOAL = "last_goal"
         const val UPLOAD_ROUTES = "upload_routes"
         const val UPLOAD_BODY = "upload_body_info"
         const val LEADERBOARD = "join_leaderboard"
