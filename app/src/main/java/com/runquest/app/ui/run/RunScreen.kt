@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
@@ -34,6 +35,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -71,6 +73,7 @@ import com.runquest.app.ui.components.GoldIcon
 import com.runquest.app.ui.components.ProfileDialog
 import com.runquest.app.ui.components.RarityIcon
 import com.runquest.app.ui.components.color
+import com.runquest.app.ui.components.MapCamera
 import com.runquest.app.ui.components.RouteMap
 import com.runquest.app.ui.components.SectionCard
 import com.runquest.app.ui.components.StatItem
@@ -103,6 +106,8 @@ fun RunScreen(viewModel: RunViewModel = viewModel(factory = AppViewModelFactory.
     var askedOnce by rememberSaveable { mutableStateOf(false) }
     var confirmStop by remember { mutableStateOf(false) }
     var askProfile by remember { mutableStateOf(false) }
+    // 지도를 끌어 둘러보면 따라가기를 끄고, 내 위치 버튼으로 다시 켠다
+    var followMap by rememberSaveable { mutableStateOf(true) }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         askedOnce = true
@@ -132,8 +137,17 @@ fun RunScreen(viewModel: RunViewModel = viewModel(factory = AppViewModelFactory.
                 segments = tracking.segments,
                 currentLocation = currentLocation,
                 modifier = Modifier.fillMaxSize(),
-                followLocation = true,
+                camera = if (followMap) MapCamera.FOLLOW else MapCamera.FREE,
+                onUserPan = { followMap = false },
             )
+            if (!followMap) {
+                SmallFloatingActionButton(
+                    onClick = { followMap = true },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 32.dp),
+                ) {
+                    Icon(Icons.Default.MyLocation, contentDescription = "내 위치 따라가기")
+                }
+            }
             GpsChip(
                 accuracy = accuracy,
                 weak = tracking.weakSignal || currentLocation == null,
@@ -153,7 +167,7 @@ fun RunScreen(viewModel: RunViewModel = viewModel(factory = AppViewModelFactory.
                 }
                 CoordinateCard(currentLocation?.latitude, currentLocation?.longitude, accuracy)
             } else {
-                if (tracking.recovered) RecoveredBanner(tracking.distanceMeters)
+                if (tracking.recovered) RecoveredBanner(tracking.distanceMeters, tracking.saveFailed)
                 LiveStats(state)
             }
 
@@ -472,13 +486,17 @@ private fun DropBanner(drops: List<Drop>, modifier: Modifier = Modifier) {
     }
 }
 
-/** 앱이 강제 종료된 뒤 복원된 러닝 안내 */
+/** 앱이 강제 종료된 뒤, 또는 기록 저장에 실패해 되돌린 러닝 안내 */
 @Composable
-private fun RecoveredBanner(distanceMeters: Double) {
+private fun RecoveredBanner(distanceMeters: Double, saveFailed: Boolean) {
     SectionCard {
-        Text("⚠️ 앱이 종료되어 러닝이 일시정지되었어요", fontWeight = FontWeight.Bold, color = Gold)
         Text(
-            "지금까지의 기록(${Formatters.km(distanceMeters)} km, 전리품 포함)은 저장되어 있습니다. " +
+            if (saveFailed) "⚠️ 기록을 저장하지 못해 러닝을 되돌렸어요" else "⚠️ 앱이 종료되어 러닝이 일시정지되었어요",
+            fontWeight = FontWeight.Bold,
+            color = Gold,
+        )
+        Text(
+            "지금까지의 기록(${Formatters.km(distanceMeters)} km, 전리품 포함)은 기기에 남아 있습니다. " +
                 "재개를 누르면 현재 위치에서 이어 달리고, 종료를 누르면 지금까지의 기록으로 보상을 받습니다.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

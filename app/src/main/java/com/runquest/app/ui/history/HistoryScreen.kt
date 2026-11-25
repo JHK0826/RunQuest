@@ -51,6 +51,7 @@ import com.runquest.app.domain.model.Pace
 import com.runquest.app.ui.AppViewModelFactory
 import com.runquest.app.ui.components.GoldIcon
 import com.runquest.app.ui.components.ItemIcon
+import com.runquest.app.ui.components.MapCamera
 import com.runquest.app.ui.components.RouteMap
 import com.runquest.app.ui.components.SectionCard
 import com.runquest.app.ui.components.StatItem
@@ -163,7 +164,7 @@ fun RunDetailScreen(
                 if (segments == null) {
                     CircularProgressIndicator(Modifier.align(Alignment.Center))
                 } else {
-                    RouteMap(segments, currentLocation = null, modifier = Modifier.fillMaxSize(), followLocation = false)
+                    RouteMap(segments, currentLocation = null, modifier = Modifier.fillMaxSize(), camera = MapCamera.FIT_ROUTE)
                 }
             }
             SectionCard {

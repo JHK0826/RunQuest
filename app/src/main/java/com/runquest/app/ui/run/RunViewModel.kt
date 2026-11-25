@@ -12,6 +12,8 @@ import com.runquest.app.domain.RewardOutcome
 import com.runquest.app.domain.TrackingState
 import com.runquest.app.domain.model.LocationSample
 import com.runquest.app.service.TrackingController
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,6 +38,8 @@ class RunViewModel(
     private val locationClient: LocationClient,
     private val runRepository: RunRepository,
     private val characterRepository: CharacterRepository,
+    /** 기록 저장용. 화면이 닫혀도(ViewModel 이 정리되어도) 저장을 끝까지 하도록 앱 범위 스코프를 쓴다. */
+    private val saveScope: CoroutineScope,
 ) : ViewModel() {
 
     private val preview = MutableStateFlow<LocationSample?>(null)
@@ -91,18 +95,31 @@ class RunViewModel(
 
     fun resume() = controller.resume()
 
+    /**
+     * 러닝을 끝내고 기록을 저장한다. 체크포인트는 저장 트랜잭션에서 함께 지워지므로,
+     * 저장에 실패하면 러닝을 일시정지 상태로 되돌려 다시 종료(재시도)하거나 이어 달릴 수 있다.
+     */
     fun stop() {
         val completed = controller.stop() ?: return
         if (completed.distanceMeters < MIN_DISTANCE_TO_SAVE) {
+            controller.discardFinished()
             _message.value = "이동 거리가 너무 짧아 기록을 저장하지 않았습니다."
             return
         }
-        viewModelScope.launch {
-            saving.value = true
+        saving.value = true
+        saveScope.launch {
             try {
+                controller.awaitPersisted()
                 _result.value = runRepository.saveRun(completed)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _message.value = "기록 저장 실패: ${e.message}"
+                val restored = controller.restoreUnsaved()
+                _message.value = if (restored) {
+                    "기록을 저장하지 못했어요. 러닝을 일시정지 상태로 되돌렸으니 종료를 다시 눌러 주세요.\n(${e.message})"
+                } else {
+                    "기록 저장 실패: ${e.message}"
+                }
             } finally {
                 saving.value = false
             }

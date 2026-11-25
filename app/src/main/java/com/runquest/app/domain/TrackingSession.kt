@@ -52,8 +52,10 @@ data class TrackingState(
     val splits: List<Split> = emptyList(),
     /** PAUSED 가 자동 일시정지인지 */
     val autoPaused: Boolean = false,
-    /** 앱이 강제 종료된 뒤 복원된 러닝 (재개하기 전까지 true) */
+    /** 앱이 강제 종료된 뒤(또는 저장 실패 후) 복원된 러닝 (재개하기 전까지 true) */
     val recovered: Boolean = false,
+    /** [recovered] 가 종료 후 기록 저장에 실패해 되돌린 것인지 (false 면 앱 강제 종료) */
+    val saveFailed: Boolean = false,
     /** 이번 러닝 걸음 수. 걸음 센서가 없으면 null. */
     val steps: Int? = null,
     /** 걸음 없이 이동한 것으로 판정되어 제외된 거리 */
@@ -175,7 +177,7 @@ class TrackingSession(
         // 수동 일시정지 동안 이동한 거리는 인정하지 않는다. 자동 일시정지는 멈춰 있던 것이므로 경로를 잇는다.
         if (!state.autoPaused) filter.startNewSegment()
         beginRunning(nowElapsed)
-        state = state.copy(status = TrackingStatus.RUNNING, autoPaused = false, recovered = false)
+        state = state.copy(status = TrackingStatus.RUNNING, autoPaused = false, recovered = false, saveFailed = false)
     }
 
     private fun beginRunning(fromElapsed: Long) {
@@ -363,8 +365,11 @@ class TrackingSession(
         )
     }
 
-    /** 체크포인트로 복원한다. 항상 일시정지 상태가 되고, 재개하면 새 경로 구간으로 시작한다. */
-    fun restore(cp: SessionCheckpoint) {
+    /**
+     * 체크포인트로 복원한다. 항상 일시정지 상태가 되고, 재개하면 새 경로 구간으로 시작한다.
+     * @param afterSaveFailure 종료했지만 기록 저장에 실패해 되돌리는 경우
+     */
+    fun restore(cp: SessionCheckpoint, afterSaveFailure: Boolean = false) {
         if (state.status != TrackingStatus.IDLE) return
         filter = LocationFilter(filterConfig)
         accumulatedMillis = cp.activeMillis
@@ -387,6 +392,7 @@ class TrackingSession(
             drops = cp.loot.map { it.drop },
             splits = cp.splits,
             recovered = true,
+            saveFailed = afterSaveFailure,
             steps = cp.steps,
             noStepFlaggedMeters = cp.noStepFlaggedMeters,
         )

@@ -1,5 +1,6 @@
 package com.runquest.app.data.repository
 
+import android.util.Log
 import androidx.room.withTransaction
 import com.runquest.app.data.db.AchievementEntity
 import com.runquest.app.data.db.AppDatabase
@@ -37,6 +38,7 @@ class RunRepository(
     private val characterDao = db.characterDao()
     private val progressDao = db.progressDao()
     private val itemDao = db.itemDao()
+    private val activeRunDao = db.activeRunDao()
 
     fun observeRuns(): Flow<List<RunEntity>> = runDao.observeAll()
 
@@ -53,10 +55,15 @@ class RunRepository(
         cloudSync.runDeleted(uuid)
     }
 
-    /** 러닝을 저장하고 보상을 지급한 뒤 결과를 반환한다. 하나의 트랜잭션으로 처리하고, 끝나면 클라우드에 반영한다. */
+    /**
+     * 러닝을 저장하고 보상을 지급한 뒤 결과를 반환한다. 하나의 트랜잭션으로 처리하고, 끝나면 클라우드에 반영한다.
+     * 진행 중 러닝 체크포인트도 같은 트랜잭션에서 지운다. 저장이 실패하면 체크포인트가 남아 러닝을 되돌릴 수 있고,
+     * 저장이 성공하면 같은 러닝이 다시 복원되지 않는다.
+     */
     suspend fun saveRun(run: CompletedRun): RewardOutcome {
         val (outcome, runId) = saveRunLocally(run)
-        cloudSync.runSaved(runId)
+        // 기기에는 이미 저장되었다. 클라우드 반영 실패가 저장 실패로 보이지 않게 한다 (다음 동기화 때 다시 올라간다).
+        runCatching { cloudSync.runSaved(runId) }.onFailure { Log.w("RunRepository", "클라우드 반영 실패", it) }
         return outcome
     }
 
@@ -125,6 +132,8 @@ class RunRepository(
         )
         progressDao.insertAchievements(outcome.newAchievements.map { AchievementEntity(it.id, run.endedAt) })
         characterDao.upsert(character.copy(totalXp = outcome.totalXpAfter, gold = character.gold + gold))
+        activeRunDao.deleteState()
+        activeRunDao.deletePoints()
         outcome to runId
     }
 }

@@ -26,11 +26,20 @@ class ActiveRunStore(private val db: AppDatabase) : CheckpointStore {
     private val dao = db.activeRunDao()
 
     override suspend fun save(checkpoint: SessionCheckpoint, alreadySavedPoints: Int): Int = db.withTransaction {
-        val flat = checkpoint.segments.flatMapIndexed { seg, points -> points.map { seg to it } }
-        val fresh = if (alreadySavedPoints < flat.size) flat.subList(alreadySavedPoints.coerceAtLeast(0), flat.size) else emptyList()
-        if (fresh.isNotEmpty()) {
-            dao.insertPoints(fresh.map { (seg, p) -> ActiveRunPointEntity(segment = seg, latitude = p.latitude, longitude = p.longitude) })
+        // 러닝 중에는 거의 매초 저장하므로, 전체 경로를 복사하지 않고 새 좌표만 골라낸다.
+        val total = checkpoint.segments.sumOf { it.size }
+        val fresh = ArrayList<ActiveRunPointEntity>()
+        var index = 0
+        checkpoint.segments.forEachIndexed { seg, points ->
+            val end = index + points.size
+            if (end > alreadySavedPoints) {
+                for (k in (alreadySavedPoints - index).coerceAtLeast(0) until points.size) {
+                    fresh += ActiveRunPointEntity(segment = seg, latitude = points[k].latitude, longitude = points[k].longitude)
+                }
+            }
+            index = end
         }
+        if (fresh.isNotEmpty()) dao.insertPoints(fresh)
         dao.upsertState(
             ActiveRunEntity(
                 startedAtWallClock = checkpoint.startedAtWallClock,
@@ -46,7 +55,7 @@ class ActiveRunStore(private val db: AppDatabase) : CheckpointStore {
                 updatedAt = System.currentTimeMillis(),
             ),
         )
-        maxOf(flat.size, alreadySavedPoints)
+        maxOf(total, alreadySavedPoints)
     }
 
     override suspend fun load(): SessionCheckpoint? = db.withTransaction {

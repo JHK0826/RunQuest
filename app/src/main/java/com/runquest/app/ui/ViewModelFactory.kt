@@ -24,7 +24,7 @@ object AppViewModelFactory {
     val instance: ViewModelProvider.Factory = viewModelFactory {
         initializer {
             val c = container()
-            RunViewModel(c.trackingController, c.locationClient, c.runRepository, c.characterRepository)
+            RunViewModel(c.trackingController, c.locationClient, c.runRepository, c.characterRepository, c.appScope)
         }
         initializer { HistoryViewModel(container().runRepository, container().itemRepository) }
         initializer {

@@ -28,10 +28,19 @@ class TrackingController(
         ContextCompat.startForegroundService(context, intent)
     }
 
-    /** 러닝을 끝내고 서비스를 정지한다. */
+    /** 러닝을 끝내고 서비스를 정지한다. 체크포인트는 기록을 저장할 때 함께 지워진다. */
     fun stop(): CompletedRun? {
         val result = manager.finish()
         context.stopService(Intent(context, RunTrackingService::class.java))
         return result
     }
+
+    /** 종료한 러닝을 저장하지 않을 때 (너무 짧은 러닝) */
+    fun discardFinished() = manager.discardFinished()
+
+    /** 종료 직전 상태가 체크포인트에 기록될 때까지 기다린다. 기록 저장 전에 부른다. */
+    suspend fun awaitPersisted() = manager.awaitPersisted()
+
+    /** 기록 저장에 실패했을 때 러닝을 일시정지 상태로 되돌린다. */
+    suspend fun restoreUnsaved(): Boolean = manager.restoreUnsaved()
 }

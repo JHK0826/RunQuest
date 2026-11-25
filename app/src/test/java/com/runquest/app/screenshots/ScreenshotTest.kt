@@ -253,7 +253,9 @@ class ScreenshotTest {
     fun itemSheet() {
         setScreen { InventoryScreen() }
         val epic = ItemCatalog.get(runBlocking { c.database.itemDao().getAll().first { it.rarity == "EPIC" }.templateId })!!
-        compose.onAllNodesWithText(epic.name).onFirst().performClick()
+        // 인벤토리 목록이 DB 에서 읽혀 화면에 뜰 때까지 기다린 뒤 누른다
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(epic.name, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText(epic.name, substring = true).onFirst().performClick()
         compose.waitForIdle()
         captureScreenRoboImage(file("12_item_sheet"))
     }
