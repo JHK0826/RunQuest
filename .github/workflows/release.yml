@@ -113,6 +113,9 @@ jobs:
               echo "RUNQUEST_KEY_ALIAS=$KEY_ALIAS"
               echo "RUNQUEST_KEY_PASSWORD=$KEY_PASSWORD"
             } >> "$GITHUB_ENV"
+          else
+            # 디버그 키는 실행할 때마다 새로 만들어지므로, 이 APK 는 이전·다음 버전과 서명이 달라 업데이트 설치가 안 된다
+            echo "::warning::서명 secret(RELEASE_KEYSTORE_*)이 없어 임시 디버그 키로 서명합니다. 이 APK 는 다른 버전 위에 업데이트 설치되지 않습니다. README '서명 키 만들기' 참고."
           fi
 
       - name: Build APK
@@ -125,8 +128,31 @@ jobs:
             cp app/build/outputs/apk/debug/app-debug.apk "RunQuest-$TAG-debug.apk"
           fi
 
+      # 서명 인증서 지문: 작업 요약과 릴리스 노트에 남겨 사용자가 APK 출처를 확인할 수 있게 한다
+      - name: Signing certificate
+        run: |
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          SHA256=$("$APKSIGNER" verify --print-certs RunQuest-*.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+          echo "CERT_SHA256=$SHA256" >> "$GITHUB_ENV"
+          {
+            echo "### $TAG APK"
+            echo "- 파일: $(ls RunQuest-*.apk)"
+            echo "- 서명 인증서 SHA-256: \`$SHA256\`"
+            if [ -z "${RUNQUEST_KEYSTORE_PATH:-}" ]; then echo "- ⚠️ 임시 디버그 키 서명 (업데이트 설치 불가)"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Release notes
-        run: python3 .release-tools/tools/changelog_section.py "${TAG#v}" CHANGELOG.md > notes.md
+        run: |
+          python3 .release-tools/tools/changelog_section.py "${TAG#v}" CHANGELOG.md > notes.md
+          {
+            echo
+            echo "---"
+            if [ -n "${RUNQUEST_KEYSTORE_PATH:-}" ]; then
+              echo "APK 서명 인증서 SHA-256: \`$CERT_SHA256\`"
+            else
+              echo "⚠️ 이 APK 는 임시 디버그 키로 서명되어, 이미 설치된 다른 버전 위에 업데이트 설치되지 않습니다. 기존 앱을 지우고 설치하면 기기에만 있던 기록이 사라지니, 로그인해 동기화한 뒤 설치하세요."
+            fi
+          } >> notes.md
 
       # Release 를 직접 발행한 경우: APK 첨부, 본문이 비어 있으면 노트로 채움
       - name: Attach to published release
