@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
@@ -33,7 +34,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -64,13 +72,14 @@ import com.runquest.app.domain.CalorieCalculator
 import com.runquest.app.domain.Drop
 import com.runquest.app.domain.ExperienceCalculator
 import com.runquest.app.domain.Formatters
-import com.runquest.app.domain.RewardOutcome
+import com.runquest.app.domain.RunGoal
 import com.runquest.app.domain.TrackingStatus
 import com.runquest.app.ui.AppViewModelFactory
 import com.runquest.app.ui.components.GoldIcon
 import com.runquest.app.ui.components.ProfileDialog
 import com.runquest.app.ui.components.RarityIcon
 import com.runquest.app.ui.components.color
+import com.runquest.app.ui.components.MapCamera
 import com.runquest.app.ui.components.RouteMap
 import com.runquest.app.ui.components.SectionCard
 import com.runquest.app.ui.components.StatItem
@@ -103,6 +112,8 @@ fun RunScreen(viewModel: RunViewModel = viewModel(factory = AppViewModelFactory.
     var askedOnce by rememberSaveable { mutableStateOf(false) }
     var confirmStop by remember { mutableStateOf(false) }
     var askProfile by remember { mutableStateOf(false) }
+    // 지도를 끌어 둘러보면 따라가기를 끄고, 내 위치 버튼으로 다시 켠다
+    var followMap by rememberSaveable { mutableStateOf(true) }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         askedOnce = true
@@ -132,8 +143,17 @@ fun RunScreen(viewModel: RunViewModel = viewModel(factory = AppViewModelFactory.
                 segments = tracking.segments,
                 currentLocation = currentLocation,
                 modifier = Modifier.fillMaxSize(),
-                followLocation = true,
+                camera = if (followMap) MapCamera.FOLLOW else MapCamera.FREE,
+                onUserPan = { followMap = false },
             )
+            if (!followMap) {
+                SmallFloatingActionButton(
+                    onClick = { followMap = true },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 32.dp),
+                ) {
+                    Icon(Icons.Default.MyLocation, contentDescription = "내 위치 따라가기")
+                }
+            }
             GpsChip(
                 accuracy = accuracy,
                 weak = tracking.weakSignal || currentLocation == null,
@@ -151,9 +171,10 @@ fun RunScreen(viewModel: RunViewModel = viewModel(factory = AppViewModelFactory.
                     Text("다음 레벨까지", style = MaterialTheme.typography.labelLarge)
                     XpBar(state.levelInfo)
                 }
+                GoalPicker(state.goal, onSelect = viewModel::selectGoal)
                 CoordinateCard(currentLocation?.latitude, currentLocation?.longitude, accuracy)
             } else {
-                if (tracking.recovered) RecoveredBanner(tracking.distanceMeters)
+                if (tracking.recovered) RecoveredBanner(tracking.distanceMeters, tracking.saveFailed)
                 LiveStats(state)
             }
 
@@ -292,6 +313,7 @@ private fun LiveStats(state: RunUiState) {
             Text(Formatters.km(t.distanceMeters), fontSize = 56.sp, fontWeight = FontWeight.Black)
             Text(" km", fontSize = 20.sp, modifier = Modifier.padding(bottom = 10.dp))
         }
+        t.goal?.let { GoalProgress(it, t.goalProgress ?: 0.0, it.remaining(t.distanceMeters, t.activeMillis)) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             StatItem(Formatters.duration(t.activeMillis), "시간", Modifier.weight(1f))
             StatItem(Formatters.pace(t.paceSecPerKm), "페이스", Modifier.weight(1f))
@@ -387,8 +409,86 @@ private fun ControlButtons(
     }
 }
 
+/** 대기 화면: 이번 러닝의 목표 (없음 / 거리 / 시간 + 프리셋) */
 @Composable
-private fun RewardDialog(outcome: RewardOutcome, onDismiss: () -> Unit) {
+private fun GoalPicker(goal: RunGoal?, onSelect: (RunGoal?) -> Unit) {
+    SectionCard {
+        Text("이번 목표", style = MaterialTheme.typography.labelLarge)
+        val selectedType = when (goal) {
+            null -> 0
+            is RunGoal.Distance -> 1
+            is RunGoal.Time -> 2
+        }
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            listOf("없음", "거리", "시간").forEachIndexed { i, label ->
+                SegmentedButton(
+                    selected = selectedType == i,
+                    onClick = {
+                        onSelect(
+                            when (i) {
+                                0 -> null
+                                1 -> goal as? RunGoal.Distance ?: RunGoal.DISTANCE_PRESETS[1]
+                                else -> goal as? RunGoal.Time ?: RunGoal.TIME_PRESETS[1]
+                            },
+                        )
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index = i, count = 3),
+                ) { Text(label) }
+            }
+        }
+        if (goal != null) {
+            val presets = if (goal is RunGoal.Distance) RunGoal.DISTANCE_PRESETS else RunGoal.TIME_PRESETS
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                presets.forEach { preset ->
+                    FilterChip(
+                        selected = preset == goal,
+                        onClick = { onSelect(preset) },
+                        label = { Text(preset.label, Modifier.fillMaxWidth(), textAlign = TextAlign.Center) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Text(
+                "절반과 목표 지점에서 음성으로 알려 드려요. 목표를 넘겨도 종료할 때까지 계속 기록합니다.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** 러닝 중: 목표 진행률 */
+@Composable
+private fun GoalProgress(goal: RunGoal, progress: Double, remaining: String?) {
+    val reached = progress >= 1.0
+    val color = if (reached) AppTheme.colors.success else MaterialTheme.colorScheme.primary
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("🎯 목표 ${goal.label}", style = MaterialTheme.typography.labelLarge)
+            Text(
+                if (reached) "달성!" else "${(progress * 100).toInt()}%",
+                style = MaterialTheme.typography.labelLarge,
+                color = color,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        LinearProgressIndicator(
+            progress = { progress.coerceIn(0.0, 1.0).toFloat() },
+            modifier = Modifier.fillMaxWidth().height(8.dp),
+            color = color,
+            strokeCap = StrokeCap.Round,
+        )
+        Text(
+            remaining ?: "목표를 달성했어요! 종료할 때까지 계속 기록합니다.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun RewardDialog(result: RunResult, onDismiss: () -> Unit) {
+    val outcome = result.outcome
     val xp = outcome.runXp
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -396,6 +496,13 @@ private fun RewardDialog(outcome: RewardOutcome, onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("${Formatters.km(xp.distanceMeters)} km · 페이스 ${Formatters.pace(xp.paceSecPerKm)}")
+                result.goal?.let { goal ->
+                    if (result.goalReached) {
+                        Text("🎯 목표 ${goal.label} 달성!", color = AppTheme.colors.success, fontWeight = FontWeight.Bold)
+                    } else {
+                        Text("🎯 목표 ${goal.label}의 ${((result.goalProgress ?: 0.0) * 100).toInt()}% 달성")
+                    }
+                }
                 outcome.caloriesKcal?.let { Text("🔥 소모 칼로리 ${Formatters.kcal(it)} kcal") }
                 if (outcome.drops.isNotEmpty()) {
                     HorizontalDivider()
@@ -416,6 +523,20 @@ private fun RewardDialog(outcome: RewardOutcome, onDismiss: () -> Unit) {
                     "기본 ${xp.baseXp} XP × ${xp.band.multiplier} (${xp.band.label}) = +${xp.totalXp} XP",
                     fontWeight = FontWeight.Medium,
                 )
+                if (outcome.newRecords.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("🏅 새 기록", style = MaterialTheme.typography.labelLarge)
+                    outcome.newRecords.forEach { nr ->
+                        Text(
+                            buildString {
+                                append("${nr.record.kind.label} ${nr.record.display}")
+                                append(nr.previous?.let { " (이전 ${it.display})" } ?: " (첫 기록)")
+                            },
+                            color = Gold,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
                 if (outcome.completedQuests.isNotEmpty()) {
                     HorizontalDivider()
                     Text("퀘스트 완료", style = MaterialTheme.typography.labelLarge)
@@ -472,13 +593,17 @@ private fun DropBanner(drops: List<Drop>, modifier: Modifier = Modifier) {
     }
 }
 
-/** 앱이 강제 종료된 뒤 복원된 러닝 안내 */
+/** 앱이 강제 종료된 뒤, 또는 기록 저장에 실패해 되돌린 러닝 안내 */
 @Composable
-private fun RecoveredBanner(distanceMeters: Double) {
+private fun RecoveredBanner(distanceMeters: Double, saveFailed: Boolean) {
     SectionCard {
-        Text("⚠️ 앱이 종료되어 러닝이 일시정지되었어요", fontWeight = FontWeight.Bold, color = Gold)
         Text(
-            "지금까지의 기록(${Formatters.km(distanceMeters)} km, 전리품 포함)은 저장되어 있습니다. " +
+            if (saveFailed) "⚠️ 기록을 저장하지 못해 러닝을 되돌렸어요" else "⚠️ 앱이 종료되어 러닝이 일시정지되었어요",
+            fontWeight = FontWeight.Bold,
+            color = Gold,
+        )
+        Text(
+            "지금까지의 기록(${Formatters.km(distanceMeters)} km, 전리품 포함)은 기기에 남아 있습니다. " +
                 "재개를 누르면 현재 위치에서 이어 달리고, 종료를 누르면 지금까지의 기록으로 보상을 받습니다.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -33,6 +33,21 @@ object VoiceScript {
         pace(split.paceSecPerKm)?.let { append("구간 페이스 $it.") }
     }.trim()
 
+    /** 목표 안내: "목표의 절반, 2.5킬로미터를 달렸습니다." / "목표 30분 달성! 수고했어요." */
+    fun goal(goal: RunGoal, milestone: GoalMilestone): String = when (milestone) {
+        GoalMilestone.HALF -> when (goal) {
+            is RunGoal.Distance -> "목표의 절반, ${Formatters.distanceLabel(goal.meters / 2)}킬로미터를 달렸습니다."
+            is RunGoal.Time -> "목표 시간의 절반, ${duration(goal.millis / 2)}이 지났습니다."
+        }
+        GoalMilestone.REACHED -> when (goal) {
+            is RunGoal.Distance -> "목표 ${spokenLabel(goal)} 달성! 수고했어요."
+            is RunGoal.Time -> "목표 ${duration(goal.millis)} 달성! 수고했어요."
+        }
+    }
+
+    private fun spokenLabel(goal: RunGoal.Distance) =
+        if (goal.meters == RunGoal.HALF_MARATHON_METERS) "하프 마라톤" else "${Formatters.distanceLabel(goal.meters)}킬로미터"
+
     /** 이 등급 이상의 아이템만 안내한다 (일반·고급은 너무 자주 나와서 생략). */
     val ANNOUNCE_MIN_RARITY = Rarity.RARE
 

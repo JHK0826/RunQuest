@@ -94,6 +94,31 @@ class MigrationTest {
         db.close()
     }
 
+    @Test
+    fun activeRunSurvivesV5ToV6() {
+        // v5 에서 러닝 중이던 체크포인트가 v6(목표 컬럼 추가) 이후에도 그대로 복원되어야 한다
+        helper.createDatabase(dbName, 5).apply {
+            execSQL(
+                "INSERT INTO active_run (id, startedAtWallClock, activeMillis, distanceMeters, rejectedPoints, flaggedDistanceMeters, " +
+                    "noStepFlaggedMeters, playerLevel, steps, splits, loot, updatedAt) VALUES (1, 1000, 60000, 250.0, 0, 0.0, 0.0, 3, NULL, '', '', 2000)",
+            )
+            execSQL("INSERT INTO active_run_points (segment, latitude, longitude) VALUES (0, 37.5, 127.0)")
+            close()
+        }
+        helper.runMigrationsAndValidate(dbName, 6, true, *AppDatabase.MANUAL_MIGRATIONS).close()
+        val db = Room.databaseBuilder(TestData.context, AppDatabase::class.java, dbName)
+            .addMigrations(*AppDatabase.MANUAL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+        runBlocking {
+            val cp = com.runquest.app.data.tracking.ActiveRunStore(db).load()!!
+            assertEquals(250.0, cp.distanceMeters, 0.0)
+            assertEquals(1, cp.segments.single().size)
+            assertNull(cp.goal) // v6 컬럼: 기존 체크포인트는 목표 없음
+        }
+        db.close()
+    }
+
     private companion object {
         const val LATEST = AppDatabase.VERSION
     }

@@ -10,9 +10,11 @@ import com.runquest.app.domain.CharacterStats
 import com.runquest.app.domain.CompletedRun
 import com.runquest.app.domain.Drop
 import com.runquest.app.domain.Rarity
+import com.runquest.app.domain.RecordKind
 import com.runquest.app.domain.Sex
 import com.runquest.app.domain.Split
 import com.runquest.app.domain.model.LatLng
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -95,6 +97,29 @@ class RunRepositoryTest {
         val second = repo.saveRun(completedRun().copy(startedAt = completedRun().startedAt + 1))
         assertTrue(second.completedQuests.none { it.id == "daily_warmup" })
         assertEquals(2, db.runDao().getAll().size)
+    }
+
+    @Test
+    fun fasterRunReportsNewRecordsAndStatsFlowSeesAllRuns() = runBlocking {
+        val first = repo.saveRun(completedRun())
+        assertTrue(first.newRecords.isEmpty()) // 첫 러닝은 기록 알림 없음
+
+        // 더 길고 빠른 러닝: 최장 거리·최고 1km 갱신
+        val faster = completedRun().copy(
+            startedAt = completedRun().startedAt + 3_600_000,
+            endedAt = completedRun().endedAt + 3_600_000,
+            distanceMeters = 3_000.0,
+            activeMillis = 15 * 60_000L,
+            splits = listOf(Split(0, 1000.0, 300_000), Split(1, 1000.0, 280_000), Split(2, 1000.0, 320_000)),
+        )
+        val outcome = repo.saveRun(faster)
+        val kinds = outcome.newRecords.map { it.record.kind }.toSet()
+        assertEquals(setOf(RecordKind.LONGEST, RecordKind.FASTEST_1K), kinds)
+        assertEquals(330_000.0, outcome.newRecords.single { it.record.kind == RecordKind.FASTEST_1K }.previous!!.value, 0.0)
+
+        val inputs = repo.observeRecordInputs().first()
+        assertEquals(2, inputs.size)
+        assertEquals(3, inputs.first { it.distanceMeters == 3_000.0 }.splits.size)
     }
 
     @Test

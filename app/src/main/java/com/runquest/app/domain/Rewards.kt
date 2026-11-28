@@ -60,6 +60,8 @@ data class RewardOutcome(
     val caloriesKcal: Double? = null,
     /** 이번 러닝 중 떨어진 골드·아이템 */
     val drops: List<Drop> = emptyList(),
+    /** 이번 러닝으로 세운 최고 기록 */
+    val newRecords: List<NewRecord> = emptyList(),
 ) {
     val goldEarned: Int get() = drops.filterIsInstance<Drop.Gold>().sumOf { it.amount }
     val itemsFound: List<Drop.NewItem> get() = drops.filterIsInstance<Drop.NewItem>()

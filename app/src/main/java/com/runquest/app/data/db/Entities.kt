@@ -197,6 +197,8 @@ data class ActiveRunEntity(
     val splits: String,
     val loot: String,
     val updatedAt: Long,
+    /** 러닝 목표 (RunGoal.encode, v6). 없으면 null. */
+    val goal: String? = null,
 )
 
 /** 진행 중인 러닝의 경로 좌표 (DB v5). 좌표가 들어올 때마다 뒤에 추가만 한다. */

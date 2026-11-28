@@ -9,7 +9,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /** 현재 DB 스키마 버전. 올릴 때는 마이그레이션(자동 또는 MANUAL_MIGRATIONS)을 함께 추가한다. */
-const val DB_VERSION = 5
+const val DB_VERSION = 6
 
 @Database(
     entities = [
@@ -32,6 +32,8 @@ const val DB_VERSION = 5
         AutoMigration(from = 2, to = 3),
         // v5: run_splits(1km 구간), runs.steps, 진행 중 러닝 체크포인트(active_run, active_run_points)
         AutoMigration(from = 4, to = 5),
+        // v6: 진행 중 러닝의 목표(active_run.goal)
+        AutoMigration(from = 5, to = 6),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {

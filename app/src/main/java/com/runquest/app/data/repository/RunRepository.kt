@@ -1,5 +1,6 @@
 package com.runquest.app.data.repository
 
+import android.util.Log
 import androidx.room.withTransaction
 import com.runquest.app.data.db.AchievementEntity
 import com.runquest.app.data.db.AppDatabase
@@ -7,6 +8,7 @@ import com.runquest.app.data.db.CharacterEntity
 import com.runquest.app.data.db.ItemEntity
 import com.runquest.app.data.db.QuestCompletionEntity
 import com.runquest.app.data.db.RunEntity
+import com.runquest.app.data.db.RunSplitEntity
 import com.runquest.app.data.db.toPointEntities
 import com.runquest.app.data.db.toSegments
 import com.runquest.app.data.db.toSplitEntities
@@ -17,10 +19,13 @@ import com.runquest.app.domain.CalorieCalculator
 import com.runquest.app.domain.CompletedRun
 import com.runquest.app.domain.Drop
 import com.runquest.app.domain.ExperienceCalculator
+import com.runquest.app.domain.PersonalBests
 import com.runquest.app.domain.RewardCalculator
 import com.runquest.app.domain.RewardOutcome
+import com.runquest.app.domain.RunRecordInput
 import com.runquest.app.domain.model.LatLng
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import java.time.Instant
 import java.time.ZoneId
 
@@ -37,6 +42,7 @@ class RunRepository(
     private val characterDao = db.characterDao()
     private val progressDao = db.progressDao()
     private val itemDao = db.itemDao()
+    private val activeRunDao = db.activeRunDao()
 
     fun observeRuns(): Flow<List<RunEntity>> = runDao.observeAll()
 
@@ -47,20 +53,37 @@ class RunRepository(
     /** 1km 구간 기록 (v0.2.0 이전 기록은 비어 있음) */
     suspend fun getSplits(runId: Long): List<Split> = runDao.getSplits(runId).map { it.toSplit() }
 
+    /** 통계·최고 기록용: 모든 러닝과 구간 */
+    fun observeRecordInputs(): Flow<List<RunRecordInput>> =
+        combine(runDao.observeAll(), runDao.observeAllSplits()) { runs, splits -> toRecordInputs(runs, splits) }
+
+    private suspend fun recordInputs(): List<RunRecordInput> = toRecordInputs(runDao.getAll(), runDao.getAllSplits())
+
+    private fun toRecordInputs(runs: List<RunEntity>, splits: List<RunSplitEntity>): List<RunRecordInput> {
+        val byRun = splits.groupBy({ it.runId }, { it.toSplit() })
+        return runs.map { RunRecordInput(it.id, it.startedAt, it.endedAt, it.distanceMeters, it.activeMillis, byRun[it.id].orEmpty()) }
+    }
+
     suspend fun deleteRun(id: Long) {
         val uuid = runDao.getById(id)?.uuid ?: return
         runDao.delete(id)
         cloudSync.runDeleted(uuid)
     }
 
-    /** 러닝을 저장하고 보상을 지급한 뒤 결과를 반환한다. 하나의 트랜잭션으로 처리하고, 끝나면 클라우드에 반영한다. */
+    /**
+     * 러닝을 저장하고 보상을 지급한 뒤 결과를 반환한다. 하나의 트랜잭션으로 처리하고, 끝나면 클라우드에 반영한다.
+     * 진행 중 러닝 체크포인트도 같은 트랜잭션에서 지운다. 저장이 실패하면 체크포인트가 남아 러닝을 되돌릴 수 있고,
+     * 저장이 성공하면 같은 러닝이 다시 복원되지 않는다.
+     */
     suspend fun saveRun(run: CompletedRun): RewardOutcome {
         val (outcome, runId) = saveRunLocally(run)
-        cloudSync.runSaved(runId)
+        // 기기에는 이미 저장되었다. 클라우드 반영 실패가 저장 실패로 보이지 않게 한다 (다음 동기화 때 다시 올라간다).
+        runCatching { cloudSync.runSaved(runId) }.onFailure { Log.w("RunRepository", "클라우드 반영 실패", it) }
         return outcome
     }
 
     private suspend fun saveRunLocally(run: CompletedRun): Pair<RewardOutcome, Long> = db.withTransaction {
+        val earlier = recordInputs()
         val xp = ExperienceCalculator.calculate(run.distanceMeters, run.activeMillis)
         val character = characterDao.get() ?: CharacterEntity()
         // 저장 시점의 몸무게로 계산해 기록에 고정한다 (나중에 몸무게를 바꿔도 과거 기록은 유지).
@@ -116,6 +139,12 @@ class RunRepository(
             zone = zone(),
             caloriesKcal = calories,
             drops = run.drops,
+        ).copy(
+            newRecords = PersonalBests.newRecords(
+                previousBests = PersonalBests.compute(earlier),
+                run = RunRecordInput(runId, run.startedAt, run.endedAt, run.distanceMeters, run.activeMillis, run.splits),
+                hadEarlierRuns = earlier.isNotEmpty(),
+            ),
         )
 
         progressDao.insertQuestCompletions(
@@ -125,6 +154,8 @@ class RunRepository(
         )
         progressDao.insertAchievements(outcome.newAchievements.map { AchievementEntity(it.id, run.endedAt) })
         characterDao.upsert(character.copy(totalXp = outcome.totalXpAfter, gold = character.gold + gold))
+        activeRunDao.deleteState()
+        activeRunDao.deletePoints()
         outcome to runId
     }
 }
