@@ -4,7 +4,7 @@
 | --- | --- |
 | 과제명 | GPS 기반 RPG형 게이미피케이션 러닝 어플리케이션 개발 |
 | 문서 버전 | 1.0 (앱 v0.3.1 기준, 2026-11-29) |
-| 근거 문서 | 프로젝트 수행 계획서(2026년 10월), [README](../README.md), [CHANGELOG](../CHANGELOG.md) |
+| 근거 문서 | 프로젝트 수행 계획서(2026년 10월 21일 제출), [README](../README.md), [CHANGELOG](../CHANGELOG.md) |
 | 관련 문서 | [UI/UX 설계서](ui-ux-design.md) · [DB 설계서](database-design.md) · [API 명세서](api-spec.md) · [테스트 케이스](test-plan.md) |
 
 ## 1. 목적과 범위
