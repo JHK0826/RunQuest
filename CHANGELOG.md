@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-11-29
+
+앱 코드 변경 없이, 릴리스 APK에 Firebase 설정을 넣어 계정 기능을 켠 버전입니다. v0.3.0 위에 바로 업데이트 설치되고 기기의 기록도 유지됩니다.
+
+### 변경
+- 릴리스 APK에 계정 기능 포함: Google 로그인, 클라우드 동기화, 친구·주간 랭킹 (GitHub secret `GOOGLE_SERVICES_JSON`)
+
 ## [0.3.0] - 2026-11-28
 
 첫 정식 서명 버전입니다. v0.2.0(임시 디버그 키 서명) 위에는 업데이트 설치되지 않으니, 한 번 지우고 설치하세요.
@@ -114,7 +121,8 @@
 - 칼로리는 평균 속도로 계산하므로 인터벌 러닝·고도 변화는 반영하지 않습니다.
 - 배포 APK는 디버그 키로 서명되어 있습니다(정식 스토어 배포용 아님).
 
-[Unreleased]: https://github.com/JHK0826/RunQuest/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/JHK0826/RunQuest/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/JHK0826/RunQuest/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/JHK0826/RunQuest/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/JHK0826/RunQuest/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/JHK0826/RunQuest/releases/tag/v0.1.0
