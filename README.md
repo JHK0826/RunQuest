@@ -17,6 +17,17 @@ Google 계정으로 로그인하면 기록이 클라우드(Firebase)에 저장�
 | --- | --- | --- | --- | --- |
 | <img src="docs/screenshots/04_run_active.png" width="160"> | <img src="docs/screenshots/05_reward.png" width="160"> | <img src="docs/screenshots/06_character.png" width="160"> | <img src="docs/screenshots/10_run_detail.png" width="160"> | <img src="docs/screenshots/11_inventory.png" width="160"> |
 
+### 프로젝트 문서
+| 문서 | 내용 |
+| --- | --- |
+| [요구사항 정의서](docs/requirements.md) | 기능 요구사항 28개(계획 14 + 추가 14)·비기능 11개와 구현·테스트 연결 |
+| [UI/UX 설계서](docs/ui-ux-design.md) | 화면 흐름도, 화면 16종 정의, 색 토큰·구성 요소, 접근성 |
+| [데이터베이스 설계서](docs/database-design.md) | ERD, Room 테이블 9개 정의, 마이그레이션 v1→v6, Firestore 대응 |
+| [API 명세서](docs/api-spec.md) | 인증 흐름, Firestore 문서·작업 명세, 보안 규칙, 기기 API |
+| [테스트 케이스](docs/test-plan.md) · [테스트 결과 보고서](docs/test-report.md) | 실기기 60개 항목, 자동 테스트 137개 결과 |
+| [배포 및 운영 매뉴얼](docs/operations-manual.md) | 설치·업데이트, 빌드·릴리스, 서명 키, Firebase 운영·관리자 작업 |
+| [최종 결과 보고서 초안](docs/report/RunQuest_최종결과보고서.docx) | 학과 양식 순서대로 작성(DOCX), 산출물 DOCX는 [docs/report/산출물](docs/report/산출물) |
+
 전체 스크린샷(라이트·다크 21장)은 [`docs/screenshots/`](docs/screenshots)에 있습니다. Robolectric 테스트로 자동 생성하며(`./gradlew recordRoborazziDebug`), 지도 타일은 테스트 환경에서 받지 않아 회색(다크 모드는 어두운) 바탕에 경로만 보입니다. 실제 기기에서는 OpenStreetMap 지도가 표시됩니다.
 
 ---

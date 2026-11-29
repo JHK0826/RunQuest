@@ -1,0 +1,20 @@
+flowchart LR
+    subgraph phone [Android 기기 · RunQuest 앱]
+        direction TB
+        UI[Jetpack Compose 화면] --> VM[ViewModel<br/>StateFlow]
+        VM --> REPO[Repository]
+        REPO --> ROOM[(Room DB<br/>runquest.db)]
+        SVC[Foreground Service<br/>위치 · 걸음 · 음성] --> TM[TrackingManager<br/>추적 상태 · 체크포인트]
+        TM --> VM
+        TM --> ROOM
+    end
+    GPS[[Fused Location<br/>Provider]] --> SVC
+    STEP[[걸음 센서]] --> SVC
+    REPO <-->|Firebase SDK| FS[(Cloud Firestore)]
+    VM -->|Google 로그인| AUTH[Firebase<br/>Authentication]
+    UI -->|지도 타일 HTTPS| OSM[OpenStreetMap<br/>타일 서버]
+    subgraph dev [개발 · 배포]
+        GH[GitHub 저장소] --> CI[GitHub Actions<br/>빌드 · 테스트 · 릴리스]
+        CI --> REL[GitHub Releases<br/>서명된 APK]
+    end
+    REL -.->|설치| phone

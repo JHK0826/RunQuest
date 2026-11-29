@@ -1,0 +1,102 @@
+# RunQuest 배포 및 운영 매뉴얼
+
+| 항목 | 내용 |
+| --- | --- |
+| 문서 버전 | 1.0 (앱 v0.3.1 기준, 2026-11-29) |
+| 대상 | 사용자(설치·업데이트), 개발자·운영자(빌드·릴리스·Firebase 운영) |
+| 관련 문서 | [README](../README.md) · [API 명세서](api-spec.md) · [개인정보 처리방침](../PRIVACY.md) |
+
+## 1. 사용자 설치·업데이트
+### 1.1 설치
+1. 휴대폰 브라우저로 저장소의 **Releases** 페이지를 열고 최신 `RunQuest-vX.Y.Z.apk`를 받는다.
+2. 받은 파일을 연다. "출처를 알 수 없는 앱" 경고가 나오면 그 브라우저(또는 파일 앱)에 설치를 허용한다.
+3. 설치 후 앱을 열고 **Google 계정으로 시작하기** → 닉네임 설정 → 기록을 어디에 둘지 고른다.
+4. 권한: 위치(필수, "정확한 위치"), 알림(러닝 중 상태 표시), 신체 활동(걸음 수 검사, 선택).
+
+### 1.2 업데이트
+- v0.3.0부터 모든 버전이 같은 정식 키로 서명된다. **새 APK를 지우지 않고 그대로 설치**하면 기록이 유지된 채 업데이트된다.
+- v0.2.0 이하(임시 디버그 키 서명)에서 올라올 때만 한 번 지우고 설치해야 한다. 로그인해 동기화한 기록은 다시 로그인하면 복원된다.
+
+### 1.3 처음 사용하기
+| 하고 싶은 일 | 방법 |
+| --- | --- |
+| 달리기 | 러닝 탭 → (선택) 이번 목표 고르기 → `모험 시작` → 끝나면 `종료` |
+| 화면 끄고 달리기 | 그대로 화면을 꺼도 기록된다. 상단 알림에서 일시정지·재개 |
+| 기록 보기 | 기록 탭: 주간·월간 그래프, 최고 기록, 러닝 목록 → 상세(경로·1km 구간) |
+| 장비 바꾸기 | 인벤토리 탭에서 아이템 선택 → 장착·강화·판매 |
+| 친구 추가 | 캐릭터 탭 오른쪽 위 `계정 · 친구` → 친구 코드 입력 |
+| 테마·음성 설정 | 캐릭터 탭 오른쪽 위 설정 |
+
+## 2. 개발 환경 구성
+| 항목 | 내용 |
+| --- | --- |
+| 필수 도구 | Android Studio(최신), JDK 17, Android SDK 35 |
+| 저장소 | `git clone https://github.com/JHK0826/RunQuest.git` |
+| Firebase 설정(선택) | Firebase 콘솔에서 받은 `google-services.json`을 `app/`에 둔다 (커밋 금지). 없으면 로컬 전용 모드로 빌드 |
+| 빌드 | `./gradlew assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk` |
+| 테스트 | `./gradlew testDebugUnitTest` (자동 테스트 137개) |
+| 화면 캡처 갱신 | `./gradlew recordRoborazziDebug` → `docs/screenshots/` |
+| 보고서 다시 만들기 | `python3 docs/report/build_report.py` (python-docx, Pillow 필요) |
+
+에뮬레이터에서 러닝을 흉내 내려면 디버그 빌드를 설치하고, 에뮬레이터 확장 컨트롤 → Location → Routes에서 경로를 재생한다(릴리스 빌드는 모의 위치를 거부).
+
+## 3. 릴리스 절차
+1. `app/build.gradle.kts`의 `appVersionName`을 올린다. `versionCode`는 `MAJOR×10000 + MINOR×100 + PATCH`로 자동 계산된다.
+2. `CHANGELOG.md`의 `[Unreleased]` 내용을 새 버전 절(`## [X.Y.Z] - 날짜`)로 옮긴다.
+3. Pull Request를 만들고 CI(빌드·테스트)가 통과하면 `main`에 병합한다.
+4. GitHub **Actions → Release APK → Run workflow**를 `main`으로 실행한다.
+5. 확인: Release 페이지에 `RunQuest-vX.Y.Z.apk`(이름에 `-debug` 없음)가 붙고, 노트 끝에 서명 인증서 SHA-256이 적혔는지, 작업 기록에 `Firebase 설정 포함`이 찍혔는지 본다.
+
+| GitHub Actions secret | 용도 |
+| --- | --- |
+| `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` | 정식 서명 |
+| `GOOGLE_SERVICES_JSON` | `google-services.json`의 base64 값 (계정 기능 포함 빌드) |
+
+## 4. 서명 키 관리
+- 키 생성: `bash tools/make_release_keystore.sh ~/runquest-release-key` → `runquest-release.jks`, `secrets.txt` (저장소 밖에 생성, 덮어쓰기 방지)
+- 키 파일과 `secrets.txt`는 **두 곳 이상에 백업**한다(비밀번호 관리자, 암호화한 외장 저장소 등).
+- **키를 잃어버리면** 같은 앱으로 업데이트할 수 없어, 모든 사용자가 앱을 지우고 다시 설치해야 한다.
+- 키·비밀번호·`google-services.json`·`keystore.properties`는 절대 커밋하지 않는다(`.gitignore`에 등록됨).
+
+## 5. Firebase 운영
+| 작업 | 방법 |
+| --- | --- |
+| 보안 규칙 게시 | Firestore Database → 규칙 → [`firestore.rules`](../firestore.rules) 내용 붙여 넣기 → 게시 |
+| 서명 지문 등록 | 프로젝트 설정 → 내 앱(com.runquest.app) → 디지털 지문 추가 (정식 키·디버그 키의 SHA-1·SHA-256) |
+| 가입자 확인 | Authentication → 사용자 |
+| 사용량 확인 | Firestore Database → 사용량, 프로젝트 개요 → 사용량 및 결제 (무료 요금제 한도 확인) |
+| 보안 규칙 시험 | Firestore → 규칙 → 규칙 플레이그라운드 (인증 uid를 바꿔 다른 사용자 문서 접근이 거부되는지 확인) |
+
+## 6. 관리자 작업 (Firebase 콘솔)
+RunQuest에는 별도 관리자 웹이 없다. 아래 작업은 Firebase 콘솔에서 프로젝트 소유자가 직접 한다.
+
+### 6.1 비정상 랭킹 기록 삭제
+1. Firestore Database → 데이터 → `leaderboards` → 이번 주 문서(예: 그 주 월요일 키) → `entries`
+2. `distanceMeters`가 비정상적으로 큰 항목(예: 한 주 300km 이상)을 찾는다.
+3. 그 문서를 삭제한다. 같은 사용자가 반복하면 6.3으로 계정을 정지한다.
+
+### 6.2 부적절한 닉네임 조치
+`public_profiles/{uid}`, `users/{uid}`, 이번 주 `leaderboards/{week}/entries/{uid}`의 `nickname` 필드를 적절한 값으로 고친다.
+
+### 6.3 계정 정지
+Authentication → 사용자 → 해당 계정 메뉴 → **계정 사용 중지**. 정지된 계정은 다시 로그인할 수 없다.
+
+### 6.4 데이터 삭제 요청 처리
+- 사용자는 앱의 계정 화면 → **계정 삭제**로 직접 지울 수 있다.
+- 직접 처리할 때: `users/{uid}`와 하위 컬렉션(runs·items·quests·achievements·friends), `public_profiles/{uid}`, `friend_codes`의 해당 코드, 이번 주 랭킹 항목을 지우고, Authentication에서 사용자를 삭제한다.
+
+## 7. 장애 대응 · 자주 묻는 질문
+| 증상 | 원인과 조치 |
+| --- | --- |
+| Google 로그인 실패 | 정식 키 SHA-1이 Firebase에 없음 → 5장 지문 등록. 휴대폰에 Google 계정이 있는지 확인 |
+| 로그인 화면이 안 나옴 | `GOOGLE_SERVICES_JSON` 없이 빌드됨 → secret 등록 후 새 버전 릴리스 |
+| 동기화가 안 됨 | 네트워크 확인 후 계정 화면 `지금 동기화`. 콘솔 규칙이 게시되었는지 확인 |
+| 거리가 이상하게 짧음 | 정확도 25m 초과·시속 23km 초과 구간·걸음 없는 이동은 제외됨. 기록 상세의 필터 결과 확인 |
+| 화면을 끄면 기록이 멈춤 | 일부 제조사의 배터리 최적화 → 설정 → 앱 → RunQuest → 배터리 → 제한 없음 |
+| 업데이트 설치 실패 | 서명이 다른 APK(v0.2.0 이하) 위에 설치 → 한 번 지우고 설치 |
+| CI 실패 | Actions 로그 확인. 테스트 실패면 원인 수정, 네트워크 오류면 한 번 다시 실행 |
+
+## 8. 보안·개인정보 운영 원칙
+- 개인정보 처리방침은 `PRIVACY.md`와 앱 안 문서(`app/src/main/res/raw/privacy_policy.md`)를 항상 같게 고친다(자동 테스트가 일치 여부 확인).
+- 공개되는 정보는 닉네임·레벨·칭호·친구 코드와 랭킹 참여 시 주간 거리·횟수뿐이며, 경로·신체 정보는 다른 사용자에게 보이지 않는다.
+- 기기 백업에는 기록 DB와 설정만 포함하고 로그인 정보는 제외한다.
