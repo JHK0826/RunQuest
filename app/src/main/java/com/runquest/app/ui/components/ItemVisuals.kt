@@ -129,8 +129,8 @@ private fun Badge(text: String, bg: Color, fg: Color, modifier: Modifier) {
     )
 }
 
-/** 골드 아이콘 + 숫자 */
+/** 골드 아이콘 (픽셀 코인) */
 @Composable
 fun GoldIcon(size: Dp = 18.dp, modifier: Modifier = Modifier) {
-    Icon(painterResource(R.drawable.ic_gold), contentDescription = "골드", tint = AppTheme.colors.reward, modifier = modifier.size(size))
+    PixelImage(PixelSprites.coin, contentDescription = "골드", size = size, modifier = modifier)
 }

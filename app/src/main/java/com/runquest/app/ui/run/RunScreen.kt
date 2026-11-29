@@ -76,8 +76,11 @@ import com.runquest.app.domain.RunGoal
 import com.runquest.app.domain.TrackingStatus
 import com.runquest.app.ui.AppViewModelFactory
 import com.runquest.app.ui.components.GoldIcon
+import com.runquest.app.ui.components.PixelImage
+import com.runquest.app.ui.components.PixelSprites
 import com.runquest.app.ui.components.ProfileDialog
 import com.runquest.app.ui.components.RarityIcon
+import com.runquest.app.ui.components.RunningCharacter
 import com.runquest.app.ui.components.color
 import com.runquest.app.ui.components.MapCamera
 import com.runquest.app.ui.components.RouteMap
@@ -145,6 +148,14 @@ fun RunScreen(viewModel: RunViewModel = viewModel(factory = AppViewModelFactory.
                 modifier = Modifier.fillMaxSize(),
                 camera = if (followMap) MapCamera.FOLLOW else MapCamera.FREE,
                 onUserPan = { followMap = false },
+            )
+            // 내 캐릭터: 달리는 동안 걸음 속도에 맞춰 달리고, 대기·일시정지 중에는 서 있다
+            RunningCharacter(
+                level = state.levelInfo.level,
+                running = tracking.status == TrackingStatus.RUNNING,
+                size = 72.dp,
+                stepsPerMinute = tracking.cadenceSpm,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 4.dp),
             )
             if (!followMap) {
                 SmallFloatingActionButton(
@@ -335,7 +346,9 @@ private fun LiveStats(state: RunUiState) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             GoldIcon()
-            Text(" ${t.goldCollected} 골드  ·  🎁 아이템 ${t.itemsCollected}개", fontWeight = FontWeight.Medium)
+            Text(" ${t.goldCollected} 골드  ·  ", fontWeight = FontWeight.Medium)
+            PixelImage(PixelSprites.chest, contentDescription = null, size = 18.dp)
+            Text(" 아이템 ${t.itemsCollected}개", fontWeight = FontWeight.Medium)
             Text(
                 "  (다음 상자까지 ${(500 - (t.distanceMeters % 500)).toInt()}m)",
                 style = MaterialTheme.typography.bodySmall,
@@ -580,10 +593,13 @@ private fun DropBanner(drops: List<Drop>, modifier: Modifier = Modifier) {
             ) {
                 when (d) {
                     is Drop.Gold -> {
-                        GoldIcon(22.dp)
+                        PixelImage(PixelSprites.coin, contentDescription = null, size = 28.dp)
                         Text("  ${d.amount} 골드 획득!", color = AppTheme.colors.onOverlay, fontWeight = FontWeight.Bold)
                     }
                     is Drop.NewItem -> {
+                        // 상자에서 나온 아이템: 상자 + 등급 색 아이템 아이콘
+                        PixelImage(PixelSprites.chest, contentDescription = null, size = 28.dp)
+                        Spacer(Modifier.size(6.dp))
                         RarityIcon(d.template?.iconKey, d.rarity, 28.dp)
                         Text("  ${d.displayName} 획득!", color = d.rarity.color, fontWeight = FontWeight.Bold)
                     }

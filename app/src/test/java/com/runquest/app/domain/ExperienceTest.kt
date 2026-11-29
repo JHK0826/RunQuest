@@ -57,6 +57,11 @@ class ExperienceTest {
         assertEquals("견습 러너", LevelSystem.tierFor(1).title)
         assertEquals("초보 모험가", LevelSystem.tierFor(5).title)
         assertEquals("전설의 질주자", LevelSystem.tierFor(99).title)
+        // 단계 번호(캐릭터 그림 선택)와 다음 칭호
+        assertEquals(listOf(0, 0, 1, 1, 2, 4, 5, 5), listOf(1, 4, 5, 9, 10, 49, 50, 99).map(LevelSystem::tierIndex))
+        assertEquals("초보 모험가", LevelSystem.nextTier(1)?.title)
+        assertEquals("전설의 질주자", LevelSystem.nextTier(49)?.title)
+        assertEquals(null, LevelSystem.nextTier(50))
     }
 
     @Test

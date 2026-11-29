@@ -60,7 +60,11 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowSystemClock
+import java.time.DayOfWeek
 import java.time.Duration
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -103,10 +107,16 @@ class ScreenshotTest {
         c.characterRepository.rename("바람의러너")
         c.characterRepository.updateProfile(BodyProfile(172.0, 64.0, 2001, Sex.MALE))
         val now = System.currentTimeMillis()
-        val day = 86_400_000L
-        SAMPLE_RUNS.forEachIndexed { i, (daysAgo, km, paceSec) ->
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val runs = sampleRuns(today)
+        runs.forEachIndexed { i, (date, km, paceSec) ->
             val active = (km * paceSec * 1000).toLong()
-            val start = now - daysAgo * day - active - 3_600_000L
+            val start = when {
+                date != today -> date.atTime(19, 0).atZone(zone).toInstant().toEpochMilli()
+                i == runs.lastIndex -> now - active - 3_600_000L // 1시간 전에 끝난 오늘 러닝
+                else -> now - active - 5 * 3_600_000L // 오늘이 월요일이면 그보다 앞선 러닝
+            }
             c.runRepository.saveRun(
                 CompletedRun(
                     startedAt = start,
@@ -286,8 +296,20 @@ class ScreenshotTest {
         /** 모듈(app) 폴더 기준 → 저장소의 docs/screenshots */
         const val DIR = "../docs/screenshots"
 
-        /** (며칠 전, km, 페이스 초/km) */
-        val SAMPLE_RUNS = listOf(Triple(6, 3.2, 372.0), Triple(4, 5.1, 355.0), Triple(3, 4.0, 398.0), Triple(1, 6.4, 342.0), Triple(0, 7.3, 336.0))
+        /**
+         * (날짜, km, 페이스 초/km). 지난주 수·금·토 + 이번 주 월요일·오늘이라,
+         * 어느 요일에 다시 찍어도 주간 그래프·주간 퀘스트·연속 일수가 같은 모양이다.
+         */
+        fun sampleRuns(today: LocalDate): List<Triple<LocalDate, Double, Double>> {
+            val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            return listOf(
+                Triple(monday.minusDays(5), 3.2, 372.0),
+                Triple(monday.minusDays(3), 5.1, 355.0),
+                Triple(monday.minusDays(2), 4.0, 398.0),
+                Triple(monday, 6.4, 342.0),
+                Triple(today, 7.3, 336.0),
+            )
+        }
 
         /** 한강 공원 근처를 도는 그럴듯한 경로 */
         fun loop(km: Double, seed: Int, points: Int = 240): List<LatLng> {

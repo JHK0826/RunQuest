@@ -33,7 +33,7 @@ GPS로 측정한 러닝 거리·속도를 경험치로 바꿔 가상 캐릭터�
 | FR-08 | 경험치 산정 | 경험치 = 거리(km) × 100 × 페이스 배율(×0.5~×2.0, 페이스 구간별). | 4 | 필수 | `domain/Experience` | F-13, ExperienceTest | 완료 |
 | FR-09 | 레벨·칭호·능력치 | 누적 경험치로 레벨(최대 99)·칭호(6단계)를 정하고, 기록으로 능력치 4종(힘·지구력·민첩·의지)과 전투력을 계산한다. | 4 | 필수 | `domain/Experience`, `domain/Rewards` | F-17, ExperienceTest, QuestAndRewardTest | 완료 |
 | FR-10 | 부정 사용 방지 필터 | 정확도 25m 초과 좌표, 시간 역행, 모의 위치(릴리스)를 버리고, 시속 약 23km(6.5m/s) 초과 구간은 차량·자전거로 보고 거리에서 뺀다. 3m 미만 흔들림은 더하지 않는다. | 4 | 필수 | `domain/LocationFilter` | S-01, S-02, LocationFilterTest | 완료 |
-| FR-11 | 캐릭터 화면 | 레벨·칭호·경험치 바, 스테이터스, 장착 장비, 개인 기록을 보여 준다. | 5 | 필수 | `ui/character` | F-17, ScreenshotTest | 완료 |
+| FR-11 | 캐릭터 화면 | 칭호 단계별 캐릭터 그림(픽셀 아트), 레벨·칭호·경험치 바, 스테이터스, 장착 장비, 개인 기록을 보여 준다. | 5 | 필수 | `ui/character` | F-17, ScreenshotTest | 완료 |
 | FR-12 | 퀘스트 | 일일 4개·주간 4개 퀘스트의 진행도를 보여 주고, 완료 시 보상 경험치를 기간당 한 번만 준다. | 5 | 필수 | `domain/Quests`, `ui/quest` | F-18, QuestAndRewardTest, RunRepositoryTest | 완료 |
 | FR-13 | 업적 | 업적 18개를 조건 달성 시 해금하고 날짜를 기록한다. | 5 | 필수 | `domain/Achievements` | F-18, QuestAndRewardTest | 완료 |
 | FR-14 | 지도 경로 표시 | OpenStreetMap 지도에 현재 위치를 따라가며 경로를 그리고, 기록 상세에서 전체 경로를 보여 준다. 지도를 끌면 따라가기를 멈춘다. | 5 | 필수 | `ui/components/RouteMap` | F-05, F-15, U-03, RouteDiffTest | 완료 |
@@ -67,7 +67,7 @@ GPS로 측정한 러닝 거리·속도를 경험치로 바꿔 가상 캐릭터�
 | NFR-06 | 보안 | 본인 데이터만 읽고 쓸 수 있어야 하고, 부정 기록을 막아야 한다. | Firestore 보안 규칙, 모의 위치 차단, 정식 서명 APK | S-01~S-07 | 구현 완료 |
 | NFR-07 | 개인정보 | 위치·신체 정보의 수집 목적과 범위를 알리고 사용자가 선택할 수 있어야 한다. | 처리방침(PRIVACY.md·앱 안), 선택 업로드, 백업 범위 제한 | I-06, PrivacyTest | 구현 완료 |
 | NFR-08 | 안정성 | 비정상 종료·저장 실패에도 기록이 사라지지 않아야 한다. | 강제 종료 후 복원, 저장 실패 시 재시도 | R-02, RecoveryTest | 구현 완료 |
-| NFR-09 | 유지보수성 | 구조가 명확하고 변경을 자동으로 검증해야 한다. | MVVM, 순수 Kotlin 도메인, 자동 테스트 137개, CI | CI 전 커밋 통과 | 구현 완료 |
+| NFR-09 | 유지보수성 | 구조가 명확하고 변경을 자동으로 검증해야 한다. | MVVM, 순수 Kotlin 도메인, 자동 테스트 140개, CI | CI 전 커밋 통과 | 구현 완료 |
 | NFR-10 | 접근성 | 누구나 읽기 쉬운 화면이어야 한다. | 글자 대비 4.5:1·그래픽 3:1(WCAG), 색만으로 구분하지 않기, 다크 모드 | ThemeContrastTest, U-02, U-06 | 구현 완료 |
 | NFR-11 | 비용 | 운영 비용 없이 서비스할 수 있어야 한다. | 오픈소스 지도(OSM), Firebase 무료 요금제, GitHub Actions | — | 구현 완료 |
 

@@ -2,7 +2,7 @@
 
 ## 아이콘 — game-icons.net
 
-아이템·골드 아이콘은 [game-icons.net](https://game-icons.net)의 아이콘을 사용합니다.
+아이템 아이콘은 [game-icons.net](https://game-icons.net)의 아이콘을 사용합니다.
 
 - 라이선스: [Creative Commons Attribution 3.0 (CC BY 3.0)](https://creativecommons.org/licenses/by/3.0/)
 - 원본 저장소: <https://github.com/game-icons/icons>
@@ -33,5 +33,20 @@
 | `item_drop_earrings` | 귀고리 · 물방울 귀고리 | [drop-earrings](https://game-icons.net/1x1/delapouite/drop-earrings.html) | Delapouite |
 | `item_pearl_earring` | 귀고리 · 진주 귀고리 | [pearl-earring](https://game-icons.net/1x1/delapouite/pearl-earring.html) | Delapouite |
 | `item_crystal_earrings` | 귀고리 · 수정 귀고리 | [crystal-earrings](https://game-icons.net/1x1/delapouite/crystal-earrings.html) | Delapouite |
-| `ic_gold` | 골드 | [two-coins](https://game-icons.net/1x1/delapouite/two-coins.html) | Delapouite |
-| `ic_loot_chest` | 드롭 상자 | [chest](https://game-icons.net/1x1/delapouite/chest.html) | Delapouite |
+| `ic_loot_chest` | 아이콘이 없는 아이템의 대체 아이콘 | [chest](https://game-icons.net/1x1/delapouite/chest.html) | Delapouite |
+
+## 픽셀 아트 — 프로젝트 자체 제작
+
+캐릭터와 상자·코인 아이콘은 이 프로젝트에서 직접 그린 픽셀 아트입니다. 외부 에셋 없이
+[`tools/pixel_sprites.py`](tools/pixel_sprites.py)가 픽셀 하나하나를 코드로 찍어 만들며, 프로젝트와 같은 조건으로 씁니다.
+
+![픽셀 아트: 칭호 6단계, 달리기 4프레임, 상자, 코인](docs/images/pixel_art.png)
+
+| 리소스 (`res/drawable-nodpi`) | 앱에서의 용도 |
+| --- | --- |
+| `pixel_tier0` ~ `pixel_tier5` | 칭호 6단계 캐릭터(32×32): 견습 러너 · 초보 모험가 · 숙련 전사 · 베테랑 기사 · 영웅 · 전설의 질주자 |
+| `pixel_run_t0_f0` ~ `pixel_run_t5_f3` | 러닝 화면의 달리기 애니메이션(단계마다 4프레임) |
+| `pixel_chest` | 드롭 배너·러닝 통계의 상자(16×16) |
+| `pixel_coin` | 골드(16×16, 앱 전체) |
+
+다시 만들기: `python3 tools/pixel_sprites.py` (Pillow 필요)

@@ -43,8 +43,7 @@ ICONS = [
     ("item_drop_earrings", "delapouite/drop-earrings", "귀고리 · 물방울 귀고리"),
     ("item_pearl_earring", "delapouite/pearl-earring", "귀고리 · 진주 귀고리"),
     ("item_crystal_earrings", "delapouite/crystal-earrings", "귀고리 · 수정 귀고리"),
-    ("ic_gold", "delapouite/two-coins", "골드"),
-    ("ic_loot_chest", "delapouite/chest", "드롭 상자"),
+    ("ic_loot_chest", "delapouite/chest", "아이콘이 없는 아이템의 대체 아이콘"),
 ]
 
 AUTHORS = {"lorc": "Lorc", "delapouite": "Delapouite"}
@@ -120,17 +119,29 @@ def main() -> int:
         print(f"FAIL {name:26s} <- {source}: {err}", file=sys.stderr)
 
     if args.credits:
+        others = other_sections(args.credits)
         with open(args.credits, "w", encoding="utf-8") as f:
             f.write(CREDITS_HEADER)
             f.write("\n".join(rows) + "\n")
+            f.write(others)
     return 1 if failed else 0
+
+
+def other_sections(path: str) -> str:
+    """출처 파일에서 game-icons 절이 아닌 다른 절(## ...)은 다시 써도 그대로 남긴다."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            parts = f.read().split("\n## ")
+    except FileNotFoundError:
+        return ""
+    return "".join("\n## " + p for p in parts[1:] if not p.startswith("아이콘 — game-icons.net"))
 
 
 CREDITS_HEADER = """# 에셋 출처 (Credits)
 
 ## 아이콘 — game-icons.net
 
-아이템·골드 아이콘은 [game-icons.net](https://game-icons.net)의 아이콘을 사용합니다.
+아이템 아이콘은 [game-icons.net](https://game-icons.net)의 아이콘을 사용합니다.
 
 - 라이선스: [Creative Commons Attribution 3.0 (CC BY 3.0)](https://creativecommons.org/licenses/by/3.0/)
 - 원본 저장소: <https://github.com/game-icons/icons>

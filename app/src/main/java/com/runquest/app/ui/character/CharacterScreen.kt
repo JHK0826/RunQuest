@@ -43,11 +43,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.runquest.app.domain.BodyProfile
+import com.runquest.app.domain.CharacterTier
 import com.runquest.app.domain.ExperienceCalculator
 import com.runquest.app.domain.Formatters
 import com.runquest.app.domain.LevelSystem
 import com.runquest.app.ui.AppViewModelFactory
 import com.runquest.app.domain.EquipmentSlot
+import com.runquest.app.ui.components.CharacterSprite
 import com.runquest.app.ui.components.EmptySlotIcon
 import com.runquest.app.ui.components.GoldIcon
 import com.runquest.app.ui.components.ItemIcon
@@ -99,12 +101,12 @@ fun CharacterScreen(
         SectionCard {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
-                    Modifier.size(120.dp).background(
+                    Modifier.size(144.dp).background(
                         Brush.radialGradient(listOf(MaterialTheme.colorScheme.primaryContainer, Color.Transparent)),
                         CircleShape,
                     ),
                     contentAlignment = Alignment.Center,
-                ) { Text(s.tier.emoji, fontSize = 64.sp) }
+                ) { CharacterSprite(s.levelInfo.level, size = 128.dp, contentDescription = "${s.tier.title} 캐릭터") }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(s.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     IconButton(onClick = { editing = true }) { Icon(Icons.Default.Edit, "이름 변경", Modifier.size(18.dp)) }
@@ -113,9 +115,7 @@ fun CharacterScreen(
                 Text("누적 경험치 ${s.totalXp} XP", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             XpBar(s.levelInfo)
-            nextTierHint(s.levelInfo.level)?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            LevelSystem.nextTier(s.levelInfo.level)?.let { NextTierHint(it) }
         }
 
         StatusCard(s)
@@ -198,9 +198,25 @@ fun CharacterScreen(
     }
 }
 
-private fun nextTierHint(level: Int): String? {
-    val next = LevelSystem.tiers.firstOrNull { it.minLevel > level } ?: return null
-    return "Lv.${next.minLevel} 에 '${next.title}' ${next.emoji} 로 진화합니다"
+/** 다음 칭호와 그때의 모습 미리보기 */
+@Composable
+private fun NextTierHint(next: CharacterTier) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        CharacterSprite(next.minLevel, size = 32.dp)
+        Text(
+            "  Lv.${next.minLevel}에 '${next.title}'${withRo(next.title)} 진화합니다",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 조사 '(으)로': 받침이 없거나 ㄹ 받침이면 "로", 그 밖의 받침이면 "으로" */
+internal fun withRo(word: String): String {
+    val last = word.lastOrNull() ?: return "로"
+    if (last !in '가'..'힣') return "로"
+    val final = (last - '가') % 28
+    return if (final == 0 || final == 8) "로" else "으로"
 }
 
 @Composable
