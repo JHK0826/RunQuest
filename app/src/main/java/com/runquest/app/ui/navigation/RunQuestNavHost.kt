@@ -24,7 +24,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.runquest.app.ui.account.AccountScreen
+import com.runquest.app.ui.character.CharacterCreationScreen
 import com.runquest.app.ui.character.CharacterScreen
+import com.runquest.app.ui.character.EditLookScreen
+import com.runquest.app.ui.character.HeroSelectScreen
 import com.runquest.app.ui.history.HistoryScreen
 import com.runquest.app.ui.history.RunDetailScreen
 import com.runquest.app.ui.inventory.InventoryScreen
@@ -45,6 +48,9 @@ private const val RUN_DETAIL = "history/{runId}"
 private const val ACCOUNT = "account"
 private const val SETTINGS = "settings"
 private const val PRIVACY = "privacy"
+private const val HEROES = "heroes"
+private const val HERO_NEW = "heroes/new"
+private const val HERO_LOOK = "heroes/look"
 
 @Composable
 fun RunQuestNavHost() {
@@ -83,8 +89,21 @@ fun RunQuestNavHost() {
                     onOpenInventory = { navigateToTab(Tab.INVENTORY) },
                     onOpenAccount = { navController.navigate(ACCOUNT) },
                     onOpenSettings = { navController.navigate(SETTINGS) },
+                    onOpenHeroes = { navController.navigate(HEROES) },
+                    onEditLook = { navController.navigate(HERO_LOOK) },
                 )
             }
+            composable(HEROES) {
+                HeroSelectScreen(onBack = { navController.popBackStack() }, onCreate = { navController.navigate(HERO_NEW) })
+            }
+            composable(HERO_NEW) {
+                CharacterCreationScreen(
+                    first = false,
+                    onDone = { navController.popBackStack(Tab.CHARACTER.route, inclusive = false) },
+                    onCancel = { navController.popBackStack() },
+                )
+            }
+            composable(HERO_LOOK) { EditLookScreen(onDone = { navController.popBackStack() }) }
             composable(SETTINGS) {
                 SettingsScreen(onBack = { navController.popBackStack() }, onOpenPrivacyPolicy = { navController.navigate(PRIVACY) })
             }

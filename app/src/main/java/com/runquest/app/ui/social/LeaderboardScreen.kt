@@ -55,7 +55,7 @@ fun LeaderboardScreen(viewModel: LeaderboardViewModel = viewModel(factory = AppV
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column {
-                    Text("🏁 주간 거리 랭킹", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("🏁 ${s.cls.label} 주간 거리 랭킹", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text("${s.weekKey} · 매주 월요일 초기화", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = viewModel::refresh, enabled = !s.loading) { Icon(Icons.Default.Refresh, "새로고침") }
@@ -65,6 +65,18 @@ fun LeaderboardScreen(viewModel: LeaderboardViewModel = viewModel(factory = AppV
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LeaderboardMode.entries.forEach { mode ->
                     FilterChip(selected = s.mode == mode, onClick = { viewModel.setMode(mode) }, label = { Text(mode.label) })
+                }
+            }
+        }
+        item {
+            // 직업별 랭킹: 그 직업 캐릭터로 달린 거리만 모은다
+            Column {
+                com.runquest.app.domain.CharacterClass.entries.chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { c ->
+                            FilterChip(selected = s.cls == c, onClick = { viewModel.setClass(c) }, label = { Text(c.label) }, modifier = Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }
@@ -83,7 +95,7 @@ fun LeaderboardScreen(viewModel: LeaderboardViewModel = viewModel(factory = AppV
         s.me?.let { (me, rank) ->
             item {
                 SectionCard {
-                    Text("내 기록 (전체 ${rank}위)", style = MaterialTheme.typography.labelLarge, color = Gold)
+                    Text("내 ${s.cls.label} 기록 (${rank}위)", style = MaterialTheme.typography.labelLarge, color = Gold)
                     Text("${Formatters.km(me.distanceMeters)} km · ${me.runCount}회", fontWeight = FontWeight.Bold)
                 }
             }

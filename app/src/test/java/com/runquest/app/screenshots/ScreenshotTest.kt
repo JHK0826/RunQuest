@@ -42,7 +42,11 @@ import com.runquest.app.ui.account.AccountSetupScreen
 import com.runquest.app.ui.account.LoginScreen
 import com.runquest.app.ui.account.PrivacyChoice
 import com.runquest.app.ui.account.SessionState
+import com.runquest.app.ui.character.CharacterCreationScreen
 import com.runquest.app.ui.character.CharacterScreen
+import com.runquest.app.ui.character.HeroSelectScreen
+import com.runquest.app.domain.Appearance
+import com.runquest.app.domain.CharacterClass
 import com.runquest.app.ui.history.HistoryScreen
 import com.runquest.app.ui.history.RunDetailScreen
 import com.runquest.app.ui.inventory.InventoryScreen
@@ -113,8 +117,11 @@ class ScreenshotTest {
         // 언제 찍어도 '지금'이 현지 오후 2시가 되는 시간대로 맞춰, 오늘 아침·점심 러닝이 항상 오늘이 되게 한다
         TimeZone.setDefault(TimeZone.getTimeZone(zoneWhereNowIs(14)))
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-        c.characterRepository.rename("바람의러너")
-        c.characterRepository.updateProfile(BodyProfile(172.0, 64.0, 2001, Sex.MALE))
+        // 첫 캐릭터: 궁수 (신체 정보는 계정 공통)
+        c.characterRepository.createHero(
+            "바람의러너", CharacterClass.ARCHER, Appearance(skin = 1, face = 2, hairStyle = 0, hairColor = 1, outfit = 0),
+            BodyProfile(172.0, 64.0, 2001, Sex.MALE),
+        )
         val zone = ZoneId.systemDefault()
         sampleRuns(LocalDate.now(zone)).forEachIndexed { i, (startAt, km, paceSec) ->
             val active = (km * paceSec * 1000).toLong()
@@ -230,6 +237,23 @@ class ScreenshotTest {
     @Test
     @Config(qualifiers = "w411dp-h1300dp-xxhdpi")
     fun characterDark() = shotWhenShown("06_character_dark", "스테이터스", dark = true) { CharacterScreen() }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1500dp-xxhdpi")
+    fun characterCreation() = shot("15_character_creation") {
+        CharacterCreationScreen(first = true, onDone = {})
+    }
+
+    @Test
+    fun heroSelect() {
+        runBlocking {
+            // 두 번째 캐릭터(마법사, 1레벨부터)를 만든 뒤 원래 궁수로 돌아온다
+            val archer = c.characterRepository.activeHero()!!.id
+            c.characterRepository.createHero("별빛", CharacterClass.MAGE, Appearance(skin = 0, face = 1, hairStyle = 3, hairColor = 5, outfit = 1))
+            c.characterRepository.switchHero(archer)
+        }
+        shotWhenShown("16_hero_select", "별빛") { HeroSelectScreen(onBack = {}, onCreate = {}) }
+    }
 
     @Test
     fun quests() = shot("07_quests") { QuestScreen() }

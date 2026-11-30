@@ -44,12 +44,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.runquest.app.domain.BodyProfile
 import com.runquest.app.domain.CharacterTier
+import com.runquest.app.domain.StatType
+import com.runquest.app.data.db.HeroEntity
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.HorizontalDivider
 import com.runquest.app.domain.ExperienceCalculator
 import com.runquest.app.domain.Formatters
 import com.runquest.app.domain.LevelSystem
 import com.runquest.app.ui.AppViewModelFactory
 import com.runquest.app.domain.EquipmentSlot
-import com.runquest.app.ui.components.CharacterSprite
+import com.runquest.app.ui.components.HeroSprite
 import com.runquest.app.ui.components.EmptySlotIcon
 import com.runquest.app.ui.components.GoldIcon
 import com.runquest.app.ui.components.ItemIcon
@@ -73,6 +78,8 @@ fun CharacterScreen(
     onOpenInventory: () -> Unit = {},
     onOpenAccount: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    onOpenHeroes: () -> Unit = {},
+    onEditLook: () -> Unit = {},
     viewModel: CharacterViewModel = viewModel(factory = AppViewModelFactory.instance),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -88,6 +95,10 @@ fun CharacterScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onOpenHeroes) {
+                Icon(Icons.Default.People, null, Modifier.size(20.dp))
+                Text("  캐릭터 (${s.heroCount})")
+            }
             TextButton(onClick = onOpenSettings) {
                 Icon(Icons.Default.Settings, null, Modifier.size(20.dp))
                 Text("  설정")
@@ -106,19 +117,25 @@ fun CharacterScreen(
                         CircleShape,
                     ),
                     contentAlignment = Alignment.Center,
-                ) { CharacterSprite(s.levelInfo.level, size = 128.dp, contentDescription = "${s.tier.title} 캐릭터") }
+                ) { HeroSprite(s.hero.look, size = 128.dp, contentDescription = "${s.hero.title} 캐릭터") }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(s.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     IconButton(onClick = { editing = true }) { Icon(Icons.Default.Edit, "이름 변경", Modifier.size(18.dp)) }
                 }
-                Text("Lv.${s.levelInfo.level} · ${s.tier.title}", color = Gold, fontWeight = FontWeight.SemiBold)
+                Text("Lv.${s.levelInfo.level} · ${s.hero.title}", color = Gold, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "${s.hero.cls.label} · 주 스탯 ${s.hero.cls.primary.label} · 부 스탯 ${s.hero.cls.secondary.label}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Text("누적 경험치 ${s.totalXp} XP", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             XpBar(s.levelInfo)
-            LevelSystem.nextTier(s.levelInfo.level)?.let { NextTierHint(it) }
+            LevelSystem.nextTier(s.levelInfo.level)?.let { NextTierHint(s.hero, it) }
+            OutlinedButton(onClick = onEditLook, modifier = Modifier.fillMaxWidth()) { Text("외형 바꾸기") }
         }
 
         StatusCard(s)
+        DetailCard(s)
         EquipmentCard(s, onOpenInventory)
         BodyCard(s.profile, onEdit = { editingProfile = true })
 
@@ -200,11 +217,12 @@ fun CharacterScreen(
 
 /** 다음 칭호와 그때의 모습 미리보기 */
 @Composable
-private fun NextTierHint(next: CharacterTier) {
+private fun NextTierHint(hero: HeroEntity, next: CharacterTier) {
+    val title = next.title(hero.cls)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        CharacterSprite(next.minLevel, size = 32.dp)
+        HeroSprite(hero.look.copy(tier = LevelSystem.tiers.indexOf(next)), size = 32.dp)
         Text(
-            "  Lv.${next.minLevel}에 '${next.title}'${withRo(next.title)} 진화합니다",
+            "  Lv.${next.minLevel}에 '$title'${withRo(title)} 진화합니다",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -221,6 +239,7 @@ internal fun withRo(word: String): String {
 
 @Composable
 private fun StatusCard(s: CharacterUiState) {
+    val cls = s.hero.cls
     SectionCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("스테이터스", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -231,28 +250,66 @@ private fun StatusCard(s: CharacterUiState) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
             Text("⚔️ 전투력 ", style = MaterialTheme.typography.titleMedium)
-            Text("${"%,d".format(s.totalStats.combatPower)}", fontSize = 32.sp, fontWeight = FontWeight.Black)
+            Text("%,d".format(s.combat.combatPower), fontSize = 32.sp, fontWeight = FontWeight.Black)
         }
         val total = s.totalStats
-        val max = maxOf(50, total.strength, total.endurance, total.agility, total.willpower)
-        StatBar("💪 힘", s.stats.strength, s.equipmentBonus.strength, max, "누적 거리")
-        StatBar("❤️ 지구력", s.stats.endurance, s.equipmentBonus.endurance, max, "최장 거리")
-        StatBar("⚡ 민첩", s.stats.agility, s.equipmentBonus.agility, max, "최고 페이스")
-        StatBar("🔥 의지", s.stats.willpower, s.equipmentBonus.willpower, max, "연속 일수·횟수")
+        val max = maxOf(50, StatType.entries.maxOf { total[it] })
+        StatType.entries.forEach { type ->
+            val role = when (type) {
+                cls.primary -> "주 스탯"
+                cls.secondary -> "부 스탯"
+                else -> null
+            }
+            StatBar(type.label, s.stats[type], s.equipmentBonus[type], max, role)
+        }
         Text(
-            "막대: 기본 능력치(보라) + 장비 보너스(초록). 전투력 = 힘×4 + 지구력×3 + 민첩×3 + 의지×2",
+            "막대: 기본 능력치(보라) + 장비 보너스(초록). 레벨마다 주 스탯 +3, 부 스탯 +1, 지구력 +1.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
 
+/** 세부 스테이터스와 패시브 스킬 */
 @Composable
-private fun StatBar(label: String, base: Int, bonus: Int, max: Int, source: String) {
+private fun DetailCard(s: CharacterUiState) {
+    val c = s.combat
+    val passive = s.hero.cls.passive
+    SectionCard {
+        Text("세부 스테이터스", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        val rows = listOf(
+            "공격력" to "%,d".format(c.attack),
+            "방어력" to "%,d".format(c.defense),
+            "체력" to "%,d".format(c.health),
+            "치명타 확률" to percent(c.critRate),
+            "치명타 피해" to percent(c.critDamage),
+            "회피율" to percent(c.evasion),
+        )
+        rows.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                pair.forEach { (label, value) -> StatItem(value, label, Modifier.weight(1f), valueSize = 20) }
+            }
+        }
+        HorizontalDivider()
+        Text("패시브 「${passive.name}」 ${passive.description}", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+        Text(
+            "공격력 = ${s.hero.cls.primary.label}×4 + ${s.hero.cls.secondary.label}, 방어력 = 지구력×2 + 힘, 체력 = 100 + 지구력×10 + 레벨×20, " +
+                "치명타 확률 = 민첩×0.2%(최대 50%), 치명타 피해 = 150% + 힘×0.5%, 회피율 = 민첩×0.1%(최대 30%).\n" +
+                "전투력 = 공격력 × 치명타 기대 배율 + 방어력×2 + 체력÷10",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private fun percent(v: Double) = String.format(Locale.US, "%.1f%%", v * 100)
+
+@Composable
+private fun StatBar(label: String, base: Int, bonus: Int, max: Int, role: String?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.width(96.dp)) {
-            Text(label, fontWeight = FontWeight.Medium)
-            Text(source, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(label, fontWeight = if (role != null) FontWeight.Bold else FontWeight.Medium)
+            role?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
         }
         Box(
             Modifier.weight(1f).height(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),

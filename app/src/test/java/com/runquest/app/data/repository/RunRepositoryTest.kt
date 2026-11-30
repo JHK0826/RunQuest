@@ -3,6 +3,7 @@ package com.runquest.app.data.repository
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.runquest.app.data.RecordingCloudSync
 import com.runquest.app.data.TestData
+import com.runquest.app.data.addHero
 import com.runquest.app.data.db.AppDatabase
 import com.runquest.app.data.db.CharacterEntity
 import com.runquest.app.domain.BodyProfile
@@ -38,6 +39,7 @@ class RunRepositoryTest {
         db = TestData.inMemoryDb()
         cloud = RecordingCloudSync()
         repo = RunRepository(db, cloud) { zone }
+        kotlinx.coroutines.runBlocking { db.addHero() }
     }
 
     @After
@@ -81,7 +83,7 @@ class RunRepositoryTest {
         assertEquals("RARE", item.rarity)
 
         // 워밍업(30) + 스피드(50) 퀘스트 보상, 첫 러닝 업적
-        val character = db.characterDao().get()!!
+        val character = db.heroDao().getAll().single() // 경험치·골드는 러닝한 캐릭터에 쌓인다
         assertEquals(outcome.totalXpAfter, character.totalXp)
         assertEquals(260L + 80L, character.totalXp)
         assertEquals(35L, character.gold)

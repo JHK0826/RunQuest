@@ -70,11 +70,11 @@ class LootAndItemTest {
 
     @Test
     fun `랜덤 편차는 ±10퍼센트 이내`() {
-        val template = ItemCatalog.get("gem_necklace")!! // 의지 5
+        val template = ItemCatalog.get("gem_pendant")!! // 지력 4
         val random = Random(3)
         repeat(1_000) {
-            val w = ItemFactory.rollStats(template, Rarity.EPIC, 1, random).willpower // 기준 15
-            assertTrue(w in 13..17)
+            val v = ItemFactory.rollStats(template, Rarity.EPIC, 1, random).intelligence // 기준 12
+            assertTrue(v in 11..13)
         }
     }
 
@@ -139,7 +139,7 @@ class LootAndItemTest {
     }
 
     @Test
-    fun `장비 합계와 전투력`() {
+    fun `장비 합계`() {
         val items = listOf(
             item(equipped = true),
             item(equipped = true, templateId = "breastplate").copy(id = 2, rolledStats = CharacterStats(1, 6, 0, 0)),
@@ -147,7 +147,6 @@ class LootAndItemTest {
         )
         val bonus = Equipment.totalBonus(items)
         assertEquals(CharacterStats(11, 6, 5, 0), bonus)
-        assertEquals(11 * 4 + 6 * 3 + 5 * 3, bonus.combatPower)
         assertEquals(setOf(EquipmentSlot.WEAPON, EquipmentSlot.ARMOR), Equipment.bySlot(items).keys)
         assertEquals(CharacterStats(21, 16, 15, 10), CharacterStats(10, 10, 10, 10) + bonus)
     }

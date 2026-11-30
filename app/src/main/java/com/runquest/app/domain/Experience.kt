@@ -64,8 +64,10 @@ data class LevelInfo(
     val progress: Float get() = if (isMaxLevel) 1f else (xpIntoLevel.toFloat() / xpForNextLevel).coerceIn(0f, 1f)
 }
 
-/** 캐릭터 칭호 단계. 단계마다 모습이 바뀐다 (픽셀 아트: ui/components/PixelSprites.kt) */
-data class CharacterTier(val minLevel: Int, val title: String)
+/** 칭호 단계. 칭호 = 단계 + 직업 (예: 숙련 마법사). 단계마다 캐릭터 복장이 좋아진다. */
+data class CharacterTier(val minLevel: Int, val rank: String) {
+    fun title(cls: CharacterClass): String = "$rank ${cls.label}"
+}
 
 /**
  * 레벨 n → n+1 에 필요한 경험치 = 100 + 50 × (n - 1).
@@ -94,17 +96,17 @@ object LevelSystem {
     }
 
     val tiers: List<CharacterTier> = listOf(
-        CharacterTier(1, "견습 러너"),
-        CharacterTier(5, "초보 모험가"),
-        CharacterTier(10, "숙련 전사"),
-        CharacterTier(20, "베테랑 기사"),
+        CharacterTier(1, "견습"),
+        CharacterTier(5, "초보"),
+        CharacterTier(10, "숙련"),
+        CharacterTier(20, "베테랑"),
         CharacterTier(35, "영웅"),
-        CharacterTier(50, "전설의 질주자"),
+        CharacterTier(50, "전설의"),
     )
 
     fun tierFor(level: Int): CharacterTier = tiers.last { level >= it.minLevel }
 
-    /** 칭호 단계 번호 (0 = 견습 러너) */
+    /** 칭호 단계 번호 (0 = 견습) */
     fun tierIndex(level: Int): Int = tiers.indexOfLast { level >= it.minLevel }.coerceAtLeast(0)
 
     /** 다음 칭호. 마지막 단계면 null */

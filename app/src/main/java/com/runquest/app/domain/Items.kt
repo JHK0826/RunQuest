@@ -48,14 +48,14 @@ data class ItemTemplate(
 )
 
 object ItemCatalog {
-    private fun t(id: String, name: String, slot: EquipmentSlot, str: Int = 0, end: Int = 0, agi: Int = 0, wil: Int = 0) =
-        ItemTemplate(id, name, slot, iconKey = id, baseStats = CharacterStats(str, end, agi, wil))
+    private fun t(id: String, name: String, slot: EquipmentSlot, str: Int = 0, end: Int = 0, agi: Int = 0, wil: Int = 0, int: Int = 0) =
+        ItemTemplate(id, name, slot, iconKey = id, baseStats = CharacterStats(str, end, agi, wil, int))
 
     val all: List<ItemTemplate> = listOf(
         t("broadsword", "장검", EquipmentSlot.WEAPON, str = 4, agi = 1),
         t("battle_axe", "도끼", EquipmentSlot.WEAPON, str = 5, end = 1),
         t("plain_dagger", "단검", EquipmentSlot.WEAPON, str = 1, agi = 4),
-        t("wizard_staff", "지팡이", EquipmentSlot.WEAPON, end = 1, wil = 4),
+        t("wizard_staff", "지팡이", EquipmentSlot.WEAPON, int = 4, wil = 1),
         t("bow_arrow", "활", EquipmentSlot.WEAPON, str = 2, agi = 3),
         t("spiked_mace", "메이스", EquipmentSlot.WEAPON, str = 4, end = 2),
         t("breastplate", "흉갑", EquipmentSlot.ARMOR, str = 1, end = 5),
@@ -68,11 +68,11 @@ object ItemCatalog {
         t("gauntlet", "건틀릿", EquipmentSlot.GLOVES, str = 3, end = 2),
         t("primitive_necklace", "목걸이", EquipmentSlot.NECKLACE, str = 1, wil = 3),
         t("heart_necklace", "하트 목걸이", EquipmentSlot.NECKLACE, end = 2, wil = 3),
-        t("gem_pendant", "펜던트", EquipmentSlot.NECKLACE, agi = 1, wil = 4),
-        t("gem_necklace", "부적", EquipmentSlot.NECKLACE, wil = 5),
+        t("gem_pendant", "펜던트", EquipmentSlot.NECKLACE, agi = 1, int = 4),
+        t("gem_necklace", "부적", EquipmentSlot.NECKLACE, int = 2, wil = 3),
         t("earrings", "귀고리", EquipmentSlot.EARRING, agi = 2, wil = 2),
         t("drop_earrings", "물방울 귀고리", EquipmentSlot.EARRING, agi = 1, wil = 3),
-        t("pearl_earring", "진주 귀고리", EquipmentSlot.EARRING, end = 1, wil = 3),
+        t("pearl_earring", "진주 귀고리", EquipmentSlot.EARRING, end = 1, int = 3),
         t("crystal_earrings", "수정 귀고리", EquipmentSlot.EARRING, agi = 3, wil = 2),
     )
 
@@ -159,7 +159,7 @@ object ItemFactory {
             return v.roundToInt().coerceAtLeast(1)
         }
         val b = template.baseStats
-        return CharacterStats(roll(b.strength), roll(b.endurance), roll(b.agility), roll(b.willpower))
+        return CharacterStats(roll(b.strength), roll(b.endurance), roll(b.agility), roll(b.willpower), roll(b.intelligence))
     }
 }
 
@@ -183,7 +183,7 @@ object Enhancement {
         if (level <= 0) return stats
         val f = 1 + 0.1 * level
         fun up(v: Int) = (v * f).roundToInt()
-        return CharacterStats(up(stats.strength), up(stats.endurance), up(stats.agility), up(stats.willpower))
+        return CharacterStats(up(stats.strength), up(stats.endurance), up(stats.agility), up(stats.willpower), up(stats.intelligence))
     }
 
     /**

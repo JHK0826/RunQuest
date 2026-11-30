@@ -2,7 +2,6 @@ package com.runquest.app.data.repository
 
 import androidx.room.withTransaction
 import com.runquest.app.data.db.AppDatabase
-import com.runquest.app.data.db.CharacterEntity
 import com.runquest.app.data.sync.CloudSync
 import com.runquest.app.data.sync.NoOpCloudSync
 import com.runquest.app.domain.EnhanceResult
@@ -19,9 +18,12 @@ class ItemRepository(
     private val random: Random = Random.Default,
 ) {
     private val itemDao = db.itemDao()
-    private val characterDao = db.characterDao()
+    private val heroDao = db.heroDao()
+    private val active = ActiveHeroSource(db)
 
-    fun observeItems(): Flow<List<Item>> = itemDao.observeAll().map { list -> list.map { it.toItem() } }
+    /** 지금 캐릭터의 아이템 */
+    fun observeItems(): Flow<List<Item>> =
+        active.follow(emptyList()) { heroId -> itemDao.observeByHero(heroId).map { list -> list.map { it.toItem() } } }
 
     fun observeItemsFromRun(runId: Long): Flow<List<Item>> =
         itemDao.observeByRun(runId).map { list -> list.map { it.toItem() } }
@@ -31,7 +33,8 @@ class ItemRepository(
         val changed = db.withTransaction {
             val target = itemDao.get(id) ?: return@withTransaction emptyList()
             val slot = target.toItem().slot ?: return@withTransaction emptyList()
-            val sameSlot = itemDao.getEquipped().filter { it.id != id && it.toItem().slot == slot }.map { it.id }
+            val heroId = target.heroId ?: return@withTransaction emptyList()
+            val sameSlot = itemDao.getEquippedByHero(heroId).filter { it.id != id && it.toItem().slot == slot }.map { it.id }
             if (sameSlot.isNotEmpty()) itemDao.unequip(sameSlot)
             itemDao.update(target.copy(equipped = true))
             sameSlot + id
@@ -49,10 +52,10 @@ class ItemRepository(
         val (price, uuid) = db.withTransaction {
             val entity = itemDao.get(id) ?: return@withTransaction 0 to null
             if (entity.equipped) return@withTransaction 0 to null
+            val hero = entity.heroId?.let { heroDao.get(it) } ?: return@withTransaction 0 to null
             val price = entity.toItem().sellPrice
             itemDao.delete(id)
-            val character = characterDao.get() ?: CharacterEntity()
-            characterDao.upsert(character.copy(gold = character.gold + price))
+            heroDao.update(hero.copy(gold = hero.gold + price))
             price to entity.uuid
         }
         uuid?.let { cloudSync.itemDeleted(it) }
@@ -70,12 +73,12 @@ class ItemRepository(
         val entity = itemDao.get(id) ?: return@withTransaction EnhanceResult.FAILURE
         val item = entity.toItem()
         if (item.isMaxEnhanced) return@withTransaction EnhanceResult.MAX_LEVEL
-        val character = characterDao.get() ?: CharacterEntity()
+        val hero = entity.heroId?.let { heroDao.get(it) } ?: return@withTransaction EnhanceResult.FAILURE
         val cost = item.enhanceCost
-        if (character.gold < cost) return@withTransaction EnhanceResult.NOT_ENOUGH_GOLD
+        if (hero.gold < cost) return@withTransaction EnhanceResult.NOT_ENOUGH_GOLD
 
         val result = Enhancement.attempt(item, random)
-        characterDao.upsert(character.copy(gold = character.gold - cost))
+        heroDao.update(hero.copy(gold = hero.gold - cost))
         if (result == EnhanceResult.SUCCESS) itemDao.update(entity.copy(enhanceLevel = entity.enhanceLevel + 1))
         result
     }

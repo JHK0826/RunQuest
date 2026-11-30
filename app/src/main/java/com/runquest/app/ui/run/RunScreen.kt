@@ -80,7 +80,7 @@ import com.runquest.app.ui.components.PixelImage
 import com.runquest.app.ui.components.PixelSprites
 import com.runquest.app.ui.components.ProfileDialog
 import com.runquest.app.ui.components.RarityIcon
-import com.runquest.app.ui.components.RunningCharacter
+import com.runquest.app.ui.components.RunningHero
 import com.runquest.app.ui.components.color
 import com.runquest.app.ui.components.MapCamera
 import com.runquest.app.ui.components.RouteMap
@@ -150,13 +150,16 @@ fun RunScreen(viewModel: RunViewModel = viewModel(factory = AppViewModelFactory.
                 onUserPan = { followMap = false },
             )
             // 내 캐릭터: 달리는 동안 걸음 속도에 맞춰 달리고, 대기·일시정지 중에는 서 있다
-            RunningCharacter(
-                level = state.levelInfo.level,
-                running = tracking.status == TrackingStatus.RUNNING,
-                size = 72.dp,
-                stepsPerMinute = tracking.cadenceSpm,
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 4.dp),
-            )
+            state.look?.let { look ->
+                RunningHero(
+                    look = look,
+                    running = tracking.status == TrackingStatus.RUNNING,
+                    size = 72.dp,
+                    stepsPerMinute = tracking.cadenceSpm,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 4.dp),
+                    contentDescription = "내 캐릭터",
+                )
+            }
             if (!followMap) {
                 SmallFloatingActionButton(
                     onClick = { followMap = true },

@@ -10,6 +10,7 @@ import com.runquest.app.RunQuestApplication
 import com.runquest.app.ui.account.AccountViewModel
 import com.runquest.app.ui.account.SessionViewModel
 import com.runquest.app.ui.character.CharacterViewModel
+import com.runquest.app.ui.character.HeroViewModel
 import com.runquest.app.ui.settings.SettingsViewModel
 import com.runquest.app.ui.social.LeaderboardViewModel
 import com.runquest.app.ui.history.HistoryViewModel
@@ -40,12 +41,13 @@ object AppViewModelFactory {
             val c = container()
             AccountViewModel(c.authRepository, c.firebase, c.accountPrefs, c.localDataStore)
         }
-        initializer { LeaderboardViewModel(container().authRepository, container().firebase, container().appSettings) }
+        initializer { LeaderboardViewModel(container().authRepository, container().firebase, container().appSettings, container().characterRepository) }
         initializer {
             val app = this[APPLICATION_KEY] as RunQuestApplication
             val c = app.container
             SettingsViewModel(app, c.appSettings, c.stepCounter, c.firebase, c.authRepository)
         }
         initializer { QuestViewModel(container().characterRepository, container().runRepository) }
+        initializer { HeroViewModel(container().characterRepository, container().trackingController) }
     }
 }

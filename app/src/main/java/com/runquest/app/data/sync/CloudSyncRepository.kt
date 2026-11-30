@@ -40,10 +40,12 @@ class CloudSyncRepository(
             .aggregate(AggregateField.count(), distanceSum)
             .get(AggregateSource.SERVER).await()
         val itemCount = firestore.userCollection(uid, FirestorePaths.ITEMS).count().get(AggregateSource.SERVER).await().count
-        val xp = character?.totalXp ?: 0L
+        val heroes = firestore.userCollection(uid, FirestorePaths.HEROES).get().await().documents.mapNotNull { it.data }.map(FirestoreMappers::mapToHero)
+        // 캐릭터별 경험치의 합 (v0.3 이하 계정은 단일 캐릭터 값)
+        val xp = heroes.sumOf { it.totalXp } + (character?.totalXp ?: 0L)
         val summary = DataSummary(
             totalXp = xp,
-            level = LevelSystem.levelInfo(xp).level,
+            level = heroes.maxOfOrNull { it.level } ?: LevelSystem.levelInfo(xp).level,
             runCount = runsAgg.count.toInt(),
             totalDistanceMeters = runsAgg.getDouble(distanceSum) ?: 0.0,
             itemCount = itemCount.toInt(),
@@ -68,8 +70,11 @@ class CloudSyncRepository(
                 )
             }
         }
-        snapshot.items.forEach { i ->
-            writes += { b -> b.set(firestore.userCollection(uid, FirestorePaths.ITEMS).document(i.uuid), FirestoreMappers.itemToMap(i)) }
+        snapshot.items.forEach { (i, heroUuid) ->
+            writes += { b -> b.set(firestore.userCollection(uid, FirestorePaths.ITEMS).document(i.uuid), FirestoreMappers.itemToMap(i, heroUuid)) }
+        }
+        snapshot.heroes.forEach { h ->
+            writes += { b -> b.set(firestore.userCollection(uid, FirestorePaths.HEROES).document(h.uuid), FirestoreMappers.heroToMap(h)) }
         }
         snapshot.quests.forEach { q ->
             writes += { b -> b.set(firestore.userCollection(uid, FirestorePaths.QUESTS).document(FirestoreMappers.questDocId(q)), FirestoreMappers.questToMap(q)) }
@@ -82,7 +87,7 @@ class CloudSyncRepository(
                 b.set(
                     firestore.user(uid),
                     mapOf(
-                        "character" to FirestoreMappers.characterToMap(c, includeBody = privacy.uploadBodyInfo),
+                        "character" to FirestoreMappers.characterToMap(c, includeBody = privacy.uploadBodyInfo, activeHeroUuid = snapshot.activeHeroUuid),
                         "privacy" to FirestoreMappers.privacyToMap(privacy),
                         "updatedAt" to System.currentTimeMillis(),
                     ),
@@ -101,7 +106,8 @@ class CloudSyncRepository(
     suspend fun downloadAll(uid: String) = network {
         val userDoc = firestore.user(uid).get().await()
         @Suppress("UNCHECKED_CAST")
-        val character = (userDoc.get("character") as? Map<String, Any?>)?.let(FirestoreMappers::mapToCharacter)
+        val characterMap = userDoc.get("character") as? Map<String, Any?>
+        val character = characterMap?.let(FirestoreMappers::mapToCharacter)
             ?.let { FirestoreMappers.mergeBodyInfo(it, local.character()) }
         // 계정에 저장된 개인정보 설정을 이 기기에도 적용한다
         val cloudPrivacy = userDoc.get("privacy") as? Map<*, *>
@@ -113,6 +119,8 @@ class CloudSyncRepository(
             items = docs(FirestorePaths.ITEMS).map(FirestoreMappers::mapToItem),
             quests = docs(FirestorePaths.QUESTS).map(FirestoreMappers::mapToQuest),
             achievements = docs(FirestorePaths.ACHIEVEMENTS).map(FirestoreMappers::mapToAchievement),
+            heroes = docs(FirestorePaths.HEROES).map(FirestoreMappers::mapToHero),
+            activeHeroUuid = characterMap?.get("activeHeroUuid") as? String,
         )
         local.replaceAll(snapshot)
     }

@@ -7,6 +7,7 @@ import com.runquest.app.data.repository.CharacterRepository
 import com.runquest.app.data.repository.RunRepository
 import com.runquest.app.data.settings.AppSettings
 import com.runquest.app.domain.BodyProfile
+import com.runquest.app.domain.HeroLook
 import com.runquest.app.domain.LevelInfo
 import com.runquest.app.domain.LevelSystem
 import com.runquest.app.domain.RewardOutcome
@@ -35,6 +36,8 @@ data class RunUiState(
     val saving: Boolean = false,
     /** 다음 러닝의 목표 (대기 화면에서 고른 값) */
     val goal: RunGoal? = null,
+    /** 지금 캐릭터의 그림 정보 (지도 위 달리기 캐릭터) */
+    val look: HeroLook? = null,
 )
 
 /** 러닝 종료 결과: 보상과 목표 달성 정도 */
@@ -70,11 +73,11 @@ class RunViewModel(
     val uiState: StateFlow<RunUiState> = combine(
         controller.state,
         preview,
-        characterRepository.observeCharacter(),
+        combine(characterRepository.observeCharacter(), characterRepository.observeActiveHero(), ::Pair),
         saving,
         settings.settings,
-    ) { tracking, p, character, s, prefs ->
-        RunUiState(tracking, p, LevelSystem.levelInfo(character.totalXp), character.toProfile(), s, prefs.lastGoal)
+    ) { tracking, p, (character, hero), s, prefs ->
+        RunUiState(tracking, p, LevelSystem.levelInfo(hero?.totalXp ?: 0), character.toProfile(), s, prefs.lastGoal, hero?.look)
     }
         // 처음부터 현재 러닝 상태로 시작한다. 빈 상태로 시작하면 러닝 중에 탭을 다시 열 때
         // 드롭 개수가 0 → N 으로 늘어난 것처럼 보여 마지막 획득 배너가 다시 뜬다.

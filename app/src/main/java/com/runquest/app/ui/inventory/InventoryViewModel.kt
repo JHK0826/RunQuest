@@ -42,17 +42,17 @@ class InventoryViewModel(
 
     val uiState: StateFlow<InventoryUiState> = combine(
         itemRepository.observeItems(),
-        characterRepository.observeCharacter(),
+        characterRepository.observeActiveHero(),
         filter,
         selectedId,
-    ) { items, character, f, sel ->
+    ) { items, hero, f, sel ->
         val sorted = items.sortedWith(compareByDescending<Item> { it.rarity.ordinal }.thenByDescending { it.acquiredAt }.thenByDescending { it.id })
         InventoryUiState(
             loaded = true,
             items = items,
             visible = if (f == null) sorted else sorted.filter { it.slot == f },
             filter = f,
-            gold = character.gold,
+            gold = hero?.gold ?: 0,
             selected = sel?.let { id -> items.firstOrNull { it.id == id } },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InventoryUiState())

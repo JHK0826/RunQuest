@@ -31,7 +31,7 @@ class QuestViewModel(
 ) : ViewModel() {
 
     val uiState: StateFlow<QuestUiState> = combine(
-        runRepository.observeRuns(),
+        runRepository.observeAllRuns(), // 퀘스트·업적은 계정 공통
         characterRepository.observeQuestCompletions(),
         characterRepository.observeAchievements(),
     ) { runs, completions, unlocked ->

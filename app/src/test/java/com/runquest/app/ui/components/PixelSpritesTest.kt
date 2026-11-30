@@ -3,6 +3,9 @@ package com.runquest.app.ui.components
 import android.graphics.BitmapFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.runquest.app.domain.Appearance
+import com.runquest.app.domain.CharacterClass
+import com.runquest.app.domain.HeroLook
 import com.runquest.app.domain.EquipmentSlot
 import com.runquest.app.domain.ItemCatalog
 import com.runquest.app.domain.ItemTiers
@@ -32,19 +35,14 @@ class PixelSpritesTest {
 
     @Test
     fun allPixelArtDecodesAtNativeSize() {
-        assertEquals(LevelSystem.tiers.size, PixelSprites.tierSprites.size)
-        assertEquals(LevelSystem.tiers.size, PixelSprites.runSprites.size)
-        PixelSprites.tierSprites.forEach { assertSprite(it, 32) }
-        PixelSprites.runSprites.forEach { frames ->
-            assertEquals(4, frames.size)
-            frames.forEach { assertSprite(it, 32) }
-        }
         assertSprite(PixelSprites.chest, 16)
         assertSprite(PixelSprites.coin, 16)
-        // 레벨 → 칭호 단계 그림
-        assertEquals(PixelSprites.tierSprites[0], PixelSprites.character(1))
-        assertEquals(PixelSprites.tierSprites[4], PixelSprites.character(35))
-        assertEquals(PixelSprites.runSprites[5], PixelSprites.runFrames(99))
+        // 캐릭터는 코드로 그린 32×32 비트맵 (같은 그림은 캐시에서 다시 쓴다)
+        val look = HeroLook(CharacterClass.MAGE, 4, Appearance(skin = 3, hairStyle = 3))
+        val bitmap = HeroBitmaps.get(look, 2)
+        assertEquals(32, bitmap.width)
+        assertEquals(32, bitmap.height)
+        assertTrue(bitmap === HeroBitmaps.get(look, 2))
 
         // 아이템: 템플릿 22종 × 착용 레벨 구간 5단계. 같은 아이템도 구간(재질)마다 그림이 다르다
         ItemCatalog.all.forEach { template ->
@@ -68,9 +66,9 @@ class PixelSpritesTest {
 
     @Test
     fun nextTierHintUsesRightParticle() {
-        val particles = LevelSystem.tiers.associate { it.title to withRo(it.title) }
-        assertEquals("으로", particles["영웅"])
-        assertEquals(listOf("로"), (particles - "영웅").values.distinct())
+        val particles = CharacterClass.entries.associate { it to withRo(LevelSystem.tiers[2].title(it)) }
+        assertEquals("으로", particles[CharacterClass.ROGUE]) // 숙련 도적으로
+        assertEquals(listOf("로"), (particles - CharacterClass.ROGUE).values.distinct())
         assertEquals("로", withRo("서울")) // ㄹ 받침
         assertEquals("로", withRo("Lv.5"))
     }

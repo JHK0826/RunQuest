@@ -112,13 +112,31 @@ class QuestAndRewardTest {
     }
 
     @Test
-    fun `캐릭터 능력치`() {
-        val stats = CharacterStats.from(PlayerRecords(totalDistanceMeters = 12_400.0, longestRunMeters = 5_000.0,
-            bestPaceSecPerKm = 330.0, longestStreakDays = 2, runCount = 4, level = 3))
-        assertEquals(10 + 12 + 3, stats.strength)
-        assertEquals(10 + 15 + 3, stats.endurance)
-        assertEquals(10 + 27 + 3, stats.agility)
-        assertEquals(10 + 6 + 4 + 3, stats.willpower)
+    fun `직업별 능력치 성장과 세부 스테이터스`() {
+        // 기본 4, 레벨마다 주 스탯 +3 · 부 스탯 +1 · 지구력 +1
+        assertEquals(CharacterStats(strength = 64, endurance = 24, agility = 24, willpower = 4, intelligence = 4),
+            ClassGrowth.baseStats(CharacterClass.KNIGHT, 20))
+        assertEquals(CharacterStats(strength = 4, endurance = 5, agility = 4, willpower = 5, intelligence = 7),
+            ClassGrowth.baseStats(CharacterClass.MAGE, 1))
+        assertEquals(CharacterStats(strength = 24, endurance = 24, agility = 64, willpower = 4, intelligence = 4),
+            ClassGrowth.baseStats(CharacterClass.ROGUE, 20))
+        // 기사 Lv.20: 공격력 64×4+24, 방어력 (24×2+64)×1.25(철벽), 체력 100+240+400
+        val knight = Combat.compute(CharacterClass.KNIGHT, 20, ClassGrowth.baseStats(CharacterClass.KNIGHT, 20))
+        assertEquals(280, knight.attack)
+        assertEquals(140, knight.defense)
+        assertEquals(740, knight.health)
+        assertEquals(0.048, knight.critRate, 1e-9)
+        assertEquals(1.82, knight.critDamage, 1e-9)
+        assertEquals(645, knight.combatPower) // 280×1.03936 + 140×2 + 74
+        // 패시브: 궁수 치명타 확률 +10%p, 전사 공격력 +15%, 사제 체력 +30%
+        val archer = Combat.compute(CharacterClass.ARCHER, 20, ClassGrowth.baseStats(CharacterClass.ARCHER, 20))
+        assertEquals(0.128 + 0.10, archer.critRate, 1e-9)
+        assertEquals(322, Combat.compute(CharacterClass.WARRIOR, 20, ClassGrowth.baseStats(CharacterClass.WARRIOR, 20)).attack)
+        assertEquals(962, Combat.compute(CharacterClass.PRIEST, 20, ClassGrowth.baseStats(CharacterClass.PRIEST, 20)).health)
+        // 치명타 확률 상한 50% (+패시브), 장비가 공격력을 올린다
+        assertEquals(0.5, Combat.compute(CharacterClass.ROGUE, 99, CharacterStats(0, 0, 900, 0)).critRate, 1e-9)
+        val weapon = CharacterStats(strength = 10, endurance = 0, agility = 0, willpower = 0)
+        assertEquals(320, Combat.compute(CharacterClass.KNIGHT, 20, ClassGrowth.baseStats(CharacterClass.KNIGHT, 20) + weapon).attack)
     }
 
     @Test

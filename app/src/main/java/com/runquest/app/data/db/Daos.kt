@@ -49,6 +49,46 @@ interface RunDao {
 
     @Query("DELETE FROM runs")
     suspend fun deleteAll()
+
+    @Query("SELECT * FROM runs WHERE heroId = :heroId ORDER BY startedAt DESC")
+    fun observeByHero(heroId: Long): Flow<List<RunEntity>>
+
+    @Query("SELECT * FROM runs WHERE heroId = :heroId ORDER BY startedAt DESC")
+    suspend fun getByHero(heroId: Long): List<RunEntity>
+
+    @Query("SELECT s.* FROM run_splits s JOIN runs r ON r.id = s.runId WHERE r.heroId = :heroId ORDER BY s.runId, s.idx")
+    fun observeSplitsByHero(heroId: Long): Flow<List<RunSplitEntity>>
+
+    @Query("SELECT s.* FROM run_splits s JOIN runs r ON r.id = s.runId WHERE r.heroId = :heroId ORDER BY s.runId, s.idx")
+    suspend fun getSplitsByHero(heroId: Long): List<RunSplitEntity>
+
+    /** v6 이전 기록(캐릭터 없음)을 [heroId] 로 옮긴다 */
+    @Query("UPDATE runs SET heroId = :heroId WHERE heroId IS NULL")
+    suspend fun adoptOrphans(heroId: Long)
+}
+
+@Dao
+interface HeroDao {
+    @Query("SELECT * FROM heroes ORDER BY createdAt, id")
+    fun observeAll(): Flow<List<HeroEntity>>
+
+    @Query("SELECT * FROM heroes ORDER BY createdAt, id")
+    suspend fun getAll(): List<HeroEntity>
+
+    @Query("SELECT * FROM heroes WHERE id = :id")
+    suspend fun get(id: Long): HeroEntity?
+
+    @Insert
+    suspend fun insert(hero: HeroEntity): Long
+
+    @Insert
+    suspend fun insertAll(heroes: List<HeroEntity>): List<Long>
+
+    @Update
+    suspend fun update(hero: HeroEntity)
+
+    @Query("DELETE FROM heroes")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -130,6 +170,16 @@ interface ItemDao {
 
     @Query("DELETE FROM items WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("SELECT * FROM items WHERE heroId = :heroId ORDER BY acquiredAt DESC, id DESC")
+    fun observeByHero(heroId: Long): Flow<List<ItemEntity>>
+
+    @Query("SELECT * FROM items WHERE heroId = :heroId AND equipped = 1")
+    suspend fun getEquippedByHero(heroId: Long): List<ItemEntity>
+
+    /** v6 이전 아이템(캐릭터 없음)을 [heroId] 로 옮긴다 */
+    @Query("UPDATE items SET heroId = :heroId WHERE heroId IS NULL")
+    suspend fun adoptOrphans(heroId: Long)
 }
 
 @Dao

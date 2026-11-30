@@ -2,6 +2,7 @@ package com.runquest.app.data.sync
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.runquest.app.data.TestData
+import com.runquest.app.data.addHero
 import com.runquest.app.data.db.AppDatabase
 import com.runquest.app.data.repository.RunRepository
 import com.runquest.app.domain.CharacterStats
@@ -27,6 +28,10 @@ class LocalDataStoreTest {
     fun setUp() {
         source = TestData.inMemoryDb()
         target = TestData.inMemoryDb()
+        kotlinx.coroutines.runBlocking {
+            source.addHero(name = "원본")
+            target.addHero(name = "대상")
+        }
     }
 
     @After
@@ -67,7 +72,13 @@ class LocalDataStoreTest {
             val run = runs.single { it.uuid == item.sourceRunUuid }
             assertEquals(run.id, item.sourceRunId)
         }
-        assertEquals(snapshot.character?.totalXp, target.characterDao().get()?.totalXp)
+        // 캐릭터도 바뀌고, 러닝·아이템이 새 DB 의 캐릭터 id 로 다시 연결된다
+        val heroes = target.heroDao().getAll()
+        assertEquals(listOf("원본"), heroes.map { it.name })
+        assertEquals(snapshot.heroes.single().totalXp, heroes.single().totalXp)
+        assertTrue(runs.all { it.heroId == heroes.single().id })
+        assertTrue(items.all { it.heroId == heroes.single().id })
+        assertEquals(heroes.single().id, target.characterDao().get()?.activeHeroId)
         assertEquals(2, target.runDao().getPoints(runs.first().id).size)
 
         store.clearAll()

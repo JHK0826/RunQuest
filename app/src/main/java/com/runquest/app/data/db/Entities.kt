@@ -5,9 +5,13 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.runquest.app.domain.Appearance
 import com.runquest.app.domain.BodyProfile
+import com.runquest.app.domain.CharacterClass
 import com.runquest.app.domain.CharacterStats
+import com.runquest.app.domain.HeroLook
 import com.runquest.app.domain.Item
+import com.runquest.app.domain.LevelSystem
 import com.runquest.app.domain.Rarity
 import com.runquest.app.domain.Sex
 import com.runquest.app.domain.model.LatLng
@@ -35,6 +39,8 @@ data class RunEntity(
     @ColumnInfo(defaultValue = "0") val itemsFound: Int = 0,
     /** 걸음 수 (DB v5). 걸음 센서가 없거나 v5 이전 기록은 null. */
     val steps: Int? = null,
+    /** 달린 캐릭터 (DB v7). v6 이전 기록은 첫 캐릭터를 만들 때 그 캐릭터로 옮긴다. */
+    val heroId: Long? = null,
 ) {
     fun toSummary() = RunSummary(id, startedAt, endedAt, distanceMeters, activeMillis, xpEarned, caloriesKcal ?: 0.0)
 }
@@ -62,7 +68,10 @@ data class RunPointEntity(
     val longitude: Double,
 )
 
-/** 캐릭터는 1명만 존재한다 (id = 1). 레벨·능력치는 경험치와 기록에서 계산한다. */
+/**
+ * 계정 공통 정보 (1행, id = 1): 신체 정보와 지금 고른 캐릭터.
+ * name·totalXp·gold 는 v6 까지 쓰던 단일 캐릭터 값으로, 첫 캐릭터([HeroEntity])를 만들 때 옮기고 0 으로 비운다.
+ */
 @Entity(tableName = "character")
 data class CharacterEntity(
     @PrimaryKey val id: Int = SINGLETON_ID,
@@ -77,6 +86,8 @@ data class CharacterEntity(
     val sex: String? = null,
     /** 보유 골드 (DB v3) */
     @ColumnInfo(defaultValue = "0") val gold: Long = 0,
+    /** 지금 고른 캐릭터 (DB v7) */
+    val activeHeroId: Long? = null,
 ) {
     fun toProfile(): BodyProfile? {
         val s = sex?.let { runCatching { Sex.valueOf(it) }.getOrNull() }
@@ -129,18 +140,53 @@ data class ItemEntity(
     val sourceRunId: Long? = null,
     /** 얻은 러닝의 uuid (DB v4). 클라우드에서 내려받을 때 sourceRunId 를 다시 연결하는 데 쓴다. */
     val sourceRunUuid: String? = null,
+    /** 가진 캐릭터 (DB v7) */
+    val heroId: Long? = null,
+    /** 지력 (DB v7) */
+    @ColumnInfo(defaultValue = "0") val intelligence: Int = 0,
 ) {
     fun toItem() = Item(
         id = id,
         templateId = templateId,
         rarity = runCatching { Rarity.valueOf(rarity) }.getOrDefault(Rarity.COMMON),
         level = level,
-        rolledStats = CharacterStats(strength, endurance, agility, willpower),
+        rolledStats = CharacterStats(strength, endurance, agility, willpower, intelligence),
         enhanceLevel = enhanceLevel,
         equipped = equipped,
         acquiredAt = acquiredAt,
         sourceRunId = sourceRunId,
     )
+}
+
+/**
+ * 캐릭터 (DB v7). 한 사람이 여러 캐릭터를 키울 수 있고, 캐릭터마다 직업·외형·레벨(경험치)·골드가 따로다.
+ * 아이템과 러닝 기록은 heroId 로 캐릭터에 속한다.
+ */
+@Entity(tableName = "heroes", indices = [Index(value = ["uuid"], unique = true)])
+data class HeroEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** 기기 간 고유 ID. 클라우드 문서 ID 로 쓴다. */
+    val uuid: String = UUID.randomUUID().toString(),
+    val name: String,
+    /** [CharacterClass] 의 이름 */
+    val characterClass: String,
+    val skin: Int = 1,
+    val face: Int = 0,
+    val hairStyle: Int = 0,
+    val hairColor: Int = 1,
+    val outfit: Int = 0,
+    val totalXp: Long = 0,
+    val gold: Long = 0,
+    val createdAt: Long = System.currentTimeMillis(),
+    val lastPlayedAt: Long = System.currentTimeMillis(),
+) {
+    val cls: CharacterClass get() = CharacterClass.fromName(characterClass) ?: CharacterClass.WARRIOR
+    val appearance: Appearance get() = Appearance(skin, face, hairStyle, hairColor, outfit).normalized()
+    val level: Int get() = LevelSystem.levelInfo(totalXp).level
+    val look: HeroLook get() = HeroLook(cls, LevelSystem.tierIndex(level), appearance)
+    val title: String get() = LevelSystem.tierFor(level).title(cls)
+
+    fun withAppearance(a: Appearance) = copy(skin = a.skin, face = a.face, hairStyle = a.hairStyle, hairColor = a.hairColor, outfit = a.outfit)
 }
 
 /** 저장된 경로 좌표를 구간별 목록으로 묶는다 (segment, seq 순). */
