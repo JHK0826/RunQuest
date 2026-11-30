@@ -18,6 +18,7 @@ import com.runquest.app.ui.inventory.InventoryViewModel
 import com.runquest.app.ui.inventory.SynthesisViewModel
 import com.runquest.app.ui.quest.QuestViewModel
 import com.runquest.app.ui.quest.RaidViewModel
+import com.runquest.app.ui.quest.DungeonViewModel
 import com.runquest.app.ui.quest.WorldBossSource
 import com.runquest.app.ui.run.RunViewModel
 
@@ -52,6 +53,7 @@ object AppViewModelFactory {
             SettingsViewModel(app, c.appSettings, c.stepCounter, c.firebase, c.authRepository, c.characterRepository)
         }
         initializer { QuestViewModel(container().characterRepository, container().runRepository) }
+        initializer { DungeonViewModel(container().characterRepository, container().runRepository, container().itemRepository) }
         initializer {
             val c = container()
             val fb = c.firebase

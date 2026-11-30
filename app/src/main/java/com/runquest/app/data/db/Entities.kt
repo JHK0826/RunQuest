@@ -1,5 +1,8 @@
 package com.runquest.app.data.db
 
+import com.runquest.app.domain.StatType
+import com.runquest.app.domain.ItemOption
+import com.runquest.app.domain.DungeonRunInput
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -43,12 +46,18 @@ data class RunEntity(
     val steps: Int? = null,
     /** 달린 캐릭터 (DB v7). v6 이전 기록은 첫 캐릭터를 만들 때 그 캐릭터로 옮긴다. */
     val heroId: Long? = null,
-    /** 주간 월드보스에게 준 피해 = 거리(km) × 저장 시점 전투력 (DB v8) */
+    /** 주간 월드보스에게 준 피해 = 거리(km) × 저장 시점 전투력 (DB v8). 일일 던전 피해도 같은 값 */
     @ColumnInfo(defaultValue = "0") val raidDamage: Int = 0,
+    /** 이 러닝 때의 오늘 던전 보스 최대 체력 (DB v8). 0 이면 던전과 싸우지 않음 */
+    @ColumnInfo(defaultValue = "0") val dungeonBossHp: Int = 0,
+    /** 이 러닝으로 오늘 던전을 클리어함 (DB v8) */
+    @ColumnInfo(defaultValue = "0") val dungeonClear: Boolean = false,
 ) {
     fun toSummary() = RunSummary(id, startedAt, endedAt, distanceMeters, activeMillis, xpEarned, caloriesKcal ?: 0.0)
 
     fun toRaidInput() = RaidRunInput(endedAt, raidDamage)
+
+    fun toDungeonInput() = DungeonRunInput(endedAt, raidDamage, dungeonBossHp, dungeonClear)
 }
 
 @Entity(
@@ -154,6 +163,10 @@ data class ItemEntity(
     val affix: String? = null,
     /** 잠금 (DB v8) */
     @ColumnInfo(defaultValue = "0") val locked: Boolean = false,
+    /** 추가 옵션 능력치 ([StatType] 이름, DB v8). 없으면 null */
+    val extraStat: String? = null,
+    /** 추가 옵션 수치 (DB v8) */
+    @ColumnInfo(defaultValue = "0") val extraValue: Int = 0,
 ) {
     fun toItem() = Item(
         id = id,
@@ -167,7 +180,10 @@ data class ItemEntity(
         sourceRunId = sourceRunId,
         affix = ItemAffix.fromId(affix),
         locked = locked,
+        option = extraStat?.let { s -> StatType.entries.firstOrNull { it.name == s } }?.let { ItemOption(it, extraValue) },
     )
+
+    fun withOption(o: ItemOption?) = copy(extraStat = o?.stat?.name, extraValue = o?.value ?: 0)
 }
 
 /**
@@ -191,6 +207,8 @@ data class HeroEntity(
     val gold: Long = 0,
     val createdAt: Long = System.currentTimeMillis(),
     val lastPlayedAt: Long = System.currentTimeMillis(),
+    /** 옵션 부여석 (DB v8, 일일 던전 보상) */
+    @ColumnInfo(defaultValue = "0") val stones: Int = 0,
 ) {
     val cls: CharacterClass get() = CharacterClass.fromName(characterClass) ?: CharacterClass.WARRIOR
     val appearance: Appearance get() = Appearance(skin, face, hairStyle, hairColor, outfit).normalized()

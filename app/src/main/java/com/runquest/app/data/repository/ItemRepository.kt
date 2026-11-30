@@ -1,5 +1,9 @@
 package com.runquest.app.data.repository
 
+import com.runquest.app.domain.OptionResult
+import com.runquest.app.domain.OptionAction
+import com.runquest.app.domain.ItemOptions
+import com.runquest.app.domain.ItemOption
 import androidx.room.withTransaction
 import com.runquest.app.data.db.AppDatabase
 import com.runquest.app.data.sync.CloudSync
@@ -117,6 +121,28 @@ class ItemRepository(
         cloudSync.itemsDeleted(usedUuids)
         cloudSync.itemsChanged(listOf(saved.id))
         return saved.toItem()
+    }
+
+    /**
+     * 옵션 부여석 1개와 골드를 내고 추가 옵션을 붙이거나 바꾼다.
+     * @return 결과와 바뀐 뒤의 옵션 (실패하면 옵션은 null)
+     */
+    suspend fun applyOption(id: Long, action: OptionAction): Pair<OptionResult, ItemOption?> {
+        val result = db.withTransaction {
+            val entity = itemDao.get(id) ?: return@withTransaction OptionResult.NOT_ALLOWED to null
+            val item = entity.toItem()
+            if (!ItemOptions.allowed(item, action)) return@withTransaction OptionResult.NOT_ALLOWED to null
+            val hero = entity.heroId?.let { heroDao.get(it) } ?: return@withTransaction OptionResult.NOT_ALLOWED to null
+            val cost = ItemOptions.goldCost(item)
+            if (hero.stones < ItemOptions.STONE_COST) return@withTransaction OptionResult.NOT_ENOUGH_STONES to null
+            if (hero.gold < cost) return@withTransaction OptionResult.NOT_ENOUGH_GOLD to null
+            val option = ItemOptions.roll(item, action, random) ?: return@withTransaction OptionResult.NOT_ALLOWED to null
+            heroDao.update(hero.copy(stones = hero.stones - ItemOptions.STONE_COST, gold = hero.gold - cost))
+            itemDao.update(entity.withOption(option))
+            OptionResult.SUCCESS to option
+        }
+        if (result.first == OptionResult.SUCCESS) cloudSync.itemsChanged(listOf(id)) // 아이템 + 캐릭터(골드·부여석)
+        return result
     }
 
     /** 잠그거나 푼다. 잠긴 아이템은 판매할 수 없다. */

@@ -38,6 +38,8 @@ object FirestoreMappers {
             "steps" to steps,
             "heroUuid" to record.heroUuid,
             "raidDamage" to raidDamage,
+            "dungeonBossHp" to dungeonBossHp,
+            "dungeonClear" to dungeonClear,
         )
         if (!includeRoute) map.remove("route")
         map
@@ -59,6 +61,8 @@ object FirestoreMappers {
             itemsFound = m.int("itemsFound"),
             steps = (m["steps"] as? Number)?.toInt(),
             raidDamage = m.int("raidDamage"),
+            dungeonBossHp = m.int("dungeonBossHp"),
+            dungeonClear = m["dungeonClear"] as? Boolean ?: false,
         )
         val route = (m["route"] as? List<*>).orEmpty().filterIsInstance<String>().map { PolylineCodec.decode(it) }
         val splits = (m["splits"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>().mapIndexed { i, s ->
@@ -72,6 +76,8 @@ object FirestoreMappers {
         "intelligence" to i.intelligence,
         "affix" to i.affix,
         "locked" to i.locked,
+        "extraStat" to i.extraStat,
+        "extraValue" to i.extraValue,
         "uuid" to i.uuid,
         "templateId" to i.templateId,
         "rarity" to i.rarity,
@@ -100,6 +106,8 @@ object FirestoreMappers {
         intelligence = m.int("intelligence"),
         affix = m["affix"] as? String,
         locked = m["locked"] as? Boolean ?: false,
+        extraStat = m["extraStat"] as? String,
+        extraValue = m.int("extraValue"),
         enhanceLevel = m.int("enhanceLevel"),
         equipped = m["equipped"] as? Boolean ?: false,
         acquiredAt = m.long("acquiredAt"),
@@ -177,6 +185,7 @@ object FirestoreMappers {
         "gold" to h.gold,
         "createdAt" to h.createdAt,
         "lastPlayedAt" to h.lastPlayedAt,
+        "stones" to h.stones,
     )
 
     fun mapToHero(m: Map<String, Any?>): HeroEntity = HeroEntity(
@@ -192,6 +201,7 @@ object FirestoreMappers {
         gold = m.long("gold"),
         createdAt = m.long("createdAt"),
         lastPlayedAt = m.long("lastPlayedAt"),
+        stones = m.int("stones"),
     )
 
     fun questDocId(q: QuestCompletionEntity) = "${q.questId}_${q.periodKey}"

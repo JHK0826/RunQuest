@@ -1,5 +1,6 @@
 package com.runquest.app.data.repository
 
+import com.runquest.app.domain.Dungeons
 import org.junit.Assert.assertFalse
 import com.runquest.app.domain.Raid
 import com.runquest.app.domain.Combat
@@ -126,6 +127,31 @@ class RunRepositoryTest {
         val second = repo.saveRun(completedRun().copy(startedAt = completedRun().startedAt + 3_600_000, endedAt = completedRun().endedAt + 3_600_000)).raid!!
         assertEquals(first.damage.toLong() + second.damage, second.weekDamage)
         assertEquals(35L, db.heroDao().get(hero.id)!!.gold) // 체력이 무한대라 처치 보상은 없다 (드롭 골드만)
+    }
+
+    @Test
+    fun clearingDailyDungeonGrantsStonesAndGold() = runBlocking {
+        val hero = db.heroDao().getAll().single()
+        val first = repo.saveRun(completedRun()).dungeon!!
+        assertEquals(Dungeons.maxHp(first.dungeon, 1), first.maxHp)
+        val saved = db.runDao().getAll().single()
+        assertEquals(first.maxHp, saved.dungeonBossHp)
+        assertFalse(first.cleared && saved.raidDamage < first.maxHp)
+
+        // 체력을 거의 다 깎아 둔 상태에서 한 번 더 달리면 클리어
+        db.runDao().update(saved.copy(raidDamage = first.maxHp - 5, dungeonClear = false))
+        val goldBefore = db.heroDao().get(hero.id)!!.gold
+        val clear = repo.saveRun(completedRun().copy(startedAt = completedRun().startedAt + 3_600_000, endedAt = completedRun().endedAt + 3_600_000)).dungeon!!
+        assertTrue(clear.cleared)
+        val after = db.heroDao().get(hero.id)!!
+        assertEquals(clear.dungeon.stones, after.stones)
+        assertEquals(goldBefore + 35 + clear.rewardGold, after.gold)
+        assertTrue(db.runDao().getAll().maxBy { it.endedAt }.dungeonClear)
+
+        // 클리어한 날은 더 싸우지 않는다 (월드보스 피해는 계속)
+        val again = repo.saveRun(completedRun().copy(startedAt = completedRun().startedAt + 7_200_000, endedAt = completedRun().endedAt + 7_200_000))
+        assertNull(again.dungeon)
+        assertTrue(again.raid!!.damage > 0)
     }
 
     @Test

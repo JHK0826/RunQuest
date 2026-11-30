@@ -1,5 +1,9 @@
 package com.runquest.app.ui.inventory
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import com.runquest.app.domain.ItemOptions
+import com.runquest.app.domain.OptionAction
 import com.runquest.app.domain.StatType
 import com.runquest.app.domain.Rarity
 import com.runquest.app.domain.InventorySort
@@ -142,10 +146,12 @@ fun InventoryScreen(
             item = item,
             equippedInSlot = item.slot?.let { state.equipped[it] }?.takeIf { it.id != item.id },
             gold = state.gold,
+            stones = state.stones,
             powerDelta = state.powerDeltas[item.id] ?: 0,
             onDismiss = { viewModel.select(null) },
             onToggleEquip = { viewModel.toggleEquip(item) },
             onToggleLock = { viewModel.toggleLock(item) },
+            onOption = { viewModel.applyOption(item, it) },
             onEnhance = { viewModel.enhance(item) },
             onSell = { viewModel.sell(item) },
         )
@@ -172,6 +178,7 @@ private fun Header(state: InventoryUiState, onBulkSell: () -> Unit, onSynthesis:
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("⚔️ 전투력 ${"%,d".format(state.currentPower)}", fontWeight = FontWeight.Bold)
+            Text("🔮 부여석 ${state.stones}개", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onSynthesis, modifier = Modifier.weight(1f)) { Text("합성") }
@@ -282,17 +289,23 @@ private fun ItemSheet(
     item: Item,
     equippedInSlot: Item?,
     gold: Long,
+    stones: Int,
     powerDelta: Int,
     onDismiss: () -> Unit,
     onToggleEquip: () -> Unit,
     onToggleLock: () -> Unit,
+    onOption: (OptionAction) -> Unit,
     onEnhance: () -> Unit,
     onSell: () -> Unit,
 ) {
     var confirmSell by remember { mutableStateOf(false) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // 수식어·추가 옵션까지 들어가면 작은 화면에서 넘치므로 스크롤
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ItemIcon(item, 72.dp)
                 Spacer(Modifier.width(16.dp))
@@ -325,6 +338,8 @@ private fun ItemSheet(
                 Text("✨ 추가 효과 「${affix.label}」 $bonus (위 능력치에 포함)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             }
 
+            HorizontalDivider()
+            OptionSection(item, gold, stones, onOption)
             HorizontalDivider()
             Button(onClick = onToggleEquip, modifier = Modifier.fillMaxWidth().height(48.dp)) {
                 Text(if (item.equipped) "장착 해제" else "장착하기")
@@ -379,6 +394,48 @@ private fun ItemSheet(
             },
             dismissButton = { TextButton(onClick = { confirmSell = false }) { Text("취소") } },
         )
+    }
+}
+
+/** 추가 옵션: 옵션 부여석 1개 + 골드로 부여·옵션 변경·수치 변경 */
+@Composable
+private fun OptionSection(item: Item, gold: Long, stones: Int, onOption: (OptionAction) -> Unit) {
+    val cost = ItemOptions.goldCost(item)
+    val range = ItemOptions.range(item.rarity, item.level)
+    val affordable = stones >= ItemOptions.STONE_COST && gold >= cost
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text("🔮 추가 옵션", style = MaterialTheme.typography.labelLarge)
+        Text("보유 부여석 ${stones}개", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    val option = item.option
+    Text(
+        option?.let { "${it.label}  (수치 범위 ${range.first}~${range.last}, 위 능력치에 포함)" } ?: "없음 — 능력치 5종 중 하나가 ${range.first}~${range.last} 무작위로 붙어요",
+        fontWeight = if (option != null) FontWeight.Bold else FontWeight.Normal,
+        color = if (option != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    val actions = if (option == null) listOf(OptionAction.ADD) else listOf(OptionAction.CHANGE_STAT, OptionAction.REROLL_VALUE)
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        actions.forEach { action ->
+            OutlinedButton(onClick = { onOption(action) }, enabled = affordable, modifier = Modifier.weight(1f).height(56.dp)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(action.label)
+                    Text(
+                        "🔮${ItemOptions.STONE_COST} · ${cost}G",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (affordable) MaterialTheme.colorScheme.onSurfaceVariant else Danger,
+                    )
+                }
+            }
+        }
+    }
+    if (option != null) {
+        Text(
+            "옵션 변경은 수치를 그대로 두고 능력치만, 수치 변경은 능력치를 그대로 두고 수치만 다시 뽑아요.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else if (stones < ItemOptions.STONE_COST) {
+        Text("옵션 부여석은 일일 던전을 클리어하면 얻어요.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 8,
-    "identityHash": "1a2b8630ece2a4140b225335e4ebd3b0",
+    "identityHash": "9fb38d0025df21355c0eb32eaf1f7c54",
     "entities": [
       {
         "tableName": "runs",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uuid` TEXT NOT NULL DEFAULT '', `startedAt` INTEGER NOT NULL, `endedAt` INTEGER NOT NULL, `distanceMeters` REAL NOT NULL, `activeMillis` INTEGER NOT NULL, `xpEarned` INTEGER NOT NULL, `paceMultiplier` REAL NOT NULL, `rejectedPoints` INTEGER NOT NULL, `flaggedDistanceMeters` REAL NOT NULL, `caloriesKcal` REAL, `goldEarned` INTEGER NOT NULL DEFAULT 0, `itemsFound` INTEGER NOT NULL DEFAULT 0, `steps` INTEGER, `heroId` INTEGER, `raidDamage` INTEGER NOT NULL DEFAULT 0)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uuid` TEXT NOT NULL DEFAULT '', `startedAt` INTEGER NOT NULL, `endedAt` INTEGER NOT NULL, `distanceMeters` REAL NOT NULL, `activeMillis` INTEGER NOT NULL, `xpEarned` INTEGER NOT NULL, `paceMultiplier` REAL NOT NULL, `rejectedPoints` INTEGER NOT NULL, `flaggedDistanceMeters` REAL NOT NULL, `caloriesKcal` REAL, `goldEarned` INTEGER NOT NULL DEFAULT 0, `itemsFound` INTEGER NOT NULL DEFAULT 0, `steps` INTEGER, `heroId` INTEGER, `raidDamage` INTEGER NOT NULL DEFAULT 0, `dungeonBossHp` INTEGER NOT NULL DEFAULT 0, `dungeonClear` INTEGER NOT NULL DEFAULT 0)",
         "fields": [
           {
             "fieldPath": "id",
@@ -104,6 +104,20 @@
           {
             "fieldPath": "raidDamage",
             "columnName": "raidDamage",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "dungeonBossHp",
+            "columnName": "dungeonBossHp",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "dungeonClear",
+            "columnName": "dungeonClear",
             "affinity": "INTEGER",
             "notNull": true,
             "defaultValue": "0"
@@ -342,7 +356,7 @@
       },
       {
         "tableName": "items",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uuid` TEXT NOT NULL DEFAULT '', `templateId` TEXT NOT NULL, `rarity` TEXT NOT NULL, `level` INTEGER NOT NULL, `strength` INTEGER NOT NULL, `endurance` INTEGER NOT NULL, `agility` INTEGER NOT NULL, `willpower` INTEGER NOT NULL, `enhanceLevel` INTEGER NOT NULL, `equipped` INTEGER NOT NULL, `acquiredAt` INTEGER NOT NULL, `sourceRunId` INTEGER, `sourceRunUuid` TEXT, `heroId` INTEGER, `intelligence` INTEGER NOT NULL DEFAULT 0, `affix` TEXT, `locked` INTEGER NOT NULL DEFAULT 0)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uuid` TEXT NOT NULL DEFAULT '', `templateId` TEXT NOT NULL, `rarity` TEXT NOT NULL, `level` INTEGER NOT NULL, `strength` INTEGER NOT NULL, `endurance` INTEGER NOT NULL, `agility` INTEGER NOT NULL, `willpower` INTEGER NOT NULL, `enhanceLevel` INTEGER NOT NULL, `equipped` INTEGER NOT NULL, `acquiredAt` INTEGER NOT NULL, `sourceRunId` INTEGER, `sourceRunUuid` TEXT, `heroId` INTEGER, `intelligence` INTEGER NOT NULL DEFAULT 0, `affix` TEXT, `locked` INTEGER NOT NULL DEFAULT 0, `extraStat` TEXT, `extraValue` INTEGER NOT NULL DEFAULT 0)",
         "fields": [
           {
             "fieldPath": "id",
@@ -451,6 +465,19 @@
           {
             "fieldPath": "locked",
             "columnName": "locked",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "extraStat",
+            "columnName": "extraStat",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "extraValue",
+            "columnName": "extraValue",
             "affinity": "INTEGER",
             "notNull": true,
             "defaultValue": "0"
@@ -677,7 +704,7 @@
       },
       {
         "tableName": "heroes",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uuid` TEXT NOT NULL, `name` TEXT NOT NULL, `characterClass` TEXT NOT NULL, `skin` INTEGER NOT NULL, `face` INTEGER NOT NULL, `hairStyle` INTEGER NOT NULL, `hairColor` INTEGER NOT NULL, `outfit` INTEGER NOT NULL, `totalXp` INTEGER NOT NULL, `gold` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `lastPlayedAt` INTEGER NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uuid` TEXT NOT NULL, `name` TEXT NOT NULL, `characterClass` TEXT NOT NULL, `skin` INTEGER NOT NULL, `face` INTEGER NOT NULL, `hairStyle` INTEGER NOT NULL, `hairColor` INTEGER NOT NULL, `outfit` INTEGER NOT NULL, `totalXp` INTEGER NOT NULL, `gold` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `lastPlayedAt` INTEGER NOT NULL, `stones` INTEGER NOT NULL DEFAULT 0)",
         "fields": [
           {
             "fieldPath": "id",
@@ -756,6 +783,13 @@
             "columnName": "lastPlayedAt",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "stones",
+            "columnName": "stones",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -781,7 +815,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1a2b8630ece2a4140b225335e4ebd3b0')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9fb38d0025df21355c0eb32eaf1f7c54')"
     ]
   }
 }

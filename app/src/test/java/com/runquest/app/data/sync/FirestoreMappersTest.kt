@@ -20,7 +20,7 @@ class FirestoreMappersTest {
             id = 42, uuid = "run-uuid", startedAt = 1_000, endedAt = 2_000, distanceMeters = 3_210.5,
             activeMillis = 1_200_000, xpEarned = 417, paceMultiplier = 1.3, rejectedPoints = 3,
             flaggedDistanceMeters = 45.0, caloriesKcal = 210.4, goldEarned = 35, itemsFound = 2, steps = 3_400,
-            raidDamage = 1_234,
+            raidDamage = 1_234, dungeonBossHp = 900, dungeonClear = true,
         )
         val splits = listOf(Split(0, 1000.0, 372_000), Split(1, 1000.0, 365_000), Split(2, 1210.5, 463_000))
         val segments = listOf(
@@ -52,7 +52,7 @@ class FirestoreMappersTest {
         val item = ItemEntity(
             id = 7, uuid = "item-uuid", templateId = "gloves", rarity = "RARE", level = 3,
             strength = 4, endurance = 0, agility = 4, willpower = 0, intelligence = 2, enhanceLevel = 2, equipped = true,
-            acquiredAt = 99, sourceRunId = 42, sourceRunUuid = "run-uuid", heroId = 3, affix = "STRENGTH+INTELLIGENCE", locked = true,
+            acquiredAt = 99, sourceRunId = 42, sourceRunUuid = "run-uuid", heroId = 3, affix = "STRENGTH+INTELLIGENCE", locked = true, extraStat = "AGILITY", extraValue = 7,
         )
         // 기기마다 다른 캐릭터 id 대신 캐릭터 uuid 로 연결한다
         val back = FirestoreMappers.mapToItem(FirestoreMappers.itemToMap(item, heroUuid = "hero-uuid"))
@@ -70,7 +70,7 @@ class FirestoreMappersTest {
         assertEquals("hero-1", FirestoreMappers.characterToMap(bare, activeHeroUuid = "hero-1")["activeHeroUuid"])
         // 캐릭터(직업·외형·경험치·골드)
         val hero = HeroEntity(id = 9, uuid = "hero-1", name = "바람", characterClass = "MAGE", skin = 3, face = 2, hairStyle = 4,
-            hairColor = 6, outfit = 1, totalXp = 777, gold = 55, createdAt = 10, lastPlayedAt = 20)
+            hairColor = 6, outfit = 1, totalXp = 777, gold = 55, createdAt = 10, lastPlayedAt = 20, stones = 4)
         assertEquals(hero.copy(id = 0), FirestoreMappers.mapToHero(FirestoreMappers.heroToMap(hero)))
     }
 

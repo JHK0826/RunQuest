@@ -1,5 +1,6 @@
 package com.runquest.app.data.repository
 
+import com.runquest.app.domain.Dungeons
 import android.util.Log
 import androidx.room.withTransaction
 import com.runquest.app.data.db.AchievementEntity
@@ -118,7 +119,15 @@ class RunRepository(
             now = now,
             zone = zone(),
         )
-        val gold = run.drops.filterIsInstance<Drop.Gold>().sumOf { it.amount }
+        // 일일 던전: 같은 피해로 오늘 던전 보스도 공격 (캐릭터마다 하루 한 번 클리어)
+        val dungeon = Dungeons.hit(
+            earlierRuns = runDao.getByHero(hero.id).map { it.toDungeonInput() },
+            damage = raid?.damage ?: 0,
+            level = level,
+            now = now,
+            zone = zone(),
+        )
+        val gold = run.drops.filterIsInstance<Drop.Gold>().sumOf { it.amount } + (dungeon?.rewardGold ?: 0)
         val newItems = run.drops.filterIsInstance<Drop.NewItem>()
         val runId = runDao.insert(
             RunEntity(
@@ -136,6 +145,8 @@ class RunRepository(
                 steps = run.steps,
                 heroId = hero.id,
                 raidDamage = raid?.damage ?: 0,
+                dungeonBossHp = dungeon?.maxHp ?: 0,
+                dungeonClear = dungeon?.cleared == true,
             ),
         )
         val runUuid = runDao.getById(runId)?.uuid
@@ -178,6 +189,7 @@ class RunRepository(
                 hadEarlierRuns = earlier.isNotEmpty(),
             ),
             raid = raid,
+            dungeon = dungeon,
         )
 
         progressDao.insertQuestCompletions(
@@ -186,7 +198,9 @@ class RunRepository(
             },
         )
         progressDao.insertAchievements(outcome.newAchievements.map { AchievementEntity(it.id, run.endedAt) })
-        heroDao.update(hero.copy(totalXp = outcome.totalXpAfter, gold = hero.gold + gold, lastPlayedAt = run.endedAt))
+        heroDao.update(
+            hero.copy(totalXp = outcome.totalXpAfter, gold = hero.gold + gold, stones = hero.stones + (dungeon?.rewardStones ?: 0), lastPlayedAt = run.endedAt),
+        )
         activeRunDao.deleteState()
         activeRunDao.deletePoints()
         outcome to runId

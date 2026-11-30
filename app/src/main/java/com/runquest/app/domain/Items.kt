@@ -128,6 +128,8 @@ data class Item(
     val affix: ItemAffix? = null,
     /** 잠금: 잠긴 아이템은 판매(일괄 판매 포함)할 수 없다 */
     val locked: Boolean = false,
+    /** 옵션 부여석으로 붙인 추가 옵션 */
+    val option: ItemOption? = null,
 ) {
     val template: ItemTemplate? get() = ItemCatalog.get(templateId)
     val slot: EquipmentSlot? get() = template?.slot
@@ -144,8 +146,8 @@ data class Item(
     /** 수식어의 추가 능력치 */
     val affixBonus: CharacterStats get() = affix?.bonus(rarity, level) ?: CharacterStats.ZERO
 
-    /** 최종 능력치 = 강화가 반영된 기본 능력치 + 수식어 추가 능력치 */
-    val stats: CharacterStats get() = Enhancement.apply(rolledStats, enhanceLevel) + affixBonus
+    /** 최종 능력치 = 강화가 반영된 기본 능력치 + 수식어 추가 능력치 + 추가 옵션 */
+    val stats: CharacterStats get() = Enhancement.apply(rolledStats, enhanceLevel) + affixBonus + (option?.bonus ?: CharacterStats.ZERO)
 
     /** 등급 + 수식어 + 재질 + 종류 + 강화 (예: 희귀 힘과 지력의 사슬 흉갑 +3) */
     val displayName: String

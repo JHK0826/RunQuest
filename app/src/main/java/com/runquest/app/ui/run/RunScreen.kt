@@ -539,6 +539,15 @@ private fun RewardDialog(result: RunResult, onDismiss: () -> Unit) {
                     "기본 ${xp.baseXp} XP × ${xp.band.multiplier} (${xp.band.label}) = +${xp.totalXp} XP",
                     fontWeight = FontWeight.Medium,
                 )
+                outcome.dungeon?.let { d ->
+                    HorizontalDivider()
+                    Text("${d.dungeon.boss.emoji} 일일 던전 ${d.dungeon.name}", style = MaterialTheme.typography.labelLarge)
+                    Text("⚔️ ${"%,d".format(d.damage)} 피해 · 남은 체력 ${"%,d".format(d.hpAfter)} / ${"%,d".format(d.maxHp)}", fontWeight = FontWeight.Medium)
+                    if (d.cleared) {
+                        Text("🎉 던전 클리어! 🔮 옵션 부여석 ${d.rewardStones}개", color = AppTheme.colors.success, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically) { GoldIcon(); Text(" ${"%,d".format(d.rewardGold)} 골드") }
+                    }
+                }
                 outcome.raid?.let { raid ->
                     HorizontalDivider()
                     Text("${raid.boss.emoji} 월드보스 ${raid.boss.name}", style = MaterialTheme.typography.labelLarge)

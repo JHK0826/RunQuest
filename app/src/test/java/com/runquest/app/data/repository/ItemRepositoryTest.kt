@@ -1,5 +1,7 @@
 package com.runquest.app.data.repository
 
+import com.runquest.app.domain.OptionResult
+import com.runquest.app.domain.OptionAction
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import com.runquest.app.domain.Rarity
@@ -93,6 +95,38 @@ class ItemRepositoryTest {
         assertEquals(heroId, left.first { it.id == crafted.id }.heroId)
         assertEquals(9, cloud.calls.count { it.startsWith("itemDeleted:") })
         assertEquals("itemsChanged:[${crafted.id}]", cloud.calls.last())
+    }
+
+    @Test
+    fun applyOptionSpendsStoneAndGoldAndChangesOnlyWhatWasAsked() = runBlocking {
+        db.itemDao().insertAll(listOf(item("gloves", rarity = "RARE")))
+        val repo = ItemRepository(db, cloud, kotlin.random.Random(9))
+        val id = ids().getValue("gloves")
+
+        // 부여석이 없으면 실패
+        db.heroDao().update(hero().copy(gold = 1_000))
+        assertEquals(OptionResult.NOT_ENOUGH_STONES, repo.applyOption(id, OptionAction.ADD).first)
+        db.heroDao().update(hero().copy(stones = 3, gold = 100))
+        assertEquals(OptionResult.NOT_ENOUGH_GOLD, repo.applyOption(id, OptionAction.ADD).first) // 희귀는 120G
+        assertEquals(OptionResult.NOT_ALLOWED, repo.applyOption(id, OptionAction.CHANGE_STAT).first) // 옵션이 없음
+        db.heroDao().update(hero().copy(gold = 1_000))
+
+        val (r1, added) = repo.applyOption(id, OptionAction.ADD)
+        assertEquals(OptionResult.SUCCESS, r1)
+        assertEquals(added, db.itemDao().get(id)!!.toItem().option)
+        assertEquals(2, hero().stones)
+        assertEquals(880L, hero().gold)
+        assertEquals(OptionResult.NOT_ALLOWED, repo.applyOption(id, OptionAction.ADD).first) // 이미 있음
+
+        val (_, changed) = repo.applyOption(id, OptionAction.CHANGE_STAT)
+        assertEquals(added!!.value, changed!!.value)
+        assertTrue(changed.stat != added.stat)
+        val (_, rerolled) = repo.applyOption(id, OptionAction.REROLL_VALUE)
+        assertEquals(changed.stat, rerolled!!.stat)
+        assertEquals(0, hero().stones)
+        assertEquals(640L, hero().gold)
+        assertEquals(OptionResult.NOT_ENOUGH_STONES, repo.applyOption(id, OptionAction.REROLL_VALUE).first)
+        assertEquals(3, cloud.calls.count { it == "itemsChanged:[$id]" })
     }
 
     @Test

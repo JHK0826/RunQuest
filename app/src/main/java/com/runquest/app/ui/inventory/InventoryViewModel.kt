@@ -1,5 +1,8 @@
 package com.runquest.app.ui.inventory
 
+import com.runquest.app.domain.ItemOptions
+import com.runquest.app.domain.OptionResult
+import com.runquest.app.domain.OptionAction
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.runquest.app.data.repository.CharacterRepository
@@ -28,6 +31,8 @@ data class InventoryUiState(
     val filter: EquipmentSlot? = null,
     val sort: InventorySort = InventorySort.RARITY,
     val gold: Long = 0,
+    /** 옵션 부여석 */
+    val stones: Int = 0,
     val selected: Item? = null,
     /** 아이템별로, 같은 부위에 장착하면 바뀌는 전투력 */
     val powerDeltas: Map<Long, Int> = emptyMap(),
@@ -66,6 +71,7 @@ class InventoryViewModel(
             filter = f,
             sort = order,
             gold = hero?.gold ?: 0,
+            stones = hero?.stones ?: 0,
             selected = sel?.let { id -> items.firstOrNull { it.id == id } },
             powerDeltas = calc?.let { c -> items.associate { it.id to c.powerDelta(it) } } ?: emptyMap(),
             currentPower = calc?.currentPower ?: 0,
@@ -104,6 +110,22 @@ class InventoryViewModel(
         viewModelScope.launch {
             val sale = itemRepository.sellAll(rarities)
             _message.value = if (sale.count == 0) "판매할 아이템이 없습니다." else "아이템 ${sale.count}개를 ${"%,d".format(sale.gold)} 골드에 판매했습니다."
+        }
+    }
+
+    /** 옵션 부여석으로 추가 옵션을 붙이거나 바꾼다 */
+    fun applyOption(item: Item, action: OptionAction) {
+        viewModelScope.launch {
+            val (result, option) = itemRepository.applyOption(item.id, action)
+            _message.value = when (result) {
+                OptionResult.SUCCESS -> when (action) {
+                    OptionAction.ADD -> "🔮 추가 옵션 「${option!!.label}」 이(가) 붙었습니다!"
+                    else -> "🔮 ${item.option?.label} → ${option!!.label}"
+                }
+                OptionResult.NOT_ENOUGH_STONES -> "옵션 부여석이 부족합니다. 일일 던전을 클리어하면 얻을 수 있어요."
+                OptionResult.NOT_ENOUGH_GOLD -> "골드가 부족합니다. (필요: ${ItemOptions.goldCost(item)} 골드)"
+                OptionResult.NOT_ALLOWED -> "지금은 할 수 없는 동작입니다."
+            }
         }
     }
 

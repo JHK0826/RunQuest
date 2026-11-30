@@ -57,6 +57,7 @@ import com.runquest.app.ui.history.RunDetailScreen
 import com.runquest.app.ui.inventory.InventoryScreen
 import com.runquest.app.ui.inventory.SynthesisScreen
 import com.runquest.app.ui.quest.RaidScreen
+import com.runquest.app.ui.quest.DungeonScreen
 import com.runquest.app.ui.quest.WorldBossSource
 import com.runquest.app.ui.quest.RaidViewModel
 import com.runquest.app.domain.WorldBossEntry
@@ -174,8 +175,11 @@ class ScreenshotTest {
                 )
             },
         )
-        // 장착하지 않은 희귀 장갑(수식어 있음)은 잠가 둔다
-        items.firstOrNull { it.templateId == "gloves" }?.let { c.database.itemDao().setLocked(it.id, true) }
+        // 장착하지 않은 희귀 장갑(수식어 있음)은 잠가 두고, 추가 옵션(민첩 +7)을 붙여 둔다. 부여석 3개
+        items.firstOrNull { it.templateId == "gloves" }?.let {
+            c.database.itemDao().update(it.copy(locked = true).withOption(com.runquest.app.domain.ItemOption(com.runquest.app.domain.StatType.AGILITY, 7)))
+        }
+        c.database.heroDao().update(c.database.heroDao().get(heroId)!!.let { h -> h.copy(stones = 3) })
         Unit
     }
 
@@ -331,6 +335,7 @@ class ScreenshotTest {
     fun inventoryDark() = shotWhenShown("11_inventory_dark", "보유 아이템", dark = true) { InventoryScreen() }
 
     @Test
+    @Config(qualifiers = "w411dp-h1500dp-xxhdpi")
     fun itemSheet() {
         setScreen { InventoryScreen() }
         // 장착하지 않은 잠긴 장갑(수식어 있음): 장착 시 전투력 변화와 추가 효과가 보인다
@@ -385,6 +390,10 @@ class ScreenshotTest {
         val vm = RaidViewModel(c.characterRepository, c.runRepository, c.itemRepository, c.raidRewardRepository, source)
         shotWhenShown("20_raid", "피해 순위") { RaidScreen(viewModel = vm) }
     }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1600dp-xxhdpi")
+    fun dungeon() = shotWhenShown("21_dungeon", "오늘의 던전") { DungeonScreen() }
 
     @Test
     fun bulkSell() {
