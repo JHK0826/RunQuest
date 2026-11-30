@@ -132,6 +132,13 @@ class CharacterRepository(private val db: AppDatabase, private val cloudSync: Cl
         cloudSync.characterChanged()
     }
 
+    /** 신체 정보 수집 동의를 철회하면 신체 정보를 지운다 (클라우드에서도 지워진다) */
+    suspend fun clearProfile() {
+        val current = characterDao.get() ?: return
+        characterDao.upsert(current.copy(heightCm = null, weightKg = null, birthYear = null, sex = null))
+        cloudSync.characterChanged()
+    }
+
     fun observeQuestCompletions(): Flow<List<QuestCompletionEntity>> = progressDao.observeQuestCompletions()
 
     fun observeAchievements(): Flow<List<AchievementEntity>> = progressDao.observeAchievements()

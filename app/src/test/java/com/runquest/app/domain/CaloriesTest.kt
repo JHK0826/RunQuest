@@ -95,7 +95,8 @@ class CaloriesTest {
     @Test
     fun `입력 검증 - 경계값`() {
         assertTrue(BodyProfileValidator.validate("100", "20", "${2026 - 100}", Sex.MALE, today).second.isValid)
-        assertTrue(BodyProfileValidator.validate("250", "300", "${2026 - 10}", Sex.MALE, today).second.isValid)
+        assertTrue(BodyProfileValidator.validate("250", "300", "${2026 - 14}", Sex.MALE, today).second.isValid)
+        assertNotNull(BodyProfileValidator.validate("170", "60", "${2026 - 13}", Sex.MALE, today).second.birthYear) // 만 14세 미만
         assertNotNull(BodyProfileValidator.validate("99.9", "60", "2000", Sex.MALE, today).second.height)
     }
 

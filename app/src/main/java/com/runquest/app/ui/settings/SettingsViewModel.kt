@@ -5,9 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.runquest.app.FirebaseServices
 import com.runquest.app.data.account.AuthRepository
+import com.runquest.app.data.repository.CharacterRepository
 import com.runquest.app.data.sensor.StepCounterClient
 import com.runquest.app.data.settings.AppSettings
 import com.runquest.app.data.settings.Settings
+import com.runquest.app.domain.ConsentRecord
 import com.runquest.app.domain.Split
 import com.runquest.app.domain.VoiceScript
 import com.runquest.app.service.VoiceCoach
@@ -22,6 +24,7 @@ class SettingsViewModel(
     private val stepCounter: StepCounterClient,
     private val firebase: FirebaseServices? = null,
     private val auth: AuthRepository? = null,
+    private val characterRepository: CharacterRepository? = null,
 ) : ViewModel() {
 
     /** 계정·클라우드 기능이 켜진 빌드이고 로그인한 상태인지 */
@@ -39,6 +42,28 @@ class SettingsViewModel(
     fun updatePrivacy(transform: (Settings) -> Settings) {
         appSettings.update(transform)
         firebase?.cloudSync?.privacyChanged()
+    }
+
+    /** 시작 동의 화면에서 동의한 내용을 저장한다 */
+    fun agree(record: ConsentRecord) {
+        appSettings.update { it.copy(consent = record) }
+        viewModelScope.launch {
+            // v0.4 이하에서 입력한 신체 정보가 있어도 동의하지 않았으면 지운다
+            if (!record.bodyInfo) characterRepository?.clearProfile()
+            firebase?.cloudSync?.privacyChanged()
+        }
+    }
+
+    /** 신체 정보 수집 동의를 바꾼다. 철회하면 입력한 신체 정보를 기기와 클라우드에서 지운다. */
+    fun setBodyInfoConsent(agree: Boolean) {
+        appSettings.update { it.copy(consent = it.consent.copy(bodyInfo = agree)) }
+        viewModelScope.launch {
+            if (!agree) {
+                characterRepository?.clearProfile()
+                _message.value = "신체 정보 수집 동의를 철회하고 입력한 신체 정보를 지웠습니다."
+            }
+            firebase?.cloudSync?.privacyChanged()
+        }
     }
 
     fun deleteCloudRoutes() {

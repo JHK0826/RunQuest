@@ -124,10 +124,17 @@ object FirestoreMappers {
             fromCloud
         }
 
+    /** 신체 정보 수집에 동의하지 않은 기기에는 클라우드의 신체 정보를 내려받지 않는다. */
+    fun withoutBodyInfo(c: CharacterEntity): CharacterEntity = c.copy(heightCm = null, weightKg = null, birthYear = null, sex = null)
+
     fun privacyToMap(s: Settings): Map<String, Any?> = mapOf(
         "uploadRoutes" to s.uploadRoutes,
         "uploadBodyInfo" to s.uploadBodyInfo,
         "joinLeaderboard" to s.joinLeaderboard,
+        // 동의 기록 (확인용으로만 올리고, 내려받을 때 기기 값을 덮어쓰지 않는다: 동의는 기기마다 받는다)
+        "consentVersion" to s.consent.version,
+        "consentAt" to s.consent.agreedAt,
+        "bodyInfoConsent" to s.consent.bodyInfo,
     )
 
     /** 클라우드에 저장된 개인정보 설정을 기기 설정에 덮어쓴다. 없는 항목은 그대로 둔다. */

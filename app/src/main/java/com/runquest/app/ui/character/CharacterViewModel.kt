@@ -6,6 +6,7 @@ import com.runquest.app.data.db.HeroEntity
 import com.runquest.app.data.repository.CharacterRepository
 import com.runquest.app.data.repository.ItemRepository
 import com.runquest.app.data.repository.RunRepository
+import com.runquest.app.data.settings.AppSettings
 import com.runquest.app.domain.BodyProfile
 import com.runquest.app.domain.CharacterStats
 import com.runquest.app.domain.CharacterTier
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.ZoneId
@@ -39,6 +41,8 @@ data class CharacterUiState(
     val equipmentBonus: CharacterStats,
     val equipped: Map<EquipmentSlot, Item>,
     val heroCount: Int,
+    /** 신체 정보 수집에 동의했는지 */
+    val bodyConsent: Boolean = true,
 ) {
     val name: String get() = hero.name
     val totalXp: Long get() = hero.totalXp
@@ -55,14 +59,15 @@ class CharacterViewModel(
     private val characterRepository: CharacterRepository,
     runRepository: RunRepository,
     itemRepository: ItemRepository,
+    private val appSettings: AppSettings? = null,
 ) : ViewModel() {
 
     val uiState: StateFlow<CharacterUiState?> = combine(
         combine(characterRepository.observeCharacter(), characterRepository.observeHeroes(), ::Pair),
         characterRepository.observeActiveHero().filterNotNull(),
         runRepository.observeRuns(),
-        itemRepository.observeItems(),
-    ) { (account, heroes), hero, runs, items ->
+        combine(itemRepository.observeItems(), appSettings?.settings ?: flowOf(null), ::Pair),
+    ) { (account, heroes), hero, runs, (items, settings) ->
         val level = LevelSystem.levelInfo(hero.totalXp)
         CharacterUiState(
             hero = hero,
@@ -74,11 +79,17 @@ class CharacterViewModel(
             equipmentBonus = Equipment.totalBonus(items),
             equipped = Equipment.bySlot(items),
             heroCount = heroes.size,
+            bodyConsent = settings?.consent?.bodyInfo ?: true,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun rename(name: String) {
         viewModelScope.launch { characterRepository.rename(name) }
+    }
+
+    /** 캐릭터 화면에서 신체 정보 수집에 동의한다 (설정 > 개인정보에서 철회) */
+    fun consentBodyInfo() {
+        appSettings?.update { it.copy(consent = it.consent.copy(bodyInfo = true)) }
     }
 
     fun updateProfile(profile: BodyProfile) {

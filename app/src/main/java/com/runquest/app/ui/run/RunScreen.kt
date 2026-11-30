@@ -196,7 +196,7 @@ fun RunScreen(viewModel: RunViewModel = viewModel(factory = AppViewModelFactory.
                 status = tracking.status,
                 saving = state.saving,
                 enabled = currentLocation != null || !idle,
-                onStart = { if (state.profile == null) askProfile = true else viewModel.start() },
+                onStart = { if (state.profile == null && state.bodyConsent) askProfile = true else viewModel.start() },
                 onPause = viewModel::pause,
                 onResume = viewModel::resume,
                 onStop = { confirmStop = true },

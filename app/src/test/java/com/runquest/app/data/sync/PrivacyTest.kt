@@ -1,5 +1,7 @@
 package com.runquest.app.data.sync
 
+import com.runquest.app.domain.ConsentRecord
+import com.runquest.app.domain.ConsentPolicy
 import com.runquest.app.data.db.CharacterEntity
 import com.runquest.app.data.db.RunEntity
 import com.runquest.app.data.settings.Settings
@@ -53,6 +55,25 @@ class PrivacyTest {
         assertEquals(s, FirestoreMappers.applyPrivacy(Settings(), FirestoreMappers.privacyToMap(s)))
         assertEquals(Settings(), FirestoreMappers.applyPrivacy(Settings(), null))
         assertEquals(Settings(joinLeaderboard = false), FirestoreMappers.applyPrivacy(Settings(), mapOf("joinLeaderboard" to false)))
+    }
+
+    @Test
+    fun consentIsUploadedButNeverOverwrittenFromCloud() {
+        val agreed = Settings(consent = ConsentRecord(ConsentPolicy.VERSION, 1_000L, bodyInfo = true))
+        val map = FirestoreMappers.privacyToMap(agreed)
+        assertEquals(ConsentPolicy.VERSION, map["consentVersion"])
+        assertEquals(1_000L, map["consentAt"])
+        assertEquals(true, map["bodyInfoConsent"])
+        // 다른 기기에서 받은 동의 기록이 이 기기의 동의(아직 안 함)를 대신하지 않는다
+        assertEquals(ConsentRecord(), FirestoreMappers.applyPrivacy(Settings(), map).consent)
+    }
+
+    @Test
+    fun bodyInfoIsDroppedWithoutConsent() {
+        val cloud = CharacterEntity(name = "a", totalXp = 1, createdAt = 1, heightCm = 170.0, weightKg = 60.0, birthYear = 2000, sex = "MALE")
+        val stripped = FirestoreMappers.withoutBodyInfo(cloud)
+        assertNull(stripped.toProfile())
+        assertEquals(cloud.copy(heightCm = null, weightKg = null, birthYear = null, sex = null), stripped)
     }
 
     @Test

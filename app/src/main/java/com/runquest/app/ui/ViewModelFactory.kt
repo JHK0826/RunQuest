@@ -30,7 +30,7 @@ object AppViewModelFactory {
         initializer { HistoryViewModel(container().runRepository, container().itemRepository) }
         initializer {
             val c = container()
-            CharacterViewModel(c.characterRepository, c.runRepository, c.itemRepository)
+            CharacterViewModel(c.characterRepository, c.runRepository, c.itemRepository, c.appSettings)
         }
         initializer { InventoryViewModel(container().itemRepository, container().characterRepository) }
         initializer {
@@ -45,9 +45,9 @@ object AppViewModelFactory {
         initializer {
             val app = this[APPLICATION_KEY] as RunQuestApplication
             val c = app.container
-            SettingsViewModel(app, c.appSettings, c.stepCounter, c.firebase, c.authRepository)
+            SettingsViewModel(app, c.appSettings, c.stepCounter, c.firebase, c.authRepository, c.characterRepository)
         }
         initializer { QuestViewModel(container().characterRepository, container().runRepository) }
-        initializer { HeroViewModel(container().characterRepository, container().trackingController) }
+        initializer { HeroViewModel(container().characterRepository, container().trackingController, container().appSettings) }
     }
 }

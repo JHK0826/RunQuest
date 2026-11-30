@@ -23,8 +23,11 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.runquest.app.RunQuestApplication
+import com.runquest.app.ui.account.ConsentScreen
 import com.runquest.app.data.account.AccountUser
 import com.runquest.app.domain.BodyProfile
+import com.runquest.app.domain.ConsentPolicy
+import com.runquest.app.domain.ConsentRecord
 import com.runquest.app.domain.CharacterStats
 import com.runquest.app.domain.CompletedRun
 import com.runquest.app.domain.Drop
@@ -117,6 +120,8 @@ class ScreenshotTest {
         // 언제 찍어도 '지금'이 현지 오후 2시가 되는 시간대로 맞춰, 오늘 아침·점심 러닝이 항상 오늘이 되게 한다
         TimeZone.setDefault(TimeZone.getTimeZone(zoneWhereNowIs(14)))
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        // 시작 동의(신체 정보 포함)를 마친 상태. 날짜가 화면에 보이므로 고정
+        c.appSettings.update { it.copy(consent = ConsentRecord(ConsentPolicy.VERSION, CONSENT_AT, bodyInfo = true)) }
         // 첫 캐릭터: 궁수 (신체 정보는 계정 공통)
         c.characterRepository.createHero(
             "바람의러너", CharacterClass.ARCHER, Appearance(skin = 1, face = 2, hairStyle = 0, hairColor = 1, outfit = 0),
@@ -321,9 +326,23 @@ class ScreenshotTest {
     @Test
     fun privacyPolicy() = shot("14_privacy_policy") { PrivacyPolicyScreen(onBack = {}) }
 
+    @Test
+    @Config(qualifiers = "w411dp-h1000dp-xxhdpi")
+    fun consent() {
+        setScreen { ConsentScreen(onAgree = {}, onOpenPrivacyPolicy = {}) }
+        compose.onNodeWithText("[필수] 위치정보 수집·이용").performClick()
+        compose.onNodeWithText("[필수] 만 14세 이상입니다").performClick()
+        compose.onAllNodesWithText("보기")[1].performClick() // 위치정보 요약 펼치기
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage(file("17_consent"))
+    }
+
     companion object {
         /** 모듈(app) 폴더 기준 → 저장소의 docs/screenshots */
         const val DIR = "../docs/screenshots"
+
+        /** 동의 시각 (2026-11-30) */
+        const val CONSENT_AT = 1_796_007_600_000L
 
         /**
          * (시작 시각, km, 페이스 초/km). 지난주 수·금·토 저녁 + 오늘 아침·점심이라,

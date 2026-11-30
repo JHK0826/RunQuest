@@ -1,6 +1,7 @@
 package com.runquest.app.data.settings
 
 import android.content.Context
+import com.runquest.app.domain.ConsentRecord
 import com.runquest.app.domain.RunGoal
 import com.runquest.app.domain.TrackingConfig
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +30,8 @@ data class Settings(
     val uploadRoutes: Boolean = true,
     val uploadBodyInfo: Boolean = true,
     val joinLeaderboard: Boolean = true,
+    /** 시작할 때 받은 동의 기록 (기기마다 받는다) */
+    val consent: ConsentRecord = ConsentRecord(),
 ) {
     fun trackingConfig() = TrackingConfig(autoPause = autoPause, cadenceCheck = cadenceCheck)
 }
@@ -50,6 +53,9 @@ class AppSettings(context: Context) {
             .putBoolean(UPLOAD_ROUTES, next.uploadRoutes)
             .putBoolean(UPLOAD_BODY, next.uploadBodyInfo)
             .putBoolean(LEADERBOARD, next.joinLeaderboard)
+            .putInt(CONSENT_VERSION, next.consent.version)
+            .putLong(CONSENT_AT, next.consent.agreedAt)
+            .putBoolean(CONSENT_BODY, next.consent.bodyInfo)
             .apply()
         _settings.value = next
     }
@@ -64,6 +70,11 @@ class AppSettings(context: Context) {
         uploadRoutes = prefs.getBoolean(UPLOAD_ROUTES, true),
         uploadBodyInfo = prefs.getBoolean(UPLOAD_BODY, true),
         joinLeaderboard = prefs.getBoolean(LEADERBOARD, true),
+        consent = ConsentRecord(
+            version = prefs.getInt(CONSENT_VERSION, 0),
+            agreedAt = prefs.getLong(CONSENT_AT, 0),
+            bodyInfo = prefs.getBoolean(CONSENT_BODY, false),
+        ),
     )
 
     private companion object {
@@ -76,5 +87,8 @@ class AppSettings(context: Context) {
         const val UPLOAD_ROUTES = "upload_routes"
         const val UPLOAD_BODY = "upload_body_info"
         const val LEADERBOARD = "join_leaderboard"
+        const val CONSENT_VERSION = "consent_version"
+        const val CONSENT_AT = "consent_at"
+        const val CONSENT_BODY = "consent_body_info"
     }
 }

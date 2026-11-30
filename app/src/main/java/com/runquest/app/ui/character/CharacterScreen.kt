@@ -137,7 +137,7 @@ fun CharacterScreen(
         StatusCard(s)
         DetailCard(s)
         EquipmentCard(s, onOpenInventory)
-        BodyCard(s.profile, onEdit = { editingProfile = true })
+        BodyCard(s.profile, s.bodyConsent, onEdit = { editingProfile = true }, onConsent = { viewModel.consentBodyInfo(); editingProfile = true })
 
         // 개인 기록
         SectionCard {
@@ -357,11 +357,20 @@ private fun EquipmentCard(s: CharacterUiState, onOpenInventory: () -> Unit) {
 }
 
 @Composable
-private fun BodyCard(profile: BodyProfile?, onEdit: () -> Unit) {
+private fun BodyCard(profile: BodyProfile?, consent: Boolean, onEdit: () -> Unit, onConsent: () -> Unit) {
     SectionCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("신체 정보", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "신체 정보 수정", Modifier.size(18.dp)) }
+            if (consent) IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "신체 정보 수정", Modifier.size(18.dp)) }
+        }
+        if (!consent) {
+            Text(
+                "신체 정보 수집에 동의하지 않아 소모 칼로리·BMI·기초대사량을 계산하지 않아요. " +
+                    "동의하면 키·몸무게·출생 연도·성별을 이 계산에만 쓰고, 설정 > 개인정보에서 언제든 철회할 수 있어요.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = onConsent, modifier = Modifier.fillMaxWidth()) { Text("동의하고 입력하기") }
+            return@SectionCard
         }
         if (profile == null) {
             Text(

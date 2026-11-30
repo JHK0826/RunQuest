@@ -1,5 +1,6 @@
 package com.runquest.app.data.repository
 
+import org.junit.Assert.assertNull
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.runquest.app.data.RecordingCloudSync
 import com.runquest.app.data.TestData
@@ -91,6 +92,19 @@ class RunRepositoryTest {
         assertTrue(db.progressDao().getAchievements().any { it.id == "first_run" })
 
         assertEquals(listOf("runSaved:${run.id}"), cloud.calls)
+    }
+
+    @Test
+    fun withdrawingBodyInfoConsentClearsProfileAndStopsCalories() = runBlocking {
+        db.characterDao().upsert(CharacterEntity().withProfile(BodyProfile(175.0, 70.0, 1996, Sex.MALE)))
+        val characters = CharacterRepository(db, cloud)
+
+        characters.clearProfile()
+
+        assertNull(db.characterDao().get()!!.toProfile())
+        assertTrue("characterChanged" in cloud.calls) // 클라우드에서도 지운다
+        repo.saveRun(completedRun())
+        assertNull(db.runDao().getAll().single().caloriesKcal) // 신체 정보가 없으면 칼로리를 계산하지 않는다
     }
 
     @Test

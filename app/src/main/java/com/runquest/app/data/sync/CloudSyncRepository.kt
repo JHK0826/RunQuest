@@ -109,7 +109,8 @@ class CloudSyncRepository(
         val characterMap = userDoc.get("character") as? Map<String, Any?>
         val character = characterMap?.let(FirestoreMappers::mapToCharacter)
             ?.let { FirestoreMappers.mergeBodyInfo(it, local.character()) }
-        // 계정에 저장된 개인정보 설정을 이 기기에도 적용한다
+            ?.let { if (settings.settings.value.consent.bodyInfo) it else FirestoreMappers.withoutBodyInfo(it) }
+        // 계정에 저장된 개인정보 설정을 이 기기에도 적용한다 (동의 기록은 기기 값 유지)
         val cloudPrivacy = userDoc.get("privacy") as? Map<*, *>
         settings.update { FirestoreMappers.applyPrivacy(it, cloudPrivacy) }
         suspend fun docs(name: String) = firestore.userCollection(uid, name).get().await().documents.mapNotNull { it.data }
