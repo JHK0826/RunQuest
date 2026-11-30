@@ -22,6 +22,10 @@ data class CharacterStats(
         strength + o.strength, endurance + o.endurance, agility + o.agility, willpower + o.willpower, intelligence + o.intelligence,
     )
 
+    operator fun minus(o: CharacterStats) = CharacterStats(
+        strength - o.strength, endurance - o.endurance, agility - o.agility, willpower - o.willpower, intelligence - o.intelligence,
+    )
+
     operator fun get(type: StatType): Int = when (type) {
         StatType.STRENGTH -> strength
         StatType.AGILITY -> agility

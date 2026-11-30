@@ -68,6 +68,8 @@ object FirestoreMappers {
     fun itemToMap(i: ItemEntity, heroUuid: String?): Map<String, Any?> = mapOf(
         "heroUuid" to heroUuid,
         "intelligence" to i.intelligence,
+        "affix" to i.affix,
+        "locked" to i.locked,
         "uuid" to i.uuid,
         "templateId" to i.templateId,
         "rarity" to i.rarity,
@@ -94,6 +96,8 @@ object FirestoreMappers {
         agility = m.int("agility"),
         willpower = m.int("willpower"),
         intelligence = m.int("intelligence"),
+        affix = m["affix"] as? String,
+        locked = m["locked"] as? Boolean ?: false,
         enhanceLevel = m.int("enhanceLevel"),
         equipped = m["equipped"] as? Boolean ?: false,
         acquiredAt = m.long("acquiredAt"),

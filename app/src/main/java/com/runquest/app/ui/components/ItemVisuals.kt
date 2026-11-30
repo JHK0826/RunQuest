@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -126,6 +129,15 @@ fun ItemIcon(item: Item, size: Dp = 56.dp, modifier: Modifier = Modifier) {
         }
         if (item.equipped) {
             Badge("E", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, Modifier.align(Alignment.BottomStart))
+        }
+        if (item.locked) {
+            Icon(
+                Icons.Default.Lock,
+                contentDescription = "잠김",
+                tint = AppTheme.colors.onOverlay,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(2.dp)
+                    .background(AppTheme.colors.overlay, RoundedCornerShape(4.dp)).padding(2.dp).size(size / 6),
+            )
         }
     }
 }

@@ -131,6 +131,7 @@ class RunRepository(
                     agility = it.stats.agility,
                     willpower = it.stats.willpower,
                     intelligence = it.stats.intelligence,
+                    affix = it.affix?.id,
                     acquiredAt = run.endedAt,
                     sourceRunId = runId,
                     sourceRunUuid = runUuid,

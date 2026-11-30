@@ -23,6 +23,7 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.runquest.app.RunQuestApplication
+import com.runquest.app.data.db.ItemEntity
 import com.runquest.app.ui.account.ConsentScreen
 import com.runquest.app.data.account.AccountUser
 import com.runquest.app.domain.BodyProfile
@@ -31,6 +32,7 @@ import com.runquest.app.domain.ConsentRecord
 import com.runquest.app.domain.CharacterStats
 import com.runquest.app.domain.CompletedRun
 import com.runquest.app.domain.Drop
+import com.runquest.app.domain.ItemAffix
 import com.runquest.app.domain.ItemCatalog
 import com.runquest.app.domain.LootRoller
 import com.runquest.app.domain.Rarity
@@ -151,6 +153,23 @@ class ScreenshotTest {
         items.groupBy { it.toItem().slot }.values.mapNotNull { list -> list.maxByOrNull { Rarity.valueOf(it.rarity).ordinal } }
             .take(4).forEach { c.itemRepository.equip(it.id) }
         items.firstOrNull { it.rarity == "EPIC" }?.let { c.database.itemDao().update(it.copy(enhanceLevel = 3)) }
+        // 정리할 거리: 장착하지 않은 일반·고급 아이템 몇 개 (러닝과 연결하지 않음)
+        val heroId = c.characterRepository.activeHero()!!.id
+        val now = System.currentTimeMillis()
+        c.database.itemDao().insertAll(
+            listOf(
+                Triple("boots", "COMMON", "ENDURANCE"), Triple("broadsword", "COMMON", null), Triple("earrings", "UNCOMMON", "AGILITY+WILLPOWER"),
+                Triple("winter_gloves", "COMMON", "WILLPOWER"), Triple("bow_arrow", "UNCOMMON", null),
+            ).mapIndexed { i, (t, r, affix) ->
+                val b = ItemCatalog.get(t)!!.baseStats
+                ItemEntity(
+                    templateId = t, rarity = r, level = 6 + i, strength = b.strength, endurance = b.endurance, agility = b.agility,
+                    willpower = b.willpower, intelligence = b.intelligence, acquiredAt = now - (i + 1) * 3_600_000L, heroId = heroId, affix = affix,
+                )
+            },
+        )
+        // 장착하지 않은 희귀 장갑(수식어 있음)은 잠가 둔다
+        items.firstOrNull { it.templateId == "gloves" }?.let { c.database.itemDao().setLocked(it.id, true) }
         Unit
     }
 
@@ -307,12 +326,23 @@ class ScreenshotTest {
     @Test
     fun itemSheet() {
         setScreen { InventoryScreen() }
-        val epic = ItemCatalog.get(runBlocking { c.database.itemDao().getAll().first { it.rarity == "EPIC" }.templateId })!!
+        // 장착하지 않은 잠긴 장갑(수식어 있음): 장착 시 전투력 변화와 추가 효과가 보인다
+        val gloves = runBlocking { c.database.itemDao().getAll().first { it.templateId == "gloves" }.toItem() }
         // 인벤토리 목록이 DB 에서 읽혀 화면에 뜰 때까지 기다린 뒤 누른다
-        compose.waitUntil(10_000) { compose.onAllNodesWithText(epic.name, substring = true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodesWithText(epic.name, substring = true).onFirst().performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(gloves.name).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText(gloves.name).onFirst().performClick()
         compose.waitForIdle()
         captureScreenRoboImage(file("12_item_sheet"))
+    }
+
+    @Test
+    fun bulkSell() {
+        setScreen { InventoryScreen() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("일괄 판매").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("일괄 판매").performClick()
+        compose.onNodeWithText("고급").performClick() // 일반 + 고급
+        compose.waitForIdle()
+        captureScreenRoboImage(file("18_bulk_sell"))
     }
 
     @Test
@@ -394,7 +424,15 @@ class ScreenshotTest {
             val stats = template.baseStats.let { b -> CharacterStats(b.strength * 2, b.endurance * 2, b.agility * 2, b.willpower * 2) }
             // 예전 러닝일수록 낮은 레벨에서 얻은 아이템 (지금 캐릭터는 Lv.13)
             val level = listOf(2, 5, 8, 11, 13)[seed % 5]
-            return listOf(Drop.Gold(20 + seed * 7), Drop.NewItem(t, r, level, stats), Drop.Gold(15 + seed))
+            // 방어구·장신구에는 수식어
+            val affix = mapOf(
+                "running_shoe" to "AGILITY+ENDURANCE",
+                "gem_pendant" to "INTELLIGENCE",
+                "breastplate" to "STRENGTH",
+                "gloves" to "STRENGTH+INTELLIGENCE",
+                "crystal_earrings" to "AGILITY+WILLPOWER",
+            )[t].let(ItemAffix::fromId)
+            return listOf(Drop.Gold(20 + seed * 7), Drop.NewItem(t, r, level, stats, affix), Drop.Gold(15 + seed))
         }
 
         /** 러닝 중 화면용: 골드·영웅 단검·골드·꽝·희귀 신발 … 순서로 고정 */
@@ -404,10 +442,10 @@ class ScreenshotTest {
                 Drop.NewItem("plain_dagger", Rarity.EPIC, 13, CharacterStats(3, 0, 12, 0)),
                 Drop.Gold(18),
                 null,
-                Drop.NewItem("running_shoe", Rarity.RARE, 13, CharacterStats(0, 2, 8, 0)),
+                Drop.NewItem("running_shoe", Rarity.RARE, 13, CharacterStats(0, 2, 8, 0), ItemAffix.fromId("AGILITY")),
                 Drop.Gold(27),
                 Drop.Gold(21),
-                Drop.NewItem("gem_pendant", Rarity.LEGENDARY, 13, CharacterStats(0, 5, 0, 20)),
+                Drop.NewItem("gem_pendant", Rarity.LEGENDARY, 13, CharacterStats(0, 5, 0, 20), ItemAffix.fromId("INTELLIGENCE+WILLPOWER")),
             )
             var i = 0
             return LootRoller { script.getOrNull(i++ % script.size) }

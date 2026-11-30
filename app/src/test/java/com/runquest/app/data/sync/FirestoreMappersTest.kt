@@ -51,7 +51,7 @@ class FirestoreMappersTest {
         val item = ItemEntity(
             id = 7, uuid = "item-uuid", templateId = "gloves", rarity = "RARE", level = 3,
             strength = 4, endurance = 0, agility = 4, willpower = 0, intelligence = 2, enhanceLevel = 2, equipped = true,
-            acquiredAt = 99, sourceRunId = 42, sourceRunUuid = "run-uuid", heroId = 3,
+            acquiredAt = 99, sourceRunId = 42, sourceRunUuid = "run-uuid", heroId = 3, affix = "STRENGTH+INTELLIGENCE", locked = true,
         )
         // 기기마다 다른 캐릭터 id 대신 캐릭터 uuid 로 연결한다
         val back = FirestoreMappers.mapToItem(FirestoreMappers.itemToMap(item, heroUuid = "hero-uuid"))

@@ -11,6 +11,7 @@ import com.runquest.app.domain.CharacterClass
 import com.runquest.app.domain.CharacterStats
 import com.runquest.app.domain.HeroLook
 import com.runquest.app.domain.Item
+import com.runquest.app.domain.ItemAffix
 import com.runquest.app.domain.LevelSystem
 import com.runquest.app.domain.Rarity
 import com.runquest.app.domain.Sex
@@ -144,6 +145,10 @@ data class ItemEntity(
     val heroId: Long? = null,
     /** 지력 (DB v7) */
     @ColumnInfo(defaultValue = "0") val intelligence: Int = 0,
+    /** 수식어 ID ([ItemAffix.id], DB v8). 무기와 v0.4 이하 아이템은 null */
+    val affix: String? = null,
+    /** 잠금 (DB v8) */
+    @ColumnInfo(defaultValue = "0") val locked: Boolean = false,
 ) {
     fun toItem() = Item(
         id = id,
@@ -155,6 +160,8 @@ data class ItemEntity(
         equipped = equipped,
         acquiredAt = acquiredAt,
         sourceRunId = sourceRunId,
+        affix = ItemAffix.fromId(affix),
+        locked = locked,
     )
 }
 

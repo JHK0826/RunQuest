@@ -124,6 +124,10 @@ data class Item(
     val equipped: Boolean = false,
     val acquiredAt: Long = 0L,
     val sourceRunId: Long? = null,
+    /** 방어구·장신구의 수식어 (추가 능력치). 무기와 v0.4 이하 아이템은 null */
+    val affix: ItemAffix? = null,
+    /** 잠금: 잠긴 아이템은 판매(일괄 판매 포함)할 수 없다 */
+    val locked: Boolean = false,
 ) {
     val template: ItemTemplate? get() = ItemCatalog.get(templateId)
     val slot: EquipmentSlot? get() = template?.slot
@@ -131,15 +135,22 @@ data class Item(
     /** 착용 레벨(구간의 시작 레벨). 아이템은 늘 그때의 캐릭터 레벨로 떨어지므로 착용 제한에 걸리지 않는다. */
     val requiredLevel: Int get() = ItemTiers.requiredLevel(level)
 
-    /** 재질 + 종류 (예: 구리 장검) */
+    /** 재질 + 종류 (예: 구리 장검). 목록 칸처럼 좁은 곳에 쓴다. */
     val name: String get() = template?.let { ItemTiers.itemName(it, level) } ?: "알 수 없는 아이템"
 
-    /** 강화가 반영된 최종 능력치 */
-    val stats: CharacterStats get() = Enhancement.apply(rolledStats, enhanceLevel)
+    /** 수식어 + 재질 + 종류 (예: 힘과 지력의 사슬 흉갑) */
+    val fullName: String get() = affix?.let { "${it.label} $name" } ?: name
 
+    /** 수식어의 추가 능력치 */
+    val affixBonus: CharacterStats get() = affix?.bonus(rarity, level) ?: CharacterStats.ZERO
+
+    /** 최종 능력치 = 강화가 반영된 기본 능력치 + 수식어 추가 능력치 */
+    val stats: CharacterStats get() = Enhancement.apply(rolledStats, enhanceLevel) + affixBonus
+
+    /** 등급 + 수식어 + 재질 + 종류 + 강화 (예: 희귀 힘과 지력의 사슬 흉갑 +3) */
     val displayName: String
         get() = buildString {
-            append(rarity.label).append(' ').append(name)
+            append(rarity.label).append(' ').append(fullName)
             if (enhanceLevel > 0) append(" +").append(enhanceLevel)
         }
 

@@ -11,6 +11,9 @@ interface CloudSync {
     fun runDeleted(runUuid: String)
     fun itemsChanged(itemIds: List<Long>)
     fun itemDeleted(itemUuid: String)
+
+    /** 여러 아이템을 한꺼번에 지움 (일괄 판매) */
+    fun itemsDeleted(itemUuids: List<String>) = itemUuids.forEach(::itemDeleted)
     fun characterChanged()
 
     /** 이번 주 랭킹 항목과 공개 프로필(레벨)을 다시 계산해 올린다. */

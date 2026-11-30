@@ -9,7 +9,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /** 현재 DB 스키마 버전. 올릴 때는 마이그레이션(자동 또는 MANUAL_MIGRATIONS)을 함께 추가한다. */
-const val DB_VERSION = 7
+const val DB_VERSION = 8
 
 @Database(
     entities = [
@@ -37,6 +37,8 @@ const val DB_VERSION = 7
         AutoMigration(from = 5, to = 6),
         // v7: 여러 캐릭터(heroes), runs·items 의 heroId, items.intelligence(지력), character.activeHeroId
         AutoMigration(from = 6, to = 7),
+        // v8: 아이템 수식어(items.affix, nullable)와 잠금(items.locked, 기본 0)
+        AutoMigration(from = 7, to = 8),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {

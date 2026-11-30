@@ -90,6 +90,16 @@ class FirestoreCloudSync(
         batch.commit()
     }
 
+    override fun itemsDeleted(itemUuids: List<String>) = launchFor { uid ->
+        // 한 배치는 최대 500건: 캐릭터(골드) 1건을 위해 자리를 남긴다
+        itemUuids.chunked(400).forEachIndexed { i, chunk ->
+            val batch = firestore.batch()
+            chunk.forEach { batch.delete(firestore.userCollection(uid, FirestorePaths.ITEMS).document(it)) }
+            if (i == 0) local.activeHero()?.let { putHero(batch, uid, it) } // 판매 골드
+            batch.commit()
+        }
+    }
+
     override fun characterChanged() = launchFor { uid ->
         val batch = firestore.batch()
         local.character()?.let { batch.set(firestore.user(uid), characterUpdate(it), SetOptions.merge()) }
