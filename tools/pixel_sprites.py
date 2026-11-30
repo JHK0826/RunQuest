@@ -546,7 +546,7 @@ ARMOR_SHAPES = ["armor", "shoes", "gloves"]
 JEWEL_SHAPES = ["necklace", "earring"]
 # 착용 레벨 구간(앱의 ItemTiers: Lv.1·5·10·20·35)별 재질
 TIER_LEVELS = [1, 5, 10, 20, 35]
-WEAPON_MATERIALS = ["wood", "copper", "chain", "iron", "plate"]  # 나무 구리 사슬 철 판금
+WEAPON_MATERIALS = ["wood", "copper", "ironsand", "iron", "steel"]  # 나무 구리 사철 철 강철
 ARMOR_MATERIALS = ["wood", "leather", "chain", "iron", "plate"]  # 나무 가죽 사슬 철 판금 (방어구·신발·장갑)
 JEWEL_MATERIALS = ["wood", "copper", "iron", "silver", "gold"]   # 나무 구리 철 은 금
 
@@ -571,17 +571,18 @@ WEAPON_TIERS = [
         G=rgb(122, 66, 40), g=rgb(88, 46, 28), A=rgb(150, 76, 40), a=rgb(108, 54, 28),
         J=rgb(232, 168, 56), j=rgb(255, 228, 150), W=rgb(236, 226, 200),
         trim=alt(rgb(232, 200, 150), rgb(122, 66, 40))),
-    dict(  # 사슬: 강철 날 + 사슬 감은 손잡이
-        M=rgb(172, 180, 196), S=rgb(112, 120, 138), H=rgb(228, 234, 244),
-        G=rgb(140, 148, 164), g=rgb(96, 102, 118), A=rgb(150, 158, 174), a=rgb(104, 110, 128),
+    dict(  # 사철: 검은 모래쇠 날(반짝이는 알갱이) + 노끈 감은 손잡이
+        M=rgb(92, 92, 102), S=rgb(60, 60, 70), H=rgb(158, 160, 172),
+        G=rgb(176, 144, 100), g=rgb(132, 104, 68), A=rgb(78, 78, 90), a=rgb(54, 54, 64),
         J=rgb(70, 130, 220), j=rgb(170, 210, 255), W=rgb(232, 232, 236),
-        trim=alt(rgb(206, 212, 224), rgb(96, 102, 118))),
-    dict(  # 철: 검은 철 + 가죽 손잡이
-        M=rgb(124, 130, 146), S=rgb(84, 88, 104), H=rgb(188, 194, 208),
-        G=rgb(88, 60, 46), g=rgb(62, 42, 32), A=rgb(98, 102, 118), a=rgb(68, 72, 86),
+        pattern=lambda x, y: "H" if (x * 3 + y * 5) % 7 == 0 else None,
+        trim=alt(rgb(204, 174, 124), rgb(132, 104, 68))),
+    dict(  # 철: 매끈한 회색 철 + 가죽 손잡이 + 리벳
+        M=rgb(140, 148, 164), S=rgb(96, 102, 118), H=rgb(204, 210, 224),
+        G=rgb(88, 60, 46), g=rgb(62, 42, 32), A=rgb(108, 114, 130), a=rgb(76, 80, 94),
         J=rgb(156, 84, 208), j=rgb(216, 178, 252), W=rgb(222, 222, 226),
-        trim=alt(rgb(204, 210, 222), rgb(98, 102, 118))),
-    dict(  # 판금: 빛나는 강철 + 금 장식 + 파란 손잡이
+        trim=alt(rgb(210, 216, 228), rgb(108, 114, 130))),
+    dict(  # 강철: 빛나는 강철 + 금 장식 + 파란 손잡이
         M=rgb(214, 222, 238), S=rgb(148, 160, 188), H=rgb(255, 255, 255),
         G=rgb(64, 96, 178), g=rgb(42, 64, 126), A=rgb(242, 188, 58), a=rgb(186, 132, 28),
         J=rgb(226, 46, 66), j=rgb(255, 162, 172), W=rgb(255, 248, 226),

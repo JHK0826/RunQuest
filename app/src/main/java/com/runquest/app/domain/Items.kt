@@ -89,7 +89,7 @@ object ItemTiers {
     /** 구간별 착용 레벨 */
     val minLevels = listOf(1, 5, 10, 20, 35)
 
-    private val weaponMaterials = listOf("나무", "구리", "사슬", "철", "판금")
+    private val weaponMaterials = listOf("나무", "구리", "사철", "철", "강철")
     private val armorMaterials = listOf("나무", "가죽", "사슬", "철", "판금") // 방어구·신발·장갑
     private val jewelMaterials = listOf("나무", "구리", "철", "은", "금") // 목걸이·귀고리
 

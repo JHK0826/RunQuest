@@ -35,28 +35,28 @@ val Rarity.color: Color
 
 /**
  * 아이템 아이콘 (직접 그린 16×16 픽셀 아트, 임시). 모양은 무기 6종과 부위 5종, 재질은 착용 레벨 구간([ItemTiers])을 따른다.
- * - 무기: 나무 → 구리 → 사슬 → 철 → 판금 / 방어구·신발·장갑: 나무 → 가죽 → 사슬 → 철 → 판금
+ * - 무기: 나무 → 구리 → 사철 → 철 → 강철 / 방어구·신발·장갑: 나무 → 가죽 → 사슬 → 철 → 판금
  * - 목걸이·귀고리: 나무 → 구리 → 철 → 은 → 금
  * 생성: tools/pixel_sprites.py → res/drawable-nodpi/pixel_item_{모양}_{재질}.png
  */
 object ItemIcons {
     private val sword = listOf(
-        R.drawable.pixel_item_sword_wood, R.drawable.pixel_item_sword_copper, R.drawable.pixel_item_sword_chain, R.drawable.pixel_item_sword_iron, R.drawable.pixel_item_sword_plate,
+        R.drawable.pixel_item_sword_wood, R.drawable.pixel_item_sword_copper, R.drawable.pixel_item_sword_ironsand, R.drawable.pixel_item_sword_iron, R.drawable.pixel_item_sword_steel,
     )
     private val axe = listOf(
-        R.drawable.pixel_item_axe_wood, R.drawable.pixel_item_axe_copper, R.drawable.pixel_item_axe_chain, R.drawable.pixel_item_axe_iron, R.drawable.pixel_item_axe_plate,
+        R.drawable.pixel_item_axe_wood, R.drawable.pixel_item_axe_copper, R.drawable.pixel_item_axe_ironsand, R.drawable.pixel_item_axe_iron, R.drawable.pixel_item_axe_steel,
     )
     private val dagger = listOf(
-        R.drawable.pixel_item_dagger_wood, R.drawable.pixel_item_dagger_copper, R.drawable.pixel_item_dagger_chain, R.drawable.pixel_item_dagger_iron, R.drawable.pixel_item_dagger_plate,
+        R.drawable.pixel_item_dagger_wood, R.drawable.pixel_item_dagger_copper, R.drawable.pixel_item_dagger_ironsand, R.drawable.pixel_item_dagger_iron, R.drawable.pixel_item_dagger_steel,
     )
     private val staff = listOf(
-        R.drawable.pixel_item_staff_wood, R.drawable.pixel_item_staff_copper, R.drawable.pixel_item_staff_chain, R.drawable.pixel_item_staff_iron, R.drawable.pixel_item_staff_plate,
+        R.drawable.pixel_item_staff_wood, R.drawable.pixel_item_staff_copper, R.drawable.pixel_item_staff_ironsand, R.drawable.pixel_item_staff_iron, R.drawable.pixel_item_staff_steel,
     )
     private val bow = listOf(
-        R.drawable.pixel_item_bow_wood, R.drawable.pixel_item_bow_copper, R.drawable.pixel_item_bow_chain, R.drawable.pixel_item_bow_iron, R.drawable.pixel_item_bow_plate,
+        R.drawable.pixel_item_bow_wood, R.drawable.pixel_item_bow_copper, R.drawable.pixel_item_bow_ironsand, R.drawable.pixel_item_bow_iron, R.drawable.pixel_item_bow_steel,
     )
     private val mace = listOf(
-        R.drawable.pixel_item_mace_wood, R.drawable.pixel_item_mace_copper, R.drawable.pixel_item_mace_chain, R.drawable.pixel_item_mace_iron, R.drawable.pixel_item_mace_plate,
+        R.drawable.pixel_item_mace_wood, R.drawable.pixel_item_mace_copper, R.drawable.pixel_item_mace_ironsand, R.drawable.pixel_item_mace_iron, R.drawable.pixel_item_mace_steel,
     )
     private val armor = listOf(
         R.drawable.pixel_item_armor_wood, R.drawable.pixel_item_armor_leather, R.drawable.pixel_item_armor_chain, R.drawable.pixel_item_armor_iron, R.drawable.pixel_item_armor_plate,

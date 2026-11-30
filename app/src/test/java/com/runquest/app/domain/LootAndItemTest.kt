@@ -118,7 +118,7 @@ class LootAndItemTest {
         // 구간: Lv.1 · 5 · 10 · 20 · 35 (칭호가 바뀌는 레벨)
         assertEquals(listOf(1, 1, 5, 10, 10, 20, 35, 35), listOf(1, 4, 5, 10, 19, 20, 35, 99).map { named("broadsword", it).requiredLevel })
         assertEquals(
-            listOf("나무 장검", "구리 장검", "사슬 장검", "철 장검", "판금 장검"),
+            listOf("나무 장검", "구리 장검", "사철 장검", "철 장검", "강철 장검"),
             ItemTiers.minLevels.map { named("broadsword", it).name },
         )
         assertEquals(
