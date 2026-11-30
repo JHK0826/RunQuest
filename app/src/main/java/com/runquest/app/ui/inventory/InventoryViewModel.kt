@@ -11,6 +11,7 @@ import com.runquest.app.domain.InventoryCalculator
 import com.runquest.app.domain.InventorySort
 import com.runquest.app.domain.Item
 import com.runquest.app.domain.Rarity
+import com.runquest.app.domain.Synthesis
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +36,9 @@ data class InventoryUiState(
 ) {
     val equipped: Map<EquipmentSlot, Item> get() = Equipment.bySlot(items)
 
+    /** 합성 재료 묶음 (등급·착용 레벨 구간별, 장착·잠금 제외) */
+    val synthesisGroups: List<Synthesis.Group> get() = Synthesis.groups(items)
+
     /** 일괄 판매 대상 (장착·잠금 제외) */
     fun bulkTargets(rarities: Set<Rarity>): List<Item> = InventoryCalculator.bulkSellTargets(items, rarities)
 }
@@ -50,6 +54,19 @@ class InventoryViewModel(
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
+
+    private val _crafted = MutableStateFlow<Item?>(null)
+    /** 방금 합성으로 만든 아이템 (결과 창) */
+    val crafted: StateFlow<Item?> = _crafted.asStateFlow()
+
+    fun dismissCrafted() { _crafted.value = null }
+
+    fun synthesize(group: Synthesis.Group) {
+        viewModelScope.launch {
+            val item = itemRepository.synthesize(group.rarity, group.tierIndex)
+            if (item == null) _message.value = "합성할 재료가 모자랍니다." else _crafted.value = item
+        }
+    }
 
     val uiState: StateFlow<InventoryUiState> = combine(
         itemRepository.observeItems(),

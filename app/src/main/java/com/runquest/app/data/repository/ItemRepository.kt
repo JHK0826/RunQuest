@@ -9,6 +9,8 @@ import com.runquest.app.domain.Enhancement
 import com.runquest.app.domain.InventoryCalculator
 import com.runquest.app.domain.Item
 import com.runquest.app.domain.Rarity
+import com.runquest.app.domain.Synthesis
+import com.runquest.app.data.db.ItemEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlin.random.Random
@@ -86,6 +88,37 @@ class ItemRepository(
         }
         if (uuids.isNotEmpty()) cloudSync.itemsDeleted(uuids)
         return sale
+    }
+
+    /**
+     * 지금 캐릭터의 [rarity]·착용 레벨 구간 [tierIndex] 아이템 9개를 합쳐 다음 등급 아이템 1개를 만든다.
+     * 재료 판정은 트랜잭션 안에서 다시 한다. 재료가 모자라거나 전설이면 null.
+     * @return 새로 만든 아이템
+     */
+    suspend fun synthesize(rarity: Rarity, tierIndex: Int): Item? {
+        val result = db.withTransaction {
+            val hero = active.get() ?: return@withTransaction null
+            val entities = itemDao.getAll().filter { it.heroId == hero.id }
+            val group = Synthesis.groups(entities.map { it.toItem() }).firstOrNull { it.rarity == rarity && it.tierIndex == tierIndex }
+                ?: return@withTransaction null
+            val crafted = Synthesis.craft(group, random) ?: return@withTransaction null
+            val used = group.materials.map { it.id }.toSet()
+            val usedUuids = entities.filter { it.id in used }.map { it.uuid }
+            itemDao.deleteByIds(used.toList())
+            val s = crafted.stats
+            val entity = ItemEntity(
+                templateId = crafted.templateId, rarity = crafted.rarity.name, level = crafted.level,
+                strength = s.strength, endurance = s.endurance, agility = s.agility, willpower = s.willpower, intelligence = s.intelligence,
+                affix = crafted.affix?.id, acquiredAt = System.currentTimeMillis(), heroId = hero.id,
+            )
+            itemDao.insertAll(listOf(entity))
+            val saved = itemDao.getAll().first { it.uuid == entity.uuid }
+            saved to usedUuids
+        } ?: return null
+        val (saved, usedUuids) = result
+        cloudSync.itemsDeleted(usedUuids)
+        cloudSync.itemsChanged(listOf(saved.id))
+        return saved.toItem()
     }
 
     /** 잠그거나 푼다. 잠긴 아이템은 판매할 수 없다. */

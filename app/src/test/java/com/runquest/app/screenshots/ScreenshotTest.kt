@@ -336,6 +336,24 @@ class ScreenshotTest {
     }
 
     @Test
+    fun synthesis() {
+        // 일반 Lv.1 구간 장비를 9개 넘게 모아 둔 상태
+        runBlocking {
+            val heroId = c.characterRepository.activeHero()!!.id
+            c.database.itemDao().insertAll(
+                listOf("boots", "gloves", "earrings", "broadsword", "primitive_necklace", "leather_armor").mapIndexed { i, t ->
+                    ItemEntity(templateId = t, rarity = "COMMON", level = 3 + i % 5, strength = 1, endurance = 1, agility = 1, willpower = 1, acquiredAt = i.toLong(), heroId = heroId)
+                },
+            )
+        }
+        setScreen { InventoryScreen() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("합성").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText("합성").onFirst().performClick()
+        compose.waitForIdle()
+        captureScreenRoboImage(file("19_synthesis"))
+    }
+
+    @Test
     fun bulkSell() {
         setScreen { InventoryScreen() }
         compose.waitUntil(10_000) { compose.onAllNodesWithText("일괄 판매").fetchSemanticsNodes().isNotEmpty() }

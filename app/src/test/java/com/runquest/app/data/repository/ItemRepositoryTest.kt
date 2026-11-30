@@ -1,5 +1,6 @@
 package com.runquest.app.data.repository
 
+import org.junit.Assert.assertNull
 import com.runquest.app.domain.Rarity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.runquest.app.data.FixedRandom
@@ -60,6 +61,26 @@ class ItemRepositoryTest {
         assertEquals(70L, hero().gold)
         assertEquals(setOf("earrings", "broadsword", "plain_dagger", "battle_axe"), db.itemDao().getAll().map { it.templateId }.toSet())
         assertEquals(2, cloud.calls.count { it.startsWith("itemDeleted:") })
+    }
+
+    @Test
+    fun synthesizeTurnsNineItemsIntoOneOfNextRarity() = runBlocking {
+        val materials = (1..9).map { item("gloves").copy(level = 10 + it % 5, acquiredAt = it.toLong()) }
+        db.itemDao().insertAll(materials + item("boots").copy(level = 12, locked = true) + item("gauntlet").copy(level = 3))
+        val repo = ItemRepository(db, cloud)
+
+        assertNull(repo.synthesize(Rarity.COMMON, tierIndex = 0)) // Lv.1 구간은 1개뿐
+        val crafted = repo.synthesize(Rarity.COMMON, tierIndex = 1)!!
+
+        assertEquals(Rarity.UNCOMMON, crafted.rarity)
+        assertEquals(10, crafted.requiredLevel)
+        assertEquals(14, crafted.level)
+        val left = db.itemDao().getAll()
+        assertEquals(3, left.size) // 잠긴 장화 + Lv.1 건틀릿 + 새 아이템
+        assertTrue(left.any { it.templateId == "boots" && it.locked })
+        assertEquals(heroId, left.first { it.id == crafted.id }.heroId)
+        assertEquals(9, cloud.calls.count { it.startsWith("itemDeleted:") })
+        assertEquals("itemsChanged:[${crafted.id}]", cloud.calls.last())
     }
 
     @Test

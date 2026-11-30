@@ -119,4 +119,40 @@ class AffixAndInventoryTest {
         assertEquals(listOf(a, d), InventoryCalculator.bulkSellTargets(all, setOf(Rarity.COMMON, Rarity.UNCOMMON)))
         assertTrue(InventoryCalculator.bulkSellTargets(all, emptySet()).isEmpty())
     }
+
+    private fun levelItem(rarity: Rarity, level: Int, enhance: Int = 0, equipped: Boolean = false, locked: Boolean = false, acquiredAt: Long = nextId) =
+        Item(nextId++, "gloves", rarity, level = level, rolledStats = CharacterStats(1, 0, 0, 0), enhanceLevel = enhance, equipped = equipped, locked = locked, acquiredAt = acquiredAt)
+
+    @Test
+    fun `합성 묶음 - 같은 등급·같은 착용 레벨 구간, 장착·잠금·전설 제외`() {
+        val items = (1..8).map { levelItem(Rarity.COMMON, 3) } + levelItem(Rarity.COMMON, 9) + // 일반 Lv.1 구간 9개
+            levelItem(Rarity.COMMON, 10) + // 일반 Lv.10 구간 (다른 묶음)
+            levelItem(Rarity.COMMON, 4, equipped = true) + levelItem(Rarity.COMMON, 5, locked = true) + // 재료 아님
+            levelItem(Rarity.UNCOMMON, 2) + levelItem(Rarity.LEGENDARY, 2)
+        val groups = Synthesis.groups(items)
+        assertEquals(listOf(Rarity.UNCOMMON to 0, Rarity.COMMON to 1, Rarity.COMMON to 0), groups.map { it.rarity to it.tierIndex })
+        val commonLv1 = groups.last()
+        assertEquals(9, commonLv1.candidates.size)
+        assertTrue(commonLv1.canSynthesize)
+        assertEquals(Rarity.UNCOMMON, commonLv1.result)
+        assertEquals(1, commonLv1.requiredLevel)
+        assertTrue(!groups.first().canSynthesize) // 고급 1개뿐
+        assertEquals(null, Synthesis.next(Rarity.LEGENDARY))
+    }
+
+    @Test
+    fun `합성 재료는 강화 안 한 것·오래된 것부터, 결과는 다음 등급·재료 최고 레벨`() {
+        val enhanced = levelItem(Rarity.RARE, 25, enhance = 4, acquiredAt = 1)
+        val plain = (1..9).map { levelItem(Rarity.RARE, 20 + it, acquiredAt = 100L + it) }
+        val group = Synthesis.groups(plain + enhanced).single()
+        assertEquals(plain.map { it.id }.toSet(), group.materials.map { it.id }.toSet()) // 강화한 것은 빠진다
+        assertTrue(!group.usesEnhanced)
+        val crafted = Synthesis.craft(group, Random(1))!!
+        assertEquals(Rarity.EPIC, crafted.rarity)
+        assertEquals(29, crafted.level) // 같은 Lv.20 구간 안의 최고 레벨
+        val slot = crafted.template!!.slot
+        if (slot == EquipmentSlot.WEAPON) assertNull(crafted.affix) else assertNotNull(crafted.affix) // 방어구·장신구에는 수식어가 새로 붙는다
+        // 8개면 합성할 수 없다
+        assertNull(Synthesis.craft(Synthesis.groups(plain.drop(1)).single(), Random(1)))
+    }
 }

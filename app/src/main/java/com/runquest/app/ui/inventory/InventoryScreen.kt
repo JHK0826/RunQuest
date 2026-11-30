@@ -1,5 +1,8 @@
 package com.runquest.app.ui.inventory
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import com.runquest.app.domain.Synthesis
 import com.runquest.app.domain.StatType
 import com.runquest.app.domain.Rarity
 import com.runquest.app.domain.InventorySort
@@ -79,6 +82,8 @@ fun InventoryScreen(viewModel: InventoryViewModel = viewModel(factory = AppViewM
     val message by viewModel.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var bulkSell by remember { mutableStateOf(false) }
+    var synthesis by remember { mutableStateOf(false) }
+    val crafted by viewModel.crafted.collectAsStateWithLifecycle()
 
     LaunchedEffect(message) {
         message?.let {
@@ -99,7 +104,7 @@ fun InventoryScreen(viewModel: InventoryViewModel = viewModel(factory = AppViewM
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }) { Header(state, onBulkSell = { bulkSell = true }) }
+            item(span = { GridItemSpan(maxLineSpan) }) { Header(state, onBulkSell = { bulkSell = true }, onSynthesis = { synthesis = true }) }
             item(span = { GridItemSpan(maxLineSpan) }) { EquippedRow(state, onSelect = viewModel::select) }
             item(span = { GridItemSpan(maxLineSpan) }) { SlotFilter(state.filter, viewModel::setFilter) }
             item(span = { GridItemSpan(maxLineSpan) }) { SortRow(state.sort, viewModel::setSort) }
@@ -148,6 +153,30 @@ fun InventoryScreen(viewModel: InventoryViewModel = viewModel(factory = AppViewM
         )
     }
 
+    if (synthesis) {
+        SynthesisDialog(
+            groups = state.synthesisGroups,
+            onDismiss = { synthesis = false },
+            onSynthesize = { synthesis = false; viewModel.synthesize(it) },
+        )
+    }
+
+    crafted?.let { item ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissCrafted,
+            title = { Text("✨ 합성 성공!") },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    ItemIcon(item, 72.dp)
+                    Text(item.displayName, color = item.rarity.color, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    Text(item.stats.nonZero().joinToString(" · ") { (label, v) -> "$label +$v" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = { TextButton(onClick = { viewModel.dismissCrafted(); viewModel.select(item) }) { Text("자세히 보기") } },
+            dismissButton = { TextButton(onClick = viewModel::dismissCrafted) { Text("닫기") } },
+        )
+    }
+
     if (bulkSell) {
         BulkSellDialog(
             targetsFor = state::bulkTargets,
@@ -158,7 +187,7 @@ fun InventoryScreen(viewModel: InventoryViewModel = viewModel(factory = AppViewM
 }
 
 @Composable
-private fun Header(state: InventoryUiState, onBulkSell: () -> Unit) {
+private fun Header(state: InventoryUiState, onBulkSell: () -> Unit, onSynthesis: () -> Unit) {
     SectionCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -169,7 +198,10 @@ private fun Header(state: InventoryUiState, onBulkSell: () -> Unit) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("⚔️ 전투력 ${"%,d".format(state.currentPower)}", fontWeight = FontWeight.Bold)
-            OutlinedButton(onClick = onBulkSell, enabled = state.items.isNotEmpty()) { Text("일괄 판매") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onSynthesis, enabled = state.items.isNotEmpty(), modifier = Modifier.weight(1f)) { Text("합성") }
+            OutlinedButton(onClick = onBulkSell, enabled = state.items.isNotEmpty(), modifier = Modifier.weight(1f)) { Text("일괄 판매") }
         }
     }
 }
@@ -193,6 +225,59 @@ private fun PowerDelta(delta: Int, style: TextStyle, prefix: String = "") {
         else -> "$prefix=" to MaterialTheme.colorScheme.onSurfaceVariant
     }
     Text(text, style = style, color = color, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+private fun SynthesisDialog(
+    groups: List<Synthesis.Group>,
+    onDismiss: () -> Unit,
+    onSynthesize: (Synthesis.Group) -> Unit,
+) {
+    var confirm by remember { mutableStateOf<Synthesis.Group?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("장비 합성") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "같은 등급·같은 착용 레벨 장비 ${Synthesis.REQUIRED}개로 다음 등급 장비 1개를 만들어요. " +
+                        "종류는 무작위이고, 장착 중이거나 잠긴 장비는 쓰지 않아요.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (groups.isEmpty()) {
+                    Text("재료로 쓸 수 있는 장비가 없어요.", modifier = Modifier.padding(vertical = 8.dp))
+                }
+                groups.forEach { g ->
+                    HorizontalDivider()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Row {
+                                Text(g.rarity.label, color = g.rarity.color, fontWeight = FontWeight.Bold)
+                                Text(" → ", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                g.result?.let { Text(it.label, color = it.color, fontWeight = FontWeight.Bold) }
+                            }
+                            Text(
+                                "착용 Lv.${g.requiredLevel} · ${g.candidates.size} / ${Synthesis.REQUIRED}개",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Button(onClick = { if (g.usesEnhanced) confirm = g else onSynthesize(g) }, enabled = g.canSynthesize) { Text("합성") }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } },
+    )
+    confirm?.let { g ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text("강화한 장비가 포함돼요") },
+            text = { Text("재료 ${Synthesis.REQUIRED}개 중 강화한 장비가 있어요. 강화 단계는 결과 장비로 옮겨지지 않습니다. 아끼는 장비는 🔒 잠가 두세요.") },
+            confirmButton = { TextButton(onClick = { confirm = null; onSynthesize(g) }) { Text("그래도 합성", color = Danger) } },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("취소") } },
+        )
+    }
 }
 
 @Composable
