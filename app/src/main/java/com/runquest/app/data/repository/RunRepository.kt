@@ -18,7 +18,6 @@ import com.runquest.app.data.sync.NoOpCloudSync
 import com.runquest.app.domain.CalorieCalculator
 import com.runquest.app.domain.CompletedRun
 import com.runquest.app.domain.Drop
-import kotlin.random.Random
 import com.runquest.app.domain.Raid
 import com.runquest.app.domain.Equipment
 import com.runquest.app.domain.Combat
@@ -41,7 +40,6 @@ import java.time.ZoneId
 class RunRepository(
     private val db: AppDatabase,
     private val cloudSync: CloudSync = NoOpCloudSync,
-    private val random: Random = Random.Default,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
     private val runDao = db.runDao()
@@ -106,7 +104,7 @@ class RunRepository(
         val calories = character.toProfile()?.let {
             CalorieCalculator.kcal(it.weightKg, run.distanceMeters, run.activeMillis)
         }
-        // 주간 보스: 피해 = 거리 × 저장 시점 전투력 (지금 캐릭터의 직업·레벨·장비)
+        // 주간 월드보스: 피해 = 거리 × 저장 시점 전투력 (지금 캐릭터의 직업·레벨·장비)
         val now = Instant.ofEpochMilli(run.endedAt)
         val level = hero.level
         val power = Combat.compute(
@@ -114,16 +112,14 @@ class RunRepository(
             ClassGrowth.baseStats(hero.cls, level) + Equipment.totalBonus(itemDao.getEquippedByHero(hero.id).map { it.toItem() }),
         ).combatPower
         val raid = Raid.hit(
-            earlierRuns = runDao.getByHero(hero.id).map { it.toRaidInput() },
+            earlierRuns = runDao.getAll().map { it.toRaidInput() }, // 이번 주 내 피해는 모든 캐릭터 합계
             distanceMeters = run.distanceMeters,
             combatPower = power,
-            level = level,
             now = now,
             zone = zone(),
-            random = random,
         )
-        val gold = run.drops.filterIsInstance<Drop.Gold>().sumOf { it.amount } + (raid?.rewardGold ?: 0)
-        val newItems = run.drops.filterIsInstance<Drop.NewItem>() + listOfNotNull(raid?.rewardItem)
+        val gold = run.drops.filterIsInstance<Drop.Gold>().sumOf { it.amount }
+        val newItems = run.drops.filterIsInstance<Drop.NewItem>()
         val runId = runDao.insert(
             RunEntity(
                 startedAt = run.startedAt,
@@ -140,8 +136,6 @@ class RunRepository(
                 steps = run.steps,
                 heroId = hero.id,
                 raidDamage = raid?.damage ?: 0,
-                raidBossHp = raid?.maxHp ?: 0,
-                raidKill = raid?.killed == true,
             ),
         )
         val runUuid = runDao.getById(runId)?.uuid

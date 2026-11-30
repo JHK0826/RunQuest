@@ -12,6 +12,9 @@ import com.runquest.app.data.sync.FirestorePaths.leaderboardEntries
 import com.runquest.app.data.sync.FirestorePaths.publicProfile
 import com.runquest.app.data.sync.FirestorePaths.user
 import com.runquest.app.data.sync.FirestorePaths.userCollection
+import com.runquest.app.data.sync.FirestorePaths.worldBossEntries
+import com.runquest.app.domain.WorldBossEntry
+import com.google.firebase.firestore.AggregateField
 import com.runquest.app.domain.social.FriendCode
 import com.runquest.app.domain.social.LeaderboardEntry
 import kotlinx.coroutines.tasks.await
@@ -81,6 +84,7 @@ class SocialRepository(
         for (key in boardKeys(weekKey)) {
             runCatching { firestore.leaderboardEntries(key).document(uid).update("nickname", nickname).await() }
         }
+        runCatching { firestore.worldBossEntries(weekKey).document(uid).update("nickname", nickname).await() }
         prefs.nickname = nickname
     }
 
@@ -144,12 +148,46 @@ class SocialRepository(
         return me to (ahead.toInt() + 1)
     }
 
+    /** 월드보스 피해 순위 상위 [limit] 명 */
+    suspend fun worldBossTop(weekKey: String, limit: Long = 10): List<WorldBossEntry> =
+        firestore.worldBossEntries(weekKey)
+            .orderBy("damage", Query.Direction.DESCENDING)
+            .limit(limit)
+            .get().await().documents.map { it.toBossEntry() }
+
+    /** 내 월드보스 항목과 순위 (나보다 피해가 큰 사람 수 + 1). 없으면 null. */
+    suspend fun worldBossMe(uid: String, weekKey: String): Pair<WorldBossEntry, Int>? {
+        val doc = firestore.worldBossEntries(weekKey).document(uid).get().await()
+        if (!doc.exists()) return null
+        val me = doc.toBossEntry()
+        val ahead = firestore.worldBossEntries(weekKey).whereGreaterThan("damage", me.damage)
+            .count().get(AggregateSource.SERVER).await().count
+        return me to (ahead.toInt() + 1)
+    }
+
+    /** 월드보스 참여자 수와 모두가 준 피해 합계 */
+    suspend fun worldBossTotals(weekKey: String): Pair<Int, Long> {
+        val snap = firestore.worldBossEntries(weekKey)
+            .aggregate(AggregateField.count(), AggregateField.sum("damage"))
+            .get(AggregateSource.SERVER).await()
+        return snap.count.toInt() to ((snap.get(AggregateField.sum("damage")) as? Number)?.toLong() ?: 0L)
+    }
+
+    private fun com.google.firebase.firestore.DocumentSnapshot.toBossEntry() = WorldBossEntry(
+        uid = id,
+        nickname = getString("nickname") ?: "?",
+        level = getLong("level")?.toInt() ?: 1,
+        damage = getLong("damage") ?: 0L,
+        runCount = getLong("runCount")?.toInt() ?: 0,
+    )
+
     /** 계정 삭제 시 공개 데이터(프로필·친구 코드·이번 주 랭킹)를 지운다. */
     suspend fun deleteSocialData(uid: String, weekKey: String) {
         val code = firestore.user(uid).get().await().getString("friendCode") ?: prefs.friendCode
         firestore.publicProfile(uid).delete().await()
         code?.let { runCatching { firestore.friendCode(it).delete().await() } }
         for (key in boardKeys(weekKey)) runCatching { firestore.leaderboardEntries(key).document(uid).delete().await() }
+        runCatching { firestore.worldBossEntries(weekKey).document(uid).delete().await() }
     }
 
     /** 이번 주의 직업별 랭킹 키 (v0.3 이하가 쓰던 통합 랭킹 키 포함) */

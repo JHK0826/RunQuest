@@ -112,34 +112,20 @@ class RunRepositoryTest {
     }
 
     @Test
-    fun runDamagesWeeklyBossAndKillGrantsGoldAndItem() = runBlocking {
+    fun runDamagesWorldBossWithDistanceTimesCombatPower() = runBlocking {
         val hero = db.heroDao().getAll().single()
         val power = Combat.compute(hero.cls, 1, ClassGrowth.baseStats(hero.cls, 1)).combatPower
 
         val first = repo.saveRun(completedRun()).raid!!
         assertEquals((2.0 * power).toInt(), first.damage) // 2km × 전투력
-        assertEquals(Raid.maxHp(first.boss, 1), first.maxHp)
-        assertFalse(first.killed)
-        val saved = db.runDao().getAll().single()
-        assertEquals(first.damage, saved.raidDamage)
-        assertEquals(first.maxHp, saved.raidBossHp)
+        assertEquals(first.damage.toLong(), first.weekDamage)
+        assertEquals(first.damage, db.runDao().getAll().single().raidDamage)
 
-        // 체력을 거의 다 깎아 둔 상태에서 한 번 더 달리면 처치
-        db.runDao().update(saved.copy(raidDamage = first.maxHp - 10))
-        val goldBefore = db.heroDao().get(hero.id)!!.gold
-        val outcome = repo.saveRun(completedRun().copy(startedAt = completedRun().startedAt + 3_600_000, endedAt = completedRun().endedAt + 3_600_000))
-        val kill = outcome.raid!!
-        assertTrue(kill.killed)
-        assertEquals(10, kill.hpBefore)
-        val killRun = db.runDao().getAll().maxBy { it.endedAt }
-        assertTrue(killRun.raidKill)
-        assertEquals(goldBefore + 35 + kill.rewardGold, db.heroDao().get(hero.id)!!.gold)
-        assertEquals(2, killRun.itemsFound) // 드롭 1 + 보스 보상 1
-        assertTrue(db.itemDao().getByRun(killRun.id).any { it.templateId == kill.rewardItem!!.templateId && it.rarity == kill.rewardItem!!.rarity.name })
-
-        // 처치한 주에는 더 싸우지 않는다
-        val after = repo.saveRun(completedRun().copy(startedAt = completedRun().startedAt + 7_200_000, endedAt = completedRun().endedAt + 7_200_000))
-        assertNull(after.raid)
+        // 다른 캐릭터로 달린 피해도 이번 주 내 피해에 더해진다
+        db.addHero(name = "둘째")
+        val second = repo.saveRun(completedRun().copy(startedAt = completedRun().startedAt + 3_600_000, endedAt = completedRun().endedAt + 3_600_000)).raid!!
+        assertEquals(first.damage.toLong() + second.damage, second.weekDamage)
+        assertEquals(35L, db.heroDao().get(hero.id)!!.gold) // 체력이 무한대라 처치 보상은 없다 (드롭 골드만)
     }
 
     @Test

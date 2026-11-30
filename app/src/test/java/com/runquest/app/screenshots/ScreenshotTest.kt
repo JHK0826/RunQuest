@@ -57,6 +57,10 @@ import com.runquest.app.ui.history.RunDetailScreen
 import com.runquest.app.ui.inventory.InventoryScreen
 import com.runquest.app.ui.inventory.SynthesisScreen
 import com.runquest.app.ui.quest.RaidScreen
+import com.runquest.app.ui.quest.WorldBossSource
+import com.runquest.app.ui.quest.RaidViewModel
+import com.runquest.app.domain.WorldBossEntry
+import com.runquest.app.domain.Raid
 import com.runquest.app.ui.quest.QuestScreen
 import com.runquest.app.ui.run.RunScreen
 import com.runquest.app.ui.settings.PrivacyPolicyScreen
@@ -252,7 +256,8 @@ class ScreenshotTest {
     /** DB 에서 읽어 오는 화면은 내용이 나타날 때까지 기다린 뒤 찍는다. */
     private fun shotWhenShown(name: String, waitForText: String, dark: Boolean = false, content: @Composable () -> Unit) {
         setScreen(dark, content)
-        compose.waitUntil(10_000) { compose.onAllNodesWithText(waitForText, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        // 기기 없이 도는 CI·전체 테스트 중에는 DB 읽기가 늦을 수 있어 넉넉히 기다린다
+        compose.waitUntil(30_000) { compose.onAllNodesWithText(waitForText, substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onRoot().captureRoboImage(file(name))
     }
 
@@ -359,8 +364,27 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h1100dp-xxhdpi")
-    fun raid() = shotWhenShown("20_raid", "이번 주 보스") { RaidScreen() }
+    @Config(qualifiers = "w411dp-h2200dp-xxhdpi")
+    fun raid() {
+        // 로그인한 상태처럼: 가짜 랭킹(이번 주 4위, 지난주 2위 → 보상 받기)
+        val zone = java.time.ZoneId.systemDefault()
+        val now = java.time.Instant.now()
+        val myDamage = runBlocking { Raid.weekDamage(c.database.runDao().getAll().map { it.toRaidInput() }, now, zone) }
+        val names = listOf("새벽질주", "한강러너", "불꽃다리", "바람의러너", "달빛조깅", "초코러너", "산들바람", "거북이", "토끼발", "주말전사")
+        val damages = listOf(myDamage * 3 + 1_234, myDamage * 2 + 567, myDamage + 890, myDamage) + (1..6).map { myDamage * (7 - it) / 8 }
+        val top = names.zip(damages).mapIndexed { i, (n, d) ->
+            WorldBossEntry(if (n == "바람의러너") "me" else "u$i", n, listOf(21, 18, 16, 13, 12, 9, 11, 6, 7, 5)[i], d, listOf(6, 5, 4, 2, 3, 3, 2, 2, 1, 1)[i])
+        }
+        val week = Raid.weekKey(now, zone)
+        val source = object : WorldBossSource {
+            override suspend fun top(weekKey: String) = top
+            override suspend fun me(weekKey: String) =
+                if (weekKey == week) top[3] to 4 else WorldBossEntry("me", "바람의러너", 12, 18_420, 4) to 2
+            override suspend fun totals(weekKey: String) = if (weekKey == week) 23 to top.sumOf { it.damage } + 31_870 else 19 to 210_000L
+        }
+        val vm = RaidViewModel(c.characterRepository, c.runRepository, c.itemRepository, c.raidRewardRepository, source)
+        shotWhenShown("20_raid", "피해 순위") { RaidScreen(viewModel = vm) }
+    }
 
     @Test
     fun bulkSell() {

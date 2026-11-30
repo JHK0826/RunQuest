@@ -10,6 +10,8 @@ import com.runquest.app.data.sync.FirestorePaths.leaderboardEntries
 import com.runquest.app.data.sync.FirestorePaths.publicProfile
 import com.runquest.app.data.sync.FirestorePaths.user
 import com.runquest.app.data.sync.FirestorePaths.userCollection
+import com.runquest.app.data.sync.FirestorePaths.worldBossEntries
+import com.runquest.app.domain.Raid
 import com.runquest.app.domain.CharacterClass
 import com.runquest.app.domain.social.Leaderboard
 import kotlinx.coroutines.CoroutineScope
@@ -113,6 +115,11 @@ class FirestoreCloudSync(
 
     override fun refreshStats() = launchFor { uid -> pushStats(uid) }
 
+    override fun questCompleted(questId: String, periodKey: String) = launchFor { uid ->
+        val q = local.quests().firstOrNull { it.questId == questId && it.periodKey == periodKey } ?: return@launchFor
+        firestore.userCollection(uid, FirestorePaths.QUESTS).document(FirestoreMappers.questDocId(q)).set(FirestoreMappers.questToMap(q))
+    }
+
     override fun privacyChanged() = launchFor { uid ->
         val s = settings.settings.value
         val update = mutableMapOf<String, Any?>("privacy" to FirestoreMappers.privacyToMap(s))
@@ -151,6 +158,23 @@ class FirestoreCloudSync(
                     ),
                 )
             }
+        }
+        // 주간 월드보스: 이번 주 모든 캐릭터의 피해 합계 (랭킹 참여를 끄면 지운다)
+        val bossEntry = firestore.worldBossEntries(Raid.weekKey(now, zone())).document(uid)
+        val raidRuns = runs.map { it.toRaidInput() }
+        val damage = Raid.weekDamage(raidRuns, now, zone())
+        if (!join || damage <= 0) {
+            bossEntry.delete()
+        } else {
+            bossEntry.set(
+                mapOf(
+                    "nickname" to nickname,
+                    "level" to (local.activeHero()?.level ?: 1),
+                    "damage" to damage,
+                    "runCount" to Raid.weekRunCount(raidRuns, now, zone()),
+                    "updatedAt" to now.toEpochMilli(),
+                ),
+            )
         }
         val hero = local.activeHero()
         val level = hero?.level ?: 1

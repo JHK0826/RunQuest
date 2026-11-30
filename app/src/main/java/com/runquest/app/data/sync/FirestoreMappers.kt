@@ -38,8 +38,6 @@ object FirestoreMappers {
             "steps" to steps,
             "heroUuid" to record.heroUuid,
             "raidDamage" to raidDamage,
-            "raidBossHp" to raidBossHp,
-            "raidKill" to raidKill,
         )
         if (!includeRoute) map.remove("route")
         map
@@ -61,8 +59,6 @@ object FirestoreMappers {
             itemsFound = m.int("itemsFound"),
             steps = (m["steps"] as? Number)?.toInt(),
             raidDamage = m.int("raidDamage"),
-            raidBossHp = m.int("raidBossHp"),
-            raidKill = m["raidKill"] as? Boolean ?: false,
         )
         val route = (m["route"] as? List<*>).orEmpty().filterIsInstance<String>().map { PolylineCodec.decode(it) }
         val splits = (m["splits"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>().mapIndexed { i, s ->

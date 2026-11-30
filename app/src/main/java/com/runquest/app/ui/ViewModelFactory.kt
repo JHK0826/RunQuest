@@ -18,6 +18,7 @@ import com.runquest.app.ui.inventory.InventoryViewModel
 import com.runquest.app.ui.inventory.SynthesisViewModel
 import com.runquest.app.ui.quest.QuestViewModel
 import com.runquest.app.ui.quest.RaidViewModel
+import com.runquest.app.ui.quest.WorldBossSource
 import com.runquest.app.ui.run.RunViewModel
 
 private fun CreationExtras.container(): AppContainer = (this[APPLICATION_KEY] as RunQuestApplication).container
@@ -51,7 +52,24 @@ object AppViewModelFactory {
             SettingsViewModel(app, c.appSettings, c.stepCounter, c.firebase, c.authRepository, c.characterRepository)
         }
         initializer { QuestViewModel(container().characterRepository, container().runRepository) }
-        initializer { RaidViewModel(container().characterRepository, container().runRepository, container().itemRepository) }
+        initializer {
+            val c = container()
+            val fb = c.firebase
+            val uid = c.authRepository.currentUser.value?.uid
+            val source = if (fb != null && uid != null) {
+                object : WorldBossSource {
+                    override suspend fun top(weekKey: String) = fb.socialRepository.worldBossTop(weekKey)
+                    override suspend fun me(weekKey: String) = fb.socialRepository.worldBossMe(uid, weekKey)
+                    override suspend fun totals(weekKey: String) = fb.socialRepository.worldBossTotals(weekKey)
+                }
+            } else {
+                null
+            }
+            RaidViewModel(
+                c.characterRepository, c.runRepository, c.itemRepository, c.raidRewardRepository, source,
+                optedOut = { !c.appSettings.settings.value.joinLeaderboard },
+            )
+        }
         initializer { HeroViewModel(container().characterRepository, container().trackingController, container().appSettings) }
     }
 }
