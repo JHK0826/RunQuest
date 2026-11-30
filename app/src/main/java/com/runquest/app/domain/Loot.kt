@@ -14,7 +14,10 @@ sealed interface Drop {
         val stats: CharacterStats,
     ) : Drop {
         val template: ItemTemplate? get() = ItemCatalog.get(templateId)
-        val displayName: String get() = "${rarity.label} ${template?.name ?: "아이템"}"
+
+        /** 재질 + 종류 (예: 구리 장검) */
+        val name: String get() = template?.let { ItemTiers.itemName(it, level) } ?: "아이템"
+        val displayName: String get() = "${rarity.label} $name"
     }
 }
 

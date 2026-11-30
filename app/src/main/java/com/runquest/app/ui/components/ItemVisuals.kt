@@ -25,6 +25,7 @@ import com.runquest.app.R
 import com.runquest.app.domain.EquipmentSlot
 import com.runquest.app.domain.Item
 import com.runquest.app.domain.ItemTemplate
+import com.runquest.app.domain.ItemTiers
 import com.runquest.app.domain.Rarity
 import com.runquest.app.ui.theme.AppTheme
 
@@ -33,29 +34,29 @@ val Rarity.color: Color
     @Composable @ReadOnlyComposable get() = AppTheme.colors.rarity(this)
 
 /**
- * 아이템 아이콘 (직접 그린 16×16 픽셀 아트, 임시). 모양은 무기 6종과 부위 5종, 재질은 등급을 따른다.
- * - 무기·방어구·신발·장갑: 일반 나무 → 고급 가죽 → 희귀 사슬 → 영웅 철 → 전설 판금
- * - 목걸이·귀고리: 일반 나무 → 고급 구리 → 희귀 철 → 영웅 은 → 전설 금
+ * 아이템 아이콘 (직접 그린 16×16 픽셀 아트, 임시). 모양은 무기 6종과 부위 5종, 재질은 착용 레벨 구간([ItemTiers])을 따른다.
+ * - 무기: 나무 → 구리 → 사슬 → 철 → 판금 / 방어구·신발·장갑: 나무 → 가죽 → 사슬 → 철 → 판금
+ * - 목걸이·귀고리: 나무 → 구리 → 철 → 은 → 금
  * 생성: tools/pixel_sprites.py → res/drawable-nodpi/pixel_item_{모양}_{재질}.png
  */
 object ItemIcons {
     private val sword = listOf(
-        R.drawable.pixel_item_sword_wood, R.drawable.pixel_item_sword_leather, R.drawable.pixel_item_sword_chain, R.drawable.pixel_item_sword_iron, R.drawable.pixel_item_sword_plate,
+        R.drawable.pixel_item_sword_wood, R.drawable.pixel_item_sword_copper, R.drawable.pixel_item_sword_chain, R.drawable.pixel_item_sword_iron, R.drawable.pixel_item_sword_plate,
     )
     private val axe = listOf(
-        R.drawable.pixel_item_axe_wood, R.drawable.pixel_item_axe_leather, R.drawable.pixel_item_axe_chain, R.drawable.pixel_item_axe_iron, R.drawable.pixel_item_axe_plate,
+        R.drawable.pixel_item_axe_wood, R.drawable.pixel_item_axe_copper, R.drawable.pixel_item_axe_chain, R.drawable.pixel_item_axe_iron, R.drawable.pixel_item_axe_plate,
     )
     private val dagger = listOf(
-        R.drawable.pixel_item_dagger_wood, R.drawable.pixel_item_dagger_leather, R.drawable.pixel_item_dagger_chain, R.drawable.pixel_item_dagger_iron, R.drawable.pixel_item_dagger_plate,
+        R.drawable.pixel_item_dagger_wood, R.drawable.pixel_item_dagger_copper, R.drawable.pixel_item_dagger_chain, R.drawable.pixel_item_dagger_iron, R.drawable.pixel_item_dagger_plate,
     )
     private val staff = listOf(
-        R.drawable.pixel_item_staff_wood, R.drawable.pixel_item_staff_leather, R.drawable.pixel_item_staff_chain, R.drawable.pixel_item_staff_iron, R.drawable.pixel_item_staff_plate,
+        R.drawable.pixel_item_staff_wood, R.drawable.pixel_item_staff_copper, R.drawable.pixel_item_staff_chain, R.drawable.pixel_item_staff_iron, R.drawable.pixel_item_staff_plate,
     )
     private val bow = listOf(
-        R.drawable.pixel_item_bow_wood, R.drawable.pixel_item_bow_leather, R.drawable.pixel_item_bow_chain, R.drawable.pixel_item_bow_iron, R.drawable.pixel_item_bow_plate,
+        R.drawable.pixel_item_bow_wood, R.drawable.pixel_item_bow_copper, R.drawable.pixel_item_bow_chain, R.drawable.pixel_item_bow_iron, R.drawable.pixel_item_bow_plate,
     )
     private val mace = listOf(
-        R.drawable.pixel_item_mace_wood, R.drawable.pixel_item_mace_leather, R.drawable.pixel_item_mace_chain, R.drawable.pixel_item_mace_iron, R.drawable.pixel_item_mace_plate,
+        R.drawable.pixel_item_mace_wood, R.drawable.pixel_item_mace_copper, R.drawable.pixel_item_mace_chain, R.drawable.pixel_item_mace_iron, R.drawable.pixel_item_mace_plate,
     )
     private val armor = listOf(
         R.drawable.pixel_item_armor_wood, R.drawable.pixel_item_armor_leather, R.drawable.pixel_item_armor_chain, R.drawable.pixel_item_armor_iron, R.drawable.pixel_item_armor_plate,
@@ -83,31 +84,25 @@ object ItemIcons {
         EquipmentSlot.GLOVES to gloves, EquipmentSlot.NECKLACE to necklace, EquipmentSlot.EARRING to earring,
     )
 
-    /** 등급별 재질 이름 */
-    val gearMaterials = listOf("나무", "가죽", "사슬", "철", "판금")
-    val jewelMaterials = listOf("나무", "구리", "철", "은", "금")
-
-    /** 등급 순서(일반 → 전설)의 아이콘 5장. 모르는 템플릿이면 null */
+    /** 착용 레벨 구간 순서의 아이콘 5장. 모르는 템플릿이면 null */
     fun tiers(template: ItemTemplate?): List<Int>? = when {
         template == null -> null
         template.slot == EquipmentSlot.WEAPON -> weapons[template.iconKey] ?: sword
         else -> slots.getValue(template.slot)
     }
 
+    /** [level] = 아이템이 떨어질 때의 레벨 */
     @DrawableRes
-    fun res(template: ItemTemplate?, rarity: Rarity): Int = tiers(template)?.get(rarity.ordinal) ?: PixelSprites.chest
+    fun res(template: ItemTemplate?, level: Int): Int = tiers(template)?.get(ItemTiers.index(level)) ?: PixelSprites.chest
 
     /** 빈 장착 칸에 흐리게 보여 줄 부위 대표 아이콘 */
     @DrawableRes
     fun forSlot(slot: EquipmentSlot): Int = slots.getValue(slot).first()
-
-    fun material(slot: EquipmentSlot, rarity: Rarity): String =
-        (if (slot == EquipmentSlot.NECKLACE || slot == EquipmentSlot.EARRING) jewelMaterials else gearMaterials)[rarity.ordinal]
 }
 
-/** 등급 아이콘: 등급 색 테두리·옅은 배경 위에 등급별 재질의 픽셀 아이콘 */
+/** 아이템 아이콘: 등급 색 테두리·옅은 배경 위에, 착용 레벨 구간의 재질로 그린 픽셀 아이콘 */
 @Composable
-fun RarityIcon(template: ItemTemplate?, rarity: Rarity, size: Dp, modifier: Modifier = Modifier) {
+fun RarityIcon(template: ItemTemplate?, rarity: Rarity, level: Int, size: Dp, modifier: Modifier = Modifier) {
     val c = rarity.color
     Box(
         modifier
@@ -117,7 +112,7 @@ fun RarityIcon(template: ItemTemplate?, rarity: Rarity, size: Dp, modifier: Modi
             .border(2.dp, c, RoundedCornerShape(size / 5)),
         contentAlignment = Alignment.Center,
     ) {
-        PixelImage(ItemIcons.res(template, rarity), contentDescription = null, size = size * 0.7f)
+        PixelImage(ItemIcons.res(template, level), contentDescription = null, size = size * 0.7f)
     }
 }
 
@@ -125,7 +120,7 @@ fun RarityIcon(template: ItemTemplate?, rarity: Rarity, size: Dp, modifier: Modi
 @Composable
 fun ItemIcon(item: Item, size: Dp = 56.dp, modifier: Modifier = Modifier) {
     Box(modifier.size(size)) {
-        RarityIcon(item.template, item.rarity, size)
+        RarityIcon(item.template, item.rarity, item.level, size)
         if (item.enhanceLevel > 0) {
             Badge("+${item.enhanceLevel}", AppTheme.colors.overlay, AppTheme.colors.onOverlay, Modifier.align(Alignment.TopEnd))
         }

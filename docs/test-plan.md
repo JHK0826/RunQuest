@@ -2,7 +2,7 @@
 
 최종 보고서 4장(앱 테스트 및 품질 검증 결과)에 쓸 실기기 테스트 목록입니다.
 구분은 보고서 양식 4.1의 7가지(기능·통합·UI·호환성·성능·보안·안정성)를 그대로 따릅니다.
-자동 테스트(JUnit·Robolectric 140개)는 [테스트 결과 요약](#자동-테스트-요약)에 따로 정리했습니다.
+자동 테스트(JUnit·Robolectric 141개)는 [테스트 결과 요약](#자동-테스트-요약)에 따로 정리했습니다.
 
 ## 준비
 - 설치: [Release v0.3.1](https://github.com/JHK0826/RunQuest/releases/tag/v0.3.1)의 `RunQuest-v0.3.1.apk` (정식 서명, Firebase 포함)
@@ -50,7 +50,7 @@
 | F-16 | 통계·최고 기록 | 기록 탭 위쪽 | 주간/월간 그래프 전환, 막대 누르면 값, 최고 기록 표시 | |
 | F-17 | 캐릭터 화면 | 캐릭터 탭, 신체 정보 ✏️ 수정 | 칭호에 맞는 픽셀 캐릭터·다음 칭호 미리보기, 레벨·스테이터스·장비 표시, 수정 반영 | |
 | F-18 | 퀘스트·업적 | 러닝 후 퀘스트 탭 | 진행도·완료 표시, 달성한 업적 날짜 | |
-| F-19 | 인벤토리 | 아이템 장착·해제·강화·판매 | 등급별 재질 아이콘, 골드·능력치 변화, 장착 중 판매 불가 | |
+| F-19 | 인벤토리 | 아이템 장착·해제·강화·판매 | 착용 레벨 구간별 재질의 이름·아이콘, 상세의 착용 레벨, 골드·능력치 변화, 장착 중 판매 불가 | |
 | F-20 | 설정 | 테마(라이트/다크/시스템), 자동 일시정지·음성 끄기 | 바로 반영 | |
 | F-21 | 친구·랭킹 (선택) | 두 번째 계정의 친구 코드 추가 → 퀘스트 탭 랭킹 | 친구 목록·친구 랭킹에 표시 | |
 | F-22 | 계정 관리 | 계정 화면에서 닉네임 변경, 지금 동기화, 로그아웃 → 재로그인 | 변경 반영, 재로그인 후 기록 유지 | |
@@ -133,11 +133,11 @@ Firebase 콘솔 → Firestore Database → **데이터** 탭에서 확인합니�
 ---
 
 ## 자동 테스트 요약
-`./gradlew testDebugUnitTest`로 실행하며, GitHub Actions CI가 모든 커밋에서 실행합니다. 현재 **140개 모두 통과**합니다.
+`./gradlew testDebugUnitTest`로 실행하며, GitHub Actions CI가 모든 커밋에서 실행합니다. 현재 **141개 모두 통과**합니다.
 
 | 구분 | 테스트 클래스 (개수) | 검증 내용 |
 | --- | --- | --- |
-| 기능 (도메인 로직) | LocationFilterTest(10), TrackingSessionTest(4), TrackingFeaturesTest(11), ExperienceTest(9), QuestAndRewardTest(11), LootAndItemTest(11), CaloriesTest(12), GoalsTest(5), StatsTest(5), AccountDomainTest(6) | 위치 필터, 추적 상태 머신, 구간·자동 일시정지, 경험치·레벨, 퀘스트·보상, 아이템, 칼로리, 목표, 통계·최고 기록, 랭킹·친구 코드 |
+| 기능 (도메인 로직) | LocationFilterTest(10), TrackingSessionTest(4), TrackingFeaturesTest(11), ExperienceTest(9), QuestAndRewardTest(11), LootAndItemTest(12), CaloriesTest(12), GoalsTest(5), StatsTest(5), AccountDomainTest(6) | 위치 필터, 추적 상태 머신, 구간·자동 일시정지, 경험치·레벨, 퀘스트·보상, 아이템, 칼로리, 목표, 통계·최고 기록, 랭킹·친구 코드 |
 | 통합 (DB·동기화 변환) | RunRepositoryTest(4), ItemRepositoryTest(3), LocalDataStoreTest(1), FirestoreMappersTest(5), PrivacyTest(5), MigrationTest(2), AppSettingsTest(1) | 저장 트랜잭션, DB 마이그레이션 v1→v6, Firestore 문서 변환, 개인정보 설정 |
 | 안정성 | RecoveryTest(4) | 강제 종료 복구, 저장 실패 시 되돌림·재시도, 저장 전 프로세스 사망 |
 | UI | ScreenshotTest(21), RouteDiffTest(3), PaceDeltaTest(1), ThemeContrastTest(3), PixelSpritesTest(3) | 주요 화면 렌더링(라이트·다크), 지도 증분 그리기, 색 대비(WCAG), 픽셀 아트 리소스·달리기 프레임 속도 |

@@ -5,8 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.runquest.app.domain.EquipmentSlot
 import com.runquest.app.domain.ItemCatalog
+import com.runquest.app.domain.ItemTiers
 import com.runquest.app.domain.LevelSystem
-import com.runquest.app.domain.Rarity
 import com.runquest.app.ui.character.withRo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -46,18 +46,16 @@ class PixelSpritesTest {
         assertEquals(PixelSprites.tierSprites[4], PixelSprites.character(35))
         assertEquals(PixelSprites.runSprites[5], PixelSprites.runFrames(99))
 
-        // 아이템: 템플릿 22종 × 등급 5단계. 같은 아이템도 등급(재질)마다 그림이 다르다
+        // 아이템: 템플릿 22종 × 착용 레벨 구간 5단계. 같은 아이템도 구간(재질)마다 그림이 다르다
         ItemCatalog.all.forEach { template ->
-            val icons = Rarity.entries.map { ItemIcons.res(template, it) }
-            assertEquals(template.id, Rarity.entries.size, icons.distinct().size)
+            val icons = ItemTiers.minLevels.map { ItemIcons.res(template, it) }
+            assertEquals(template.id, ItemTiers.minLevels.size, icons.distinct().size)
             icons.forEach { assertSprite(it, 16) }
+            // 구간 안에서는 같은 그림 (Lv.10~19)
+            assertEquals(ItemIcons.res(template, 10), ItemIcons.res(template, 19))
         }
         EquipmentSlot.entries.forEach { assertSprite(ItemIcons.forSlot(it), 16) }
-        assertEquals(PixelSprites.chest, ItemIcons.res(null, Rarity.EPIC)) // 도감에 없는 아이템
-        assertEquals("나무", ItemIcons.material(EquipmentSlot.WEAPON, Rarity.COMMON))
-        assertEquals("판금", ItemIcons.material(EquipmentSlot.ARMOR, Rarity.LEGENDARY))
-        assertEquals("은", ItemIcons.material(EquipmentSlot.NECKLACE, Rarity.EPIC))
-        assertEquals("금", ItemIcons.material(EquipmentSlot.EARRING, Rarity.LEGENDARY))
+        assertEquals(PixelSprites.chest, ItemIcons.res(null, 12)) // 도감에 없는 아이템
     }
 
     @Test

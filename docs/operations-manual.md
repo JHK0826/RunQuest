@@ -34,7 +34,7 @@
 | 저장소 | `git clone https://github.com/JHK0826/RunQuest.git` |
 | Firebase 설정(선택) | Firebase 콘솔에서 받은 `google-services.json`을 `app/`에 둔다 (커밋 금지). 없으면 로컬 전용 모드로 빌드 |
 | 빌드 | `./gradlew assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk` |
-| 테스트 | `./gradlew testDebugUnitTest` (자동 테스트 140개) |
+| 테스트 | `./gradlew testDebugUnitTest` (자동 테스트 141개) |
 | 화면 캡처 갱신 | `./gradlew recordRoborazziDebug` → `docs/screenshots/` |
 | 보고서 다시 만들기 | `python3 docs/report/build_report.py` (python-docx, Pillow 필요) |
 | 픽셀 아트 다시 만들기 | `python3 tools/pixel_sprites.py` (Pillow 필요) → `res/drawable-nodpi`, `docs/images/pixel_art.png` |

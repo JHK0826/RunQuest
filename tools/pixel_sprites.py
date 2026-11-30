@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 RunQuest 픽셀 아트 생성기: 칭호 6단계 캐릭터(32x32), 달리기 4프레임, 상자·코인(16x16),
-아이템 아이콘(16x16, 모양 11종 × 등급별 재질 5단계 = 55장, 임시).
+아이템 아이콘(16x16, 모양 11종 × 착용 레벨 구간별 재질 5단계 = 55장, 임시).
 
 외부 에셋 없이 모든 픽셀을 이 코드로 찍는다(프로젝트 자체 제작, 출처 표기 불필요).
 결과 PNG 는 앱 리소스(drawable-nodpi, 기기 밀도에 따라 늘리지 않음)와 문서용 미리보기로 저장한다.
@@ -338,7 +338,7 @@ def coin_icon():
     return s
 
 
-# ── 아이템 아이콘 16x16: 모양(무기는 종류별, 나머지는 부위별) × 등급별 재질 ──
+# ── 아이템 아이콘 16x16: 모양(무기는 종류별, 나머지는 부위별) × 착용 레벨 구간별 재질 ──
 # 모양 글자  .: 빈칸  M/S/H: 본체(기본·그늘·밝은 면)  G/g: 손잡이·자루·밑창  A/a: 장식(가드·어깨·받침)
 #           T: 띠(재질마다 밧줄·바느질·사슬·리벳·금으로 그림)  J/j: 보석  W: 활시위  K: 검은 선
 ITEM_SHAPES = {
@@ -544,8 +544,10 @@ ITEM_SHAPES = {
 WEAPON_SHAPES = ["sword", "axe", "dagger", "staff", "bow", "mace"]
 ARMOR_SHAPES = ["armor", "shoes", "gloves"]
 JEWEL_SHAPES = ["necklace", "earring"]
-# 등급(일반 → 전설)별 재질. 방어구·무기·신발·장갑과 장신구가 다르다.
-GEAR_MATERIALS = ["wood", "leather", "chain", "iron", "plate"]   # 나무 가죽 사슬 철 판금
+# 착용 레벨 구간(앱의 ItemTiers: Lv.1·5·10·20·35)별 재질
+TIER_LEVELS = [1, 5, 10, 20, 35]
+WEAPON_MATERIALS = ["wood", "copper", "chain", "iron", "plate"]  # 나무 구리 사슬 철 판금
+ARMOR_MATERIALS = ["wood", "leather", "chain", "iron", "plate"]  # 나무 가죽 사슬 철 판금 (방어구·신발·장갑)
 JEWEL_MATERIALS = ["wood", "copper", "iron", "silver", "gold"]   # 나무 구리 철 은 금
 
 
@@ -564,9 +566,9 @@ WEAPON_TIERS = [
         G=rgb(128, 84, 48), g=rgb(94, 60, 34), A=rgb(112, 74, 42), a=rgb(84, 54, 30),
         J=rgb(118, 168, 82), j=rgb(190, 226, 150), W=rgb(232, 222, 192),
         trim=alt(rgb(150, 104, 60), rgb(112, 74, 42))),
-    dict(  # 가죽: 청동 날 + 가죽 감은 손잡이
-        M=rgb(214, 124, 52), S=rgb(156, 82, 34), H=rgb(250, 190, 116),
-        G=rgb(122, 66, 40), g=rgb(88, 46, 28), A=rgb(156, 82, 34), a=rgb(112, 58, 26),
+    dict(  # 구리: 구리 날 + 가죽 감은 손잡이 (장신구의 구리와 같은 색)
+        M=rgb(206, 116, 64), S=rgb(150, 76, 40), H=rgb(246, 172, 120),
+        G=rgb(122, 66, 40), g=rgb(88, 46, 28), A=rgb(150, 76, 40), a=rgb(108, 54, 28),
         J=rgb(232, 168, 56), j=rgb(255, 228, 150), W=rgb(236, 226, 200),
         trim=alt(rgb(232, 200, 150), rgb(122, 66, 40))),
     dict(  # 사슬: 강철 날 + 사슬 감은 손잡이
@@ -623,14 +625,14 @@ JEWEL_TIERS = [
 
 def item_tiers(shape):
     if shape in WEAPON_SHAPES:
-        return WEAPON_TIERS, GEAR_MATERIALS
+        return WEAPON_TIERS, WEAPON_MATERIALS
     if shape in ARMOR_SHAPES:
-        return ARMOR_TIERS, GEAR_MATERIALS
+        return ARMOR_TIERS, ARMOR_MATERIALS
     return JEWEL_TIERS, JEWEL_MATERIALS
 
 
 def item_icon(shape, tier):
-    """tier 0~4 = 일반~전설"""
+    """tier 0~4 = 착용 레벨 구간 (Lv.1·5·10·20·35)"""
     pal = item_tiers(shape)[0][tier]
     pattern = pal.get("pattern")
     s = Sprite(16, 16)
@@ -660,23 +662,30 @@ def item_icon_files():
     return out
 
 
-# 앱 라이트 테마의 등급 색 (일반·고급·희귀·영웅·전설)
-RARITY_COLORS = [(95, 95, 102), (43, 122, 48), (26, 95, 180), (142, 36, 170), (181, 74, 0)]
+def label_font(px):
+    from PIL import ImageFont
+    try:
+        return ImageFont.load_default(size=px)
+    except TypeError:  # Pillow 10.1 이전
+        return ImageFont.load_default()
 
 
-def item_sheet(scale=6, gap=10, bg=(251, 248, 255, 255)):
-    """줄 = 등급(일반 → 전설, 재질), 칸 = 모양. 앱처럼 등급 색 테두리·옅은 배경 위에 그린다."""
+def item_sheet(scale=6, gap=10, bg=(251, 248, 255, 255), frame=(122, 112, 146)):
+    """줄 = 착용 레벨 구간(재질), 칸 = 모양. 왼쪽에 착용 레벨을 적는다."""
     from PIL import ImageDraw
     cell = 16 * scale + 2 * gap
+    label_w = 16 * scale
     shapes = list(ITEM_SHAPES)
-    sheet = Image.new("RGBA", (gap + len(shapes) * (cell + gap), gap + 5 * (cell + gap)), bg)
+    sheet = Image.new("RGBA", (label_w + gap + len(shapes) * (cell + gap), gap + 5 * (cell + gap)), bg)
     d = ImageDraw.Draw(sheet)
-    for t in range(5):
+    font = label_font(int(5 * scale))
+    fill = tuple(int(bg[i] * 0.9 + frame[i] * 0.1) for i in range(3)) + (255,)
+    for t, level in enumerate(TIER_LEVELS):
+        y0 = gap + t * (cell + gap)
+        d.text((gap, y0 + cell // 2), f"Lv.{level}", fill=(60, 50, 80), font=font, anchor="lm")
         for c, shape in enumerate(shapes):
-            x0, y0 = gap + c * (cell + gap), gap + t * (cell + gap)
-            col = RARITY_COLORS[t]
-            fill = tuple(int(bg[i] * 0.85 + col[i] * 0.15) for i in range(3)) + (255,)
-            d.rounded_rectangle((x0, y0, x0 + cell - 1, y0 + cell - 1), radius=cell // 5, fill=fill, outline=col + (255,), width=max(2, scale // 2))
+            x0 = label_w + gap + c * (cell + gap)
+            d.rounded_rectangle((x0, y0, x0 + cell - 1, y0 + cell - 1), radius=cell // 5, fill=fill, outline=frame + (255,), width=max(2, scale // 2))
             sheet.alpha_composite(item_icon(shape, t).image(scale), (x0 + gap, y0 + gap))
     return sheet
 
@@ -696,7 +705,12 @@ def write_resources():
             files.append(save(character(t, f).image(), RES_DIR / f"pixel_run_t{t}_f{f}.png"))
     files.append(save(chest_icon().image(), RES_DIR / "pixel_chest.png"))
     files.append(save(coin_icon().image(), RES_DIR / "pixel_coin.png"))
-    for name, shape, tier in item_icon_files():
+    items = item_icon_files()
+    keep = {f"{name}.png" for name, _, _ in items}
+    for old in RES_DIR.glob("pixel_item_*.png"):  # 이름이 바뀐 옛 아이콘은 지운다
+        if old.name not in keep:
+            old.unlink()
+    for name, shape, tier in items:
         files.append(save(item_icon(shape, tier).image(), RES_DIR / f"{name}.png"))
     return files
 

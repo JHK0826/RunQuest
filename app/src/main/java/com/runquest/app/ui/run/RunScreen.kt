@@ -527,7 +527,7 @@ private fun RewardDialog(result: RunResult, onDismiss: () -> Unit) {
                     }
                     outcome.itemsFound.forEach { drop ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            RarityIcon(drop.template, drop.rarity, 28.dp)
+                            RarityIcon(drop.template, drop.rarity, drop.level, 28.dp)
                             Text("  ${drop.displayName}", color = drop.rarity.color, fontWeight = FontWeight.Medium)
                         }
                     }
@@ -600,7 +600,7 @@ private fun DropBanner(drops: List<Drop>, modifier: Modifier = Modifier) {
                         // 상자에서 나온 아이템: 상자 + 등급 색 아이템 아이콘
                         PixelImage(PixelSprites.chest, contentDescription = null, size = 28.dp)
                         Spacer(Modifier.size(6.dp))
-                        RarityIcon(d.template, d.rarity, 28.dp)
+                        RarityIcon(d.template, d.rarity, d.level, 28.dp)
                         Text("  ${d.displayName} 획득!", color = d.rarity.color, fontWeight = FontWeight.Bold)
                     }
                 }

@@ -42,7 +42,7 @@ GPS로 측정한 러닝 거리·속도를 경험치로 바꿔 가상 캐릭터�
 | ID | 요구사항 | 상세 내용 | 우선순위 | 구현 위치 | 검증 | 상태 |
 | --- | --- | --- | --- | --- | --- | --- |
 | FR-15 | 신체 정보·칼로리 | 첫 러닝 전에 키·몸무게·출생 연도·성별을 입력받아 소모 칼로리(MET×몸무게×시간), BMI(대한비만학회 기준), 기초대사량(Mifflin-St Jeor)을 계산한다. | 권장 | `domain/Body`, `ui/components/ProfileDialog` | F-06, F-17, CaloriesTest | 완료 |
-| FR-16 | 골드·아이템 | 유효 거리 500m마다 골드·아이템을 추첨하고(골드 55%·아이템 30%·꽝 15%), 장비 6부위·22종·5등급 아이템을 장착·강화(+10)·판매한다. | 권장 | `domain/Loot`, `domain/Items`, `ui/inventory` | F-12, F-19, LootAndItemTest, ItemRepositoryTest | 완료 |
+| FR-16 | 골드·아이템 | 유효 거리 500m마다 골드·아이템을 추첨하고(골드 55%·아이템 30%·꽝 15%), 장비 6부위·22종·5등급 아이템(착용 레벨 구간마다 재질이 바뀜)을 장착·강화(+10)·판매한다. | 권장 | `domain/Loot`, `domain/Items`, `ui/inventory` | F-12, F-19, LootAndItemTest, ItemRepositoryTest | 완료 |
 | FR-17 | 로그인·계정 관리 | Google 계정으로 로그인(Firebase Authentication)하고, 닉네임 설정·변경, 로그아웃, 계정 삭제를 지원한다. 설정 파일이 없으면 로그인 없이 쓰는 로컬 전용 모드로 동작한다. | 권장 | `data/account`, `ui/account` | F-02, F-03, F-22, AccountDomainTest | 완료 |
 | FR-18 | 클라우드 동기화 | 러닝·아이템·캐릭터·퀘스트·업적을 Cloud Firestore에 저장하고, 오프라인 중 저장분은 연결 후 올린다. 다른 기기에서 로그인하면 복원한다. | 권장 | `data/sync` | I-01~I-05, FirestoreMappersTest, LocalDataStoreTest | 완료 |
 | FR-19 | 친구·주간 랭킹 | 6자리 친구 코드로 친구를 추가·삭제하고, 이번 주(월요일 시작) 거리 랭킹(전체 상위 50·친구, 내 순위)을 보여 준다. | 권장 | `data/social`, `ui/social` | F-21, I-03, AccountDomainTest | 완료 |
@@ -67,7 +67,7 @@ GPS로 측정한 러닝 거리·속도를 경험치로 바꿔 가상 캐릭터�
 | NFR-06 | 보안 | 본인 데이터만 읽고 쓸 수 있어야 하고, 부정 기록을 막아야 한다. | Firestore 보안 규칙, 모의 위치 차단, 정식 서명 APK | S-01~S-07 | 구현 완료 |
 | NFR-07 | 개인정보 | 위치·신체 정보의 수집 목적과 범위를 알리고 사용자가 선택할 수 있어야 한다. | 처리방침(PRIVACY.md·앱 안), 선택 업로드, 백업 범위 제한 | I-06, PrivacyTest | 구현 완료 |
 | NFR-08 | 안정성 | 비정상 종료·저장 실패에도 기록이 사라지지 않아야 한다. | 강제 종료 후 복원, 저장 실패 시 재시도 | R-02, RecoveryTest | 구현 완료 |
-| NFR-09 | 유지보수성 | 구조가 명확하고 변경을 자동으로 검증해야 한다. | MVVM, 순수 Kotlin 도메인, 자동 테스트 140개, CI | CI 전 커밋 통과 | 구현 완료 |
+| NFR-09 | 유지보수성 | 구조가 명확하고 변경을 자동으로 검증해야 한다. | MVVM, 순수 Kotlin 도메인, 자동 테스트 141개, CI | CI 전 커밋 통과 | 구현 완료 |
 | NFR-10 | 접근성 | 누구나 읽기 쉬운 화면이어야 한다. | 글자 대비 4.5:1·그래픽 3:1(WCAG), 색만으로 구분하지 않기, 다크 모드 | ThemeContrastTest, U-02, U-06 | 구현 완료 |
 | NFR-11 | 비용 | 운영 비용 없이 서비스할 수 있어야 한다. | 오픈소스 지도(OSM), Firebase 무료 요금제, GitHub Actions | — | 구현 완료 |
 

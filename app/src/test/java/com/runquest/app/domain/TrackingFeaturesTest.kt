@@ -211,11 +211,11 @@ class TrackingFeaturesTest {
         assertEquals("0초", VoiceScript.duration(0))
         assertEquals("6분", VoiceScript.duration(360_000))
         assertEquals("3킬로미터. 시간 18분 5초. 구간 페이스 6분 2초.", VoiceScript.kilometer(Split(2, 1000.0, 362_000), 1_085_000))
-        val epic = Drop.NewItem("plain_dagger", Rarity.EPIC, 1, CharacterStats(1, 0, 4, 0))
+        val epic = Drop.NewItem("plain_dagger", Rarity.EPIC, 6, CharacterStats(1, 0, 4, 0))
         assertTrue(VoiceScript.shouldAnnounce(epic))
         assertFalse(VoiceScript.shouldAnnounce(epic.copy(rarity = Rarity.UNCOMMON)))
         assertFalse(VoiceScript.shouldAnnounce(Drop.Gold(10)))
-        assertEquals("영웅 등급, 질풍의 단검 획득!", VoiceScript.itemDrop(epic))
+        assertEquals("영웅 등급, 구리 단검 획득!", VoiceScript.itemDrop(epic))
     }
 
     @Test

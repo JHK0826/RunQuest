@@ -34,7 +34,10 @@ enum class Rarity(
     LEGENDARY("전설", 1, 4.5, 800, 500),
 }
 
-/** 아이템 종류(도감). 실제로 드롭되는 아이템은 이 템플릿에 등급·레벨·능력치가 붙은 [Item] 이다. */
+/**
+ * 아이템 종류(도감). 실제로 드롭되는 아이템은 이 템플릿에 등급·레벨·능력치가 붙은 [Item] 이다.
+ * @param name 재질을 뺀 종류 이름(예: 장검). 아이템 이름은 착용 레벨 구간의 재질을 앞에 붙인다([ItemTiers]).
+ */
 data class ItemTemplate(
     val id: String,
     val name: String,
@@ -49,25 +52,25 @@ object ItemCatalog {
         ItemTemplate(id, name, slot, iconKey = id, baseStats = CharacterStats(str, end, agi, wil))
 
     val all: List<ItemTemplate> = listOf(
-        t("broadsword", "모험가의 장검", EquipmentSlot.WEAPON, str = 4, agi = 1),
-        t("battle_axe", "전투 도끼", EquipmentSlot.WEAPON, str = 5, end = 1),
-        t("plain_dagger", "질풍의 단검", EquipmentSlot.WEAPON, str = 1, agi = 4),
-        t("wizard_staff", "현자의 지팡이", EquipmentSlot.WEAPON, end = 1, wil = 4),
-        t("bow_arrow", "사냥꾼의 활", EquipmentSlot.WEAPON, str = 2, agi = 3),
-        t("spiked_mace", "가시 철퇴", EquipmentSlot.WEAPON, str = 4, end = 2),
-        t("breastplate", "강철 흉갑", EquipmentSlot.ARMOR, str = 1, end = 5),
-        t("leather_armor", "가죽 갑옷", EquipmentSlot.ARMOR, end = 3, agi = 2),
-        t("scale_mail", "비늘 갑옷", EquipmentSlot.ARMOR, end = 4, wil = 1),
-        t("running_shoe", "바람의 러닝화", EquipmentSlot.SHOES, end = 1, agi = 4),
-        t("boots", "여행자의 장화", EquipmentSlot.SHOES, end = 3, agi = 2),
-        t("gloves", "가죽 장갑", EquipmentSlot.GLOVES, str = 2, agi = 2),
-        t("winter_gloves", "털장갑", EquipmentSlot.GLOVES, end = 2, wil = 2),
-        t("gauntlet", "강철 건틀릿", EquipmentSlot.GLOVES, str = 3, end = 2),
-        t("primitive_necklace", "부족의 목걸이", EquipmentSlot.NECKLACE, str = 1, wil = 3),
+        t("broadsword", "장검", EquipmentSlot.WEAPON, str = 4, agi = 1),
+        t("battle_axe", "도끼", EquipmentSlot.WEAPON, str = 5, end = 1),
+        t("plain_dagger", "단검", EquipmentSlot.WEAPON, str = 1, agi = 4),
+        t("wizard_staff", "지팡이", EquipmentSlot.WEAPON, end = 1, wil = 4),
+        t("bow_arrow", "활", EquipmentSlot.WEAPON, str = 2, agi = 3),
+        t("spiked_mace", "메이스", EquipmentSlot.WEAPON, str = 4, end = 2),
+        t("breastplate", "흉갑", EquipmentSlot.ARMOR, str = 1, end = 5),
+        t("leather_armor", "경갑", EquipmentSlot.ARMOR, end = 3, agi = 2),
+        t("scale_mail", "갑옷", EquipmentSlot.ARMOR, end = 4, wil = 1),
+        t("running_shoe", "신발", EquipmentSlot.SHOES, end = 1, agi = 4),
+        t("boots", "장화", EquipmentSlot.SHOES, end = 3, agi = 2),
+        t("gloves", "장갑", EquipmentSlot.GLOVES, str = 2, agi = 2),
+        t("winter_gloves", "완갑", EquipmentSlot.GLOVES, end = 2, wil = 2),
+        t("gauntlet", "건틀릿", EquipmentSlot.GLOVES, str = 3, end = 2),
+        t("primitive_necklace", "목걸이", EquipmentSlot.NECKLACE, str = 1, wil = 3),
         t("heart_necklace", "하트 목걸이", EquipmentSlot.NECKLACE, end = 2, wil = 3),
-        t("gem_pendant", "보석 펜던트", EquipmentSlot.NECKLACE, agi = 1, wil = 4),
-        t("gem_necklace", "왕가의 목걸이", EquipmentSlot.NECKLACE, wil = 5),
-        t("earrings", "은빛 귀고리", EquipmentSlot.EARRING, agi = 2, wil = 2),
+        t("gem_pendant", "펜던트", EquipmentSlot.NECKLACE, agi = 1, wil = 4),
+        t("gem_necklace", "부적", EquipmentSlot.NECKLACE, wil = 5),
+        t("earrings", "귀고리", EquipmentSlot.EARRING, agi = 2, wil = 2),
         t("drop_earrings", "물방울 귀고리", EquipmentSlot.EARRING, agi = 1, wil = 3),
         t("pearl_earring", "진주 귀고리", EquipmentSlot.EARRING, end = 1, wil = 3),
         t("crystal_earrings", "수정 귀고리", EquipmentSlot.EARRING, agi = 3, wil = 2),
@@ -76,6 +79,36 @@ object ItemCatalog {
     private val byId = all.associateBy { it.id }
 
     fun get(id: String): ItemTemplate? = byId[id]
+}
+
+/**
+ * 착용 레벨 구간. 아이템은 떨어질 때의 캐릭터 레벨로 구간이 정해지고, 구간마다 재질(이름·아이콘)이 좋아진다.
+ * 구간은 캐릭터 칭호가 바뀌는 레벨(5·10·20·35)에 맞췄다. 등급(일반~전설)은 재질과 따로 이름 앞말과 테두리 색으로 보인다.
+ */
+object ItemTiers {
+    /** 구간별 착용 레벨 */
+    val minLevels = listOf(1, 5, 10, 20, 35)
+
+    private val weaponMaterials = listOf("나무", "구리", "사슬", "철", "판금")
+    private val armorMaterials = listOf("나무", "가죽", "사슬", "철", "판금") // 방어구·신발·장갑
+    private val jewelMaterials = listOf("나무", "구리", "철", "은", "금") // 목걸이·귀고리
+
+    /** 0 = Lv.1~4, 1 = Lv.5~9, 2 = Lv.10~19, 3 = Lv.20~34, 4 = Lv.35 이상 */
+    fun index(level: Int): Int = minLevels.indexOfLast { level >= it }.coerceAtLeast(0)
+
+    /** 구간의 착용 레벨 */
+    fun requiredLevel(level: Int): Int = minLevels[index(level)]
+
+    fun materials(slot: EquipmentSlot): List<String> = when (slot) {
+        EquipmentSlot.WEAPON -> weaponMaterials
+        EquipmentSlot.NECKLACE, EquipmentSlot.EARRING -> jewelMaterials
+        else -> armorMaterials
+    }
+
+    fun material(slot: EquipmentSlot, level: Int): String = materials(slot)[index(level)]
+
+    /** 재질 + 종류 (예: 사슬 흉갑) */
+    fun itemName(template: ItemTemplate, level: Int): String = "${material(template.slot, level)} ${template.name}"
 }
 
 /** 보유 중인 아이템 1개 */
@@ -95,12 +128,18 @@ data class Item(
     val template: ItemTemplate? get() = ItemCatalog.get(templateId)
     val slot: EquipmentSlot? get() = template?.slot
 
+    /** 착용 레벨(구간의 시작 레벨). 아이템은 늘 그때의 캐릭터 레벨로 떨어지므로 착용 제한에 걸리지 않는다. */
+    val requiredLevel: Int get() = ItemTiers.requiredLevel(level)
+
+    /** 재질 + 종류 (예: 구리 장검) */
+    val name: String get() = template?.let { ItemTiers.itemName(it, level) } ?: "알 수 없는 아이템"
+
     /** 강화가 반영된 최종 능력치 */
     val stats: CharacterStats get() = Enhancement.apply(rolledStats, enhanceLevel)
 
     val displayName: String
         get() = buildString {
-            append(rarity.label).append(' ').append(template?.name ?: "알 수 없는 아이템")
+            append(rarity.label).append(' ').append(name)
             if (enhanceLevel > 0) append(" +").append(enhanceLevel)
         }
 

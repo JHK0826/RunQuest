@@ -287,7 +287,7 @@ private fun EquipmentCard(s: CharacterUiState, onOpenInventory: () -> Unit) {
                         val item = s.equipped[slot]
                         if (item != null) ItemIcon(item, 56.dp) else EmptySlotIcon(slot, 56.dp)
                         Text(
-                            item?.template?.name ?: slot.label,
+                            item?.name ?: slot.label,
                             style = MaterialTheme.typography.labelSmall,
                             color = item?.rarity?.color ?: MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
