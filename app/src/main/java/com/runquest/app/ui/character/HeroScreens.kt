@@ -178,7 +178,7 @@ fun CharacterCreationScreen(
             onClick = {
                 when {
                     editing != null -> viewModel.updateLook(appearance, onDone)
-                    list?.profile == null -> askProfile = true
+                    list?.profile == null && list?.bodyConsent != false -> askProfile = true
                     else -> create(null)
                 }
             },

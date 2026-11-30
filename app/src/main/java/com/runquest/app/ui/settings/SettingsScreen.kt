@@ -1,5 +1,9 @@
 package com.runquest.app.ui.settings
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -163,6 +167,26 @@ fun SettingsScreen(
             SectionCard {
                 Text("개인정보", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 val cloud = viewModel.cloudEnabled
+                var confirmWithdraw by remember { mutableStateOf(false) }
+                SettingSwitch(
+                    title = "신체 정보 수집·이용 동의 (선택)",
+                    description = "키·몸무게·출생 연도·성별로 소모 칼로리·BMI·기초대사량을 계산합니다. 끄면 입력한 신체 정보를 기기와 클라우드에서 지웁니다.",
+                    checked = settings.consent.bodyInfo,
+                    onChange = { v -> if (v) viewModel.setBodyInfoConsent(true) else confirmWithdraw = true },
+                )
+                if (settings.consent.agreedAt > 0) {
+                    Note("필수 항목(처리방침·위치정보·만 14세 이상) 동의: ${consentDate(settings.consent.agreedAt)}. 필수 동의를 철회하려면 앱을 삭제하고, 로그인했다면 먼저 계정 화면에서 계정을 삭제하세요.")
+                }
+                if (confirmWithdraw) {
+                    AlertDialog(
+                        onDismissRequest = { confirmWithdraw = false },
+                        title = { Text("신체 정보 동의 철회") },
+                        text = { Text("입력한 키·몸무게·출생 연도·성별을 지우고, 앞으로 칼로리·BMI·기초대사량을 계산하지 않습니다. 이미 저장된 러닝의 칼로리 기록은 남습니다.") },
+                        confirmButton = { TextButton(onClick = { confirmWithdraw = false; viewModel.setBodyInfoConsent(false) }) { Text("철회") } },
+                        dismissButton = { TextButton(onClick = { confirmWithdraw = false }) { Text("취소") } },
+                    )
+                }
+                HorizontalDivider()
                 if (!cloud) Note("로컬 전용 모드이거나 로그인하지 않아 클라우드에 아무것도 올리지 않습니다.")
                 SettingSwitch(
                     title = "경로를 클라우드에 저장",
@@ -179,7 +203,7 @@ fun SettingsScreen(
                     title = "신체 정보를 클라우드에 저장",
                     description = "끄면 키·몸무게·출생 연도·성별을 클라우드에서 지우고 이 기기에만 둡니다.",
                     checked = settings.uploadBodyInfo,
-                    enabled = cloud,
+                    enabled = cloud && settings.consent.bodyInfo,
                     onChange = { v -> viewModel.updatePrivacy { it.copy(uploadBodyInfo = v) } },
                 )
                 HorizontalDivider()
@@ -226,3 +250,6 @@ fun SettingSwitch(
 private fun Note(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier = modifier, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
+
+private fun consentDate(millis: Long): String =
+    java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()

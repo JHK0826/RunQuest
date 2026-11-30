@@ -37,6 +37,9 @@ object FirestoreMappers {
             "splits" to record.splits.map { mapOf("distanceMeters" to it.distanceMeters, "durationMillis" to it.durationMillis) },
             "steps" to steps,
             "heroUuid" to record.heroUuid,
+            "dungeonDamage" to dungeonDamage,
+            "dungeonRefPower" to dungeonRefPower,
+            "dungeonGates" to dungeonGates,
         )
         if (!includeRoute) map.remove("route")
         map
@@ -57,6 +60,9 @@ object FirestoreMappers {
             goldEarned = m.int("goldEarned"),
             itemsFound = m.int("itemsFound"),
             steps = (m["steps"] as? Number)?.toInt(),
+            dungeonDamage = m.int("dungeonDamage"),
+            dungeonRefPower = m.int("dungeonRefPower"),
+            dungeonGates = m.int("dungeonGates"),
         )
         val route = (m["route"] as? List<*>).orEmpty().filterIsInstance<String>().map { PolylineCodec.decode(it) }
         val splits = (m["splits"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>().mapIndexed { i, s ->
@@ -68,6 +74,10 @@ object FirestoreMappers {
     fun itemToMap(i: ItemEntity, heroUuid: String?): Map<String, Any?> = mapOf(
         "heroUuid" to heroUuid,
         "intelligence" to i.intelligence,
+        "affix" to i.affix,
+        "locked" to i.locked,
+        "extraStat" to i.extraStat,
+        "extraValue" to i.extraValue,
         "uuid" to i.uuid,
         "templateId" to i.templateId,
         "rarity" to i.rarity,
@@ -94,6 +104,10 @@ object FirestoreMappers {
         agility = m.int("agility"),
         willpower = m.int("willpower"),
         intelligence = m.int("intelligence"),
+        affix = m["affix"] as? String,
+        locked = m["locked"] as? Boolean ?: false,
+        extraStat = m["extraStat"] as? String,
+        extraValue = m.int("extraValue"),
         enhanceLevel = m.int("enhanceLevel"),
         equipped = m["equipped"] as? Boolean ?: false,
         acquiredAt = m.long("acquiredAt"),
@@ -124,10 +138,17 @@ object FirestoreMappers {
             fromCloud
         }
 
+    /** 신체 정보 수집에 동의하지 않은 기기에는 클라우드의 신체 정보를 내려받지 않는다. */
+    fun withoutBodyInfo(c: CharacterEntity): CharacterEntity = c.copy(heightCm = null, weightKg = null, birthYear = null, sex = null)
+
     fun privacyToMap(s: Settings): Map<String, Any?> = mapOf(
         "uploadRoutes" to s.uploadRoutes,
         "uploadBodyInfo" to s.uploadBodyInfo,
         "joinLeaderboard" to s.joinLeaderboard,
+        // 동의 기록 (확인용으로만 올리고, 내려받을 때 기기 값을 덮어쓰지 않는다: 동의는 기기마다 받는다)
+        "consentVersion" to s.consent.version,
+        "consentAt" to s.consent.agreedAt,
+        "bodyInfoConsent" to s.consent.bodyInfo,
     )
 
     /** 클라우드에 저장된 개인정보 설정을 기기 설정에 덮어쓴다. 없는 항목은 그대로 둔다. */
@@ -164,6 +185,7 @@ object FirestoreMappers {
         "gold" to h.gold,
         "createdAt" to h.createdAt,
         "lastPlayedAt" to h.lastPlayedAt,
+        "stones" to h.stones,
     )
 
     fun mapToHero(m: Map<String, Any?>): HeroEntity = HeroEntity(
@@ -179,6 +201,7 @@ object FirestoreMappers {
         gold = m.long("gold"),
         createdAt = m.long("createdAt"),
         lastPlayedAt = m.long("lastPlayedAt"),
+        stones = m.int("stones"),
     )
 
     fun questDocId(q: QuestCompletionEntity) = "${q.questId}_${q.periodKey}"

@@ -16,22 +16,43 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.runquest.app.ui.AppViewModelFactory
 import com.runquest.app.ui.account.AccountSetupScreen
+import com.runquest.app.ui.account.ConsentScreen
 import com.runquest.app.ui.account.LoginScreen
 import com.runquest.app.ui.account.SessionState
 import com.runquest.app.ui.account.SessionViewModel
 import com.runquest.app.ui.character.CharacterCreationScreen
 import com.runquest.app.ui.character.HeroViewModel
 import com.runquest.app.ui.settings.PrivacyPolicyScreen
+import com.runquest.app.ui.settings.SettingsViewModel
+import com.runquest.app.domain.ConsentPolicy
 
-/** 로그인 상태에 따라 로그인 → 첫 설정 → 메인 탭을 보여 준다. Firebase 미설정 빌드는 바로 메인 탭. */
+/**
+ * 동의 → 로그인 → 첫 설정 → 캐릭터 만들기 → 메인 탭 순서로 보여 준다. Firebase 미설정 빌드는 로그인·첫 설정을 건너뛴다.
+ * 동의는 로그인보다 먼저 받는다(로그인하면 Google 계정 정보를 받으므로).
+ */
 @Composable
-fun AppRoot(session: SessionViewModel = viewModel(factory = AppViewModelFactory.instance)) {
+fun AppRoot(
+    session: SessionViewModel = viewModel(factory = AppViewModelFactory.instance),
+    settingsVm: SettingsViewModel = viewModel(factory = AppViewModelFactory.instance),
+) {
     val state by session.state.collectAsStateWithLifecycle()
+    val settings by settingsVm.settings.collectAsStateWithLifecycle()
+    val needsConsent = ConsentPolicy.needsConsent(settings.consent)
     // 로그인 전에도 처리방침을 볼 수 있게 (내비게이션 그래프 밖)
     var showPolicy by rememberSaveable { mutableStateOf(false) }
-    if (showPolicy && (state is SessionState.SignedOut || state is SessionState.Setup)) {
+    if (showPolicy && (needsConsent || state is SessionState.SignedOut || state is SessionState.Setup)) {
         BackHandler { showPolicy = false }
         PrivacyPolicyScreen(onBack = { showPolicy = false })
+        return
+    }
+    if (needsConsent) {
+        Box(Modifier.safeDrawingPadding()) {
+            ConsentScreen(
+                onAgree = settingsVm::agree,
+                onOpenPrivacyPolicy = { showPolicy = true },
+                renewal = settings.consent.version > 0,
+            )
+        }
         return
     }
     when (val s = state) {

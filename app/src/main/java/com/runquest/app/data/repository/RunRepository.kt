@@ -1,5 +1,6 @@
 package com.runquest.app.data.repository
 
+import com.runquest.app.domain.Dungeons
 import android.util.Log
 import androidx.room.withTransaction
 import com.runquest.app.data.db.AchievementEntity
@@ -18,6 +19,11 @@ import com.runquest.app.data.sync.NoOpCloudSync
 import com.runquest.app.domain.CalorieCalculator
 import com.runquest.app.domain.CompletedRun
 import com.runquest.app.domain.Drop
+import com.runquest.app.domain.Raid
+import kotlin.random.Random
+import com.runquest.app.domain.Equipment
+import com.runquest.app.domain.Combat
+import com.runquest.app.domain.ClassGrowth
 import com.runquest.app.domain.ExperienceCalculator
 import com.runquest.app.domain.PersonalBests
 import com.runquest.app.domain.RewardCalculator
@@ -36,6 +42,7 @@ import java.time.ZoneId
 class RunRepository(
     private val db: AppDatabase,
     private val cloudSync: CloudSync = NoOpCloudSync,
+    private val random: Random = Random.Default,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
     private val runDao = db.runDao()
@@ -100,8 +107,33 @@ class RunRepository(
         val calories = character.toProfile()?.let {
             CalorieCalculator.kcal(it.weightKg, run.distanceMeters, run.activeMillis)
         }
-        val gold = run.drops.filterIsInstance<Drop.Gold>().sumOf { it.amount }
-        val newItems = run.drops.filterIsInstance<Drop.NewItem>()
+        // 지금 캐릭터의 전투력 (직업·레벨·장비)
+        val now = Instant.ofEpochMilli(run.endedAt)
+        val level = hero.level
+        val power = Combat.compute(
+            hero.cls, level,
+            ClassGrowth.baseStats(hero.cls, level) + Equipment.totalBonus(itemDao.getEquippedByHero(hero.id).map { it.toItem() }),
+        ).combatPower
+        // 주간 월드보스: 이번 주 총 거리(모든 캐릭터) × 지금 전투력
+        val raid = Raid.hit(
+            earlierRuns = runDao.getAll().map { it.toRaidInput() },
+            distanceMeters = run.distanceMeters,
+            combatPower = power,
+            now = now,
+            zone = zone(),
+        )
+        // 일일 던전: 오늘 모든 러닝의 피해(거리 × 그때 전투력)로 관문을 순서대로 돌파. 새로 돌파한 관문 보상은 이 러닝의 캐릭터에게
+        val dungeonDamage = Raid.damage(run.distanceMeters, power).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val dungeon = Dungeons.hit(
+            earlierRuns = runDao.getAll().map { it.toDungeonInput() },
+            damage = dungeonDamage,
+            level = level,
+            now = now,
+            zone = zone(),
+            random = random,
+        )
+        val gold = run.drops.filterIsInstance<Drop.Gold>().sumOf { it.amount } + (dungeon?.reward?.gold ?: 0)
+        val newItems = run.drops.filterIsInstance<Drop.NewItem>() + dungeon?.reward?.items.orEmpty()
         val runId = runDao.insert(
             RunEntity(
                 startedAt = run.startedAt,
@@ -117,6 +149,9 @@ class RunRepository(
                 itemsFound = newItems.size,
                 steps = run.steps,
                 heroId = hero.id,
+                dungeonDamage = dungeonDamage,
+                dungeonRefPower = dungeon?.after?.referencePower ?: 0,
+                dungeonGates = dungeon?.after?.clearedCount ?: 0,
             ),
         )
         val runUuid = runDao.getById(runId)?.uuid
@@ -131,6 +166,7 @@ class RunRepository(
                     agility = it.stats.agility,
                     willpower = it.stats.willpower,
                     intelligence = it.stats.intelligence,
+                    affix = it.affix?.id,
                     acquiredAt = run.endedAt,
                     sourceRunId = runId,
                     sourceRunUuid = runUuid,
@@ -141,7 +177,6 @@ class RunRepository(
         runDao.insertPoints(run.segments.toPointEntities(runId))
         runDao.insertSplits(run.splits.toSplitEntities(runId))
 
-        val now = Instant.ofEpochMilli(run.endedAt)
         val outcome = RewardCalculator.compute(
             runXp = xp,
             totalXpBefore = hero.totalXp,
@@ -158,6 +193,8 @@ class RunRepository(
                 run = RunRecordInput(runId, run.startedAt, run.endedAt, run.distanceMeters, run.activeMillis, run.splits),
                 hadEarlierRuns = earlier.isNotEmpty(),
             ),
+            raid = raid,
+            dungeon = dungeon,
         )
 
         progressDao.insertQuestCompletions(
@@ -166,7 +203,9 @@ class RunRepository(
             },
         )
         progressDao.insertAchievements(outcome.newAchievements.map { AchievementEntity(it.id, run.endedAt) })
-        heroDao.update(hero.copy(totalXp = outcome.totalXpAfter, gold = hero.gold + gold, lastPlayedAt = run.endedAt))
+        heroDao.update(
+            hero.copy(totalXp = outcome.totalXpAfter, gold = hero.gold + gold, stones = hero.stones + (dungeon?.reward?.stones ?: 0), lastPlayedAt = run.endedAt),
+        )
         activeRunDao.deleteState()
         activeRunDao.deletePoints()
         outcome to runId

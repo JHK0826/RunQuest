@@ -55,7 +55,7 @@ data class ProfileErrors(
 object BodyProfileValidator {
     val HEIGHT_RANGE = 100.0..250.0
     val WEIGHT_RANGE = 20.0..300.0
-    val AGE_RANGE = 10..100
+    val AGE_RANGE = ConsentPolicy.MIN_AGE..100
 
     /** 문자열 입력을 검증하고, 모두 올바르면 [BodyProfile] 을, 아니면 오류를 반환한다. */
     fun validate(
@@ -71,7 +71,7 @@ object BodyProfileValidator {
         val errors = ProfileErrors(
             height = if (h == null || h !in HEIGHT_RANGE) "키는 100~250cm 사이로 입력하세요" else null,
             weight = if (w == null || w !in WEIGHT_RANGE) "몸무게는 20~300kg 사이로 입력하세요" else null,
-            birthYear = if (y == null || (today.year - y) !in AGE_RANGE) "나이가 10~100세가 되도록 출생 연도를 입력하세요" else null,
+            birthYear = if (y == null || (today.year - y) !in AGE_RANGE) "나이가 ${AGE_RANGE.first}~${AGE_RANGE.last}세가 되도록 출생 연도를 입력하세요 (만 14세 미만은 쓸 수 없어요)" else null,
             sex = if (sex == null) "성별을 선택하세요" else null,
         )
         if (!errors.isValid) return null to errors

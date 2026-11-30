@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface RunDao {
+    @Update
+    suspend fun update(run: RunEntity)
+
     @Insert
     suspend fun insert(run: RunEntity): Long
 
@@ -170,6 +173,12 @@ interface ItemDao {
 
     @Query("DELETE FROM items WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("DELETE FROM items WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
+    @Query("UPDATE items SET locked = :locked WHERE id = :id")
+    suspend fun setLocked(id: Long, locked: Boolean)
 
     @Query("SELECT * FROM items WHERE heroId = :heroId ORDER BY acquiredAt DESC, id DESC")
     fun observeByHero(heroId: Long): Flow<List<ItemEntity>>

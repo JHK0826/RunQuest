@@ -54,5 +54,19 @@ service cloud.firestore {
         && request.resource.data.runCount >= 0;
       allow delete: if isOwner(uid);
     }
+
+    // 주간 월드보스 피해 랭킹: 누구나 읽고, 본인 항목만 쓴다 (값 범위 검사)
+    match /world_boss/{week}/entries/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isOwner(uid)
+        && request.resource.data.nickname is string
+        && request.resource.data.nickname.size() <= 12
+        && request.resource.data.damage is int
+        && request.resource.data.damage >= 0
+        && request.resource.data.damage < 100000000
+        && request.resource.data.runCount is int
+        && request.resource.data.runCount >= 0;
+      allow delete: if isOwner(uid);
+    }
   }
 }

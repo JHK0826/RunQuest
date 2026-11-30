@@ -31,6 +31,7 @@ import com.runquest.app.ui.character.HeroSelectScreen
 import com.runquest.app.ui.history.HistoryScreen
 import com.runquest.app.ui.history.RunDetailScreen
 import com.runquest.app.ui.inventory.InventoryScreen
+import com.runquest.app.ui.inventory.SynthesisScreen
 import com.runquest.app.ui.quest.QuestScreen
 import com.runquest.app.ui.settings.PrivacyPolicyScreen
 import com.runquest.app.ui.settings.SettingsScreen
@@ -51,6 +52,7 @@ private const val PRIVACY = "privacy"
 private const val HEROES = "heroes"
 private const val HERO_NEW = "heroes/new"
 private const val HERO_LOOK = "heroes/look"
+private const val SYNTHESIS = "inventory/synthesis"
 
 @Composable
 fun RunQuestNavHost() {
@@ -119,7 +121,8 @@ fun RunQuestNavHost() {
             composable(Tab.HISTORY.route) {
                 HistoryScreen(onOpenRun = { id -> navController.navigate("history/$id") })
             }
-            composable(Tab.INVENTORY.route) { InventoryScreen() }
+            composable(Tab.INVENTORY.route) { InventoryScreen(onOpenSynthesis = { navController.navigate(SYNTHESIS) }) }
+            composable(SYNTHESIS) { SynthesisScreen(onBack = { navController.popBackStack() }) }
             composable(RUN_DETAIL, arguments = listOf(navArgument("runId") { type = NavType.LongType })) { entry ->
                 RunDetailScreen(
                     runId = entry.arguments?.getLong("runId") ?: 0L,

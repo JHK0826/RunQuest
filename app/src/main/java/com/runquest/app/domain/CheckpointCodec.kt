@@ -23,7 +23,7 @@ object CheckpointCodec {
             is Drop.Gold -> "G|${d.amount}|${r.atDistanceMeters}"
             is Drop.NewItem -> {
                 val s = d.stats
-                "I|${d.templateId}|${d.rarity.name}|${d.level}|${s.strength},${s.endurance},${s.agility},${s.willpower},${s.intelligence}|${r.atDistanceMeters}"
+                "I|${d.templateId}|${d.rarity.name}|${d.level}|${s.strength},${s.endurance},${s.agility},${s.willpower},${s.intelligence}|${r.atDistanceMeters}|${d.affix?.id.orEmpty()}"
             }
         }
     }
@@ -37,7 +37,10 @@ object CheckpointCodec {
                     "I" -> {
                         val v = f[4].split(',').map { it.toInt() } // v0.3 이하 체크포인트는 지력 없이 4개
                         LootRecord(
-                            Drop.NewItem(f[1], Rarity.valueOf(f[2]), f[3].toInt(), CharacterStats(v[0], v[1], v[2], v[3], v.getOrElse(4) { 0 })),
+                            Drop.NewItem(
+                                f[1], Rarity.valueOf(f[2]), f[3].toInt(), CharacterStats(v[0], v[1], v[2], v[3], v.getOrElse(4) { 0 }),
+                                ItemAffix.fromId(f.getOrNull(6)), // v0.4 이하 체크포인트는 수식어 없음
+                            ),
                             f[5].toDouble(),
                         )
                     }

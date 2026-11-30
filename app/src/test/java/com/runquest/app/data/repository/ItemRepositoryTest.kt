@@ -1,5 +1,10 @@
 package com.runquest.app.data.repository
 
+import com.runquest.app.domain.OptionResult
+import com.runquest.app.domain.OptionAction
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import com.runquest.app.domain.Rarity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.runquest.app.data.FixedRandom
 import com.runquest.app.data.RecordingCloudSync
@@ -35,10 +40,110 @@ class ItemRepositoryTest {
     @After
     fun tearDown() = db.close()
 
-    private fun item(templateId: String, rarity: String = "COMMON", enhance: Int = 0, equipped: Boolean = false) = ItemEntity(
+    private fun item(templateId: String, rarity: String = "COMMON", enhance: Int = 0, equipped: Boolean = false, locked: Boolean = false, hero: Long? = heroId) = ItemEntity(
         templateId = templateId, rarity = rarity, level = 1, strength = 3, endurance = 0, agility = 1, willpower = 0,
-        enhanceLevel = enhance, equipped = equipped, acquiredAt = 1, heroId = heroId,
+        enhanceLevel = enhance, equipped = equipped, acquiredAt = 1, heroId = hero, locked = locked,
     )
+
+    @Test
+    fun sellAllSellsChosenRaritiesExceptEquippedLockedAndOtherHeroes() = runBlocking {
+        val other = db.addHero(name = "다른 캐릭터")
+        db.characterDao().upsert((db.characterDao().get() ?: com.runquest.app.data.db.CharacterEntity()).copy(activeHeroId = heroId))
+        db.itemDao().insertAll(
+            listOf(
+                item("gloves"), item("boots", rarity = "UNCOMMON"), item("earrings", locked = true),
+                item("broadsword", equipped = true), item("plain_dagger", rarity = "EPIC"), item("battle_axe", hero = other),
+            ),
+        )
+        val repo = ItemRepository(db, cloud)
+
+        val sale = repo.sellAll(setOf(Rarity.COMMON, Rarity.UNCOMMON))
+
+        assertEquals(2, sale.count) // 일반 장갑 + 고급 장화
+        assertEquals(20 + 50, sale.gold)
+        assertEquals(70L, hero().gold)
+        assertEquals(setOf("earrings", "broadsword", "plain_dagger", "battle_axe"), db.itemDao().getAll().map { it.templateId }.toSet())
+        assertEquals(2, cloud.calls.count { it.startsWith("itemDeleted:") })
+    }
+
+    @Test
+    fun synthesizeTurnsChosenNineItemsIntoChosenKindOfNextRarity() = runBlocking {
+        val other = db.addHero(name = "다른 캐릭터")
+        db.characterDao().upsert(db.characterDao().get()!!.copy(activeHeroId = heroId))
+        val materials = (1..9).map { item("gloves").copy(level = 10 + it % 5, acquiredAt = it.toLong()) }
+        db.itemDao().insertAll(materials + item("boots").copy(level = 12, locked = true) + item("gauntlet").copy(level = 3) + item("gloves", hero = other).copy(level = 12))
+        val repo = ItemRepository(db, cloud)
+        val all = db.itemDao().getAll()
+        val nine = all.filter { it.templateId == "gloves" && it.heroId == heroId }.map { it.id }
+        val locked = all.first { it.templateId == "boots" }.id
+        val othersGloves = all.first { it.heroId == other }.id
+
+        // 잠긴 장비·다른 구간·다른 캐릭터 장비가 섞이면 합성하지 않는다
+        assertNull(repo.synthesize(nine.drop(1) + locked))
+        assertNull(repo.synthesize(nine.drop(1) + othersGloves))
+        assertEquals(12, db.itemDao().getAll().size)
+
+        val crafted = repo.synthesize(nine, templateId = "boots")!!
+
+        assertEquals(Rarity.UNCOMMON, crafted.rarity)
+        assertEquals("boots", crafted.templateId)
+        assertEquals(10, crafted.requiredLevel)
+        assertEquals(14, crafted.level)
+        assertNotNull(crafted.affix) // 장화(신발)에는 수식어
+        val left = db.itemDao().getAll()
+        assertEquals(4, left.size) // 잠긴 장화 + Lv.1 건틀릿 + 다른 캐릭터 장갑 + 새 아이템
+        assertEquals(heroId, left.first { it.id == crafted.id }.heroId)
+        assertEquals(9, cloud.calls.count { it.startsWith("itemDeleted:") })
+        assertEquals("itemsChanged:[${crafted.id}]", cloud.calls.last())
+    }
+
+    @Test
+    fun applyOptionSpendsStoneAndGoldAndChangesOnlyWhatWasAsked() = runBlocking {
+        db.itemDao().insertAll(listOf(item("gloves", rarity = "RARE")))
+        val repo = ItemRepository(db, cloud, kotlin.random.Random(9))
+        val id = ids().getValue("gloves")
+
+        // 부여석이 없으면 실패
+        db.heroDao().update(hero().copy(gold = 1_000))
+        assertEquals(OptionResult.NOT_ENOUGH_STONES, repo.applyOption(id, OptionAction.ADD).first)
+        db.heroDao().update(hero().copy(stones = 3, gold = 100))
+        assertEquals(OptionResult.NOT_ENOUGH_GOLD, repo.applyOption(id, OptionAction.ADD).first) // 희귀는 120G
+        assertEquals(OptionResult.NOT_ALLOWED, repo.applyOption(id, OptionAction.CHANGE_STAT).first) // 옵션이 없음
+        db.heroDao().update(hero().copy(gold = 1_000))
+
+        val (r1, added) = repo.applyOption(id, OptionAction.ADD)
+        assertEquals(OptionResult.SUCCESS, r1)
+        assertEquals(added, db.itemDao().get(id)!!.toItem().option)
+        assertEquals(2, hero().stones)
+        assertEquals(880L, hero().gold)
+        assertEquals(OptionResult.NOT_ALLOWED, repo.applyOption(id, OptionAction.ADD).first) // 이미 있음
+
+        val (_, changed) = repo.applyOption(id, OptionAction.CHANGE_STAT)
+        assertEquals(added!!.value, changed!!.value)
+        assertTrue(changed.stat != added.stat)
+        val (_, rerolled) = repo.applyOption(id, OptionAction.REROLL_VALUE)
+        assertEquals(changed.stat, rerolled!!.stat)
+        assertEquals(0, hero().stones)
+        assertEquals(640L, hero().gold)
+        assertEquals(OptionResult.NOT_ENOUGH_STONES, repo.applyOption(id, OptionAction.REROLL_VALUE).first)
+        assertEquals(3, cloud.calls.count { it == "itemsChanged:[$id]" })
+    }
+
+    @Test
+    fun lockedItemCannotBeSoldUntilUnlocked() = runBlocking {
+        db.itemDao().insertAll(listOf(item("gloves")))
+        val repo = ItemRepository(db, cloud)
+        val id = ids().getValue("gloves")
+
+        repo.setLocked(id, true)
+        assertEquals(0, repo.sell(id))
+        assertTrue(db.itemDao().get(id)!!.locked)
+
+        repo.setLocked(id, false)
+        assertEquals(20, repo.sell(id))
+        assertEquals(listOf("itemsChanged:[$id]", "itemsChanged:[$id]"), cloud.calls.take(2)) // 잠금·해제도 클라우드에 반영
+        assertTrue(cloud.calls.last().startsWith("itemDeleted:"))
+    }
 
     private suspend fun ids() = db.itemDao().getAll().associate { it.templateId to it.id }
 

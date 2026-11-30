@@ -22,6 +22,10 @@ data class CharacterStats(
         strength + o.strength, endurance + o.endurance, agility + o.agility, willpower + o.willpower, intelligence + o.intelligence,
     )
 
+    operator fun minus(o: CharacterStats) = CharacterStats(
+        strength - o.strength, endurance - o.endurance, agility - o.agility, willpower - o.willpower, intelligence - o.intelligence,
+    )
+
     operator fun get(type: StatType): Int = when (type) {
         StatType.STRENGTH -> strength
         StatType.AGILITY -> agility
@@ -64,6 +68,10 @@ data class RewardOutcome(
     val drops: List<Drop> = emptyList(),
     /** 이번 러닝으로 세운 최고 기록 */
     val newRecords: List<NewRecord> = emptyList(),
+    /** 주간 월드보스에게 준 피해 */
+    val raid: RaidHit? = null,
+    /** 일일 던전 보스에게 준 피해와 클리어 보상 */
+    val dungeon: DungeonHit? = null,
 ) {
     val goldEarned: Int get() = drops.filterIsInstance<Drop.Gold>().sumOf { it.amount }
     val itemsFound: List<Drop.NewItem> get() = drops.filterIsInstance<Drop.NewItem>()

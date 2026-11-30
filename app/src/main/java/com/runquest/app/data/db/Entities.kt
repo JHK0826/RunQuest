@@ -1,5 +1,8 @@
 package com.runquest.app.data.db
 
+import com.runquest.app.domain.StatType
+import com.runquest.app.domain.ItemOption
+import com.runquest.app.domain.DungeonRunInput
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -11,7 +14,9 @@ import com.runquest.app.domain.CharacterClass
 import com.runquest.app.domain.CharacterStats
 import com.runquest.app.domain.HeroLook
 import com.runquest.app.domain.Item
+import com.runquest.app.domain.ItemAffix
 import com.runquest.app.domain.LevelSystem
+import com.runquest.app.domain.RaidRunInput
 import com.runquest.app.domain.Rarity
 import com.runquest.app.domain.Sex
 import com.runquest.app.domain.model.LatLng
@@ -41,8 +46,18 @@ data class RunEntity(
     val steps: Int? = null,
     /** 달린 캐릭터 (DB v7). v6 이전 기록은 첫 캐릭터를 만들 때 그 캐릭터로 옮긴다. */
     val heroId: Long? = null,
+    /** 일일 던전 피해 = 거리(km) × 저장 시점 전투력 (DB v8) */
+    @ColumnInfo(defaultValue = "0") val dungeonDamage: Int = 0,
+    /** 오늘 던전 관문 체력의 기준 전투력 (DB v8, 그날 첫 러닝 때 정해짐) */
+    @ColumnInfo(defaultValue = "0") val dungeonRefPower: Int = 0,
+    /** 이 러닝까지 오늘 돌파한 관문 수 (DB v8) */
+    @ColumnInfo(defaultValue = "0") val dungeonGates: Int = 0,
 ) {
     fun toSummary() = RunSummary(id, startedAt, endedAt, distanceMeters, activeMillis, xpEarned, caloriesKcal ?: 0.0)
+
+    fun toRaidInput() = RaidRunInput(endedAt, distanceMeters)
+
+    fun toDungeonInput() = DungeonRunInput(endedAt, dungeonDamage, dungeonRefPower)
 }
 
 @Entity(
@@ -144,6 +159,14 @@ data class ItemEntity(
     val heroId: Long? = null,
     /** 지력 (DB v7) */
     @ColumnInfo(defaultValue = "0") val intelligence: Int = 0,
+    /** 수식어 ID ([ItemAffix.id], DB v8). 무기와 v0.4 이하 아이템은 null */
+    val affix: String? = null,
+    /** 잠금 (DB v8) */
+    @ColumnInfo(defaultValue = "0") val locked: Boolean = false,
+    /** 추가 옵션 능력치 ([StatType] 이름, DB v8). 없으면 null */
+    val extraStat: String? = null,
+    /** 추가 옵션 수치 (DB v8) */
+    @ColumnInfo(defaultValue = "0") val extraValue: Int = 0,
 ) {
     fun toItem() = Item(
         id = id,
@@ -155,7 +178,12 @@ data class ItemEntity(
         equipped = equipped,
         acquiredAt = acquiredAt,
         sourceRunId = sourceRunId,
+        affix = ItemAffix.fromId(affix),
+        locked = locked,
+        option = extraStat?.let { s -> StatType.entries.firstOrNull { it.name == s } }?.let { ItemOption(it, extraValue) },
     )
+
+    fun withOption(o: ItemOption?) = copy(extraStat = o?.stat?.name, extraValue = o?.value ?: 0)
 }
 
 /**
@@ -179,6 +207,8 @@ data class HeroEntity(
     val gold: Long = 0,
     val createdAt: Long = System.currentTimeMillis(),
     val lastPlayedAt: Long = System.currentTimeMillis(),
+    /** 옵션 부여석 (DB v8, 일일 던전 보상) */
+    @ColumnInfo(defaultValue = "0") val stones: Int = 0,
 ) {
     val cls: CharacterClass get() = CharacterClass.fromName(characterClass) ?: CharacterClass.WARRIOR
     val appearance: Appearance get() = Appearance(skin, face, hairStyle, hairColor, outfit).normalized()

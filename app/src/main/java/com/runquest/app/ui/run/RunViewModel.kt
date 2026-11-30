@@ -38,6 +38,8 @@ data class RunUiState(
     val goal: RunGoal? = null,
     /** 지금 캐릭터의 그림 정보 (지도 위 달리기 캐릭터) */
     val look: HeroLook? = null,
+    /** 신체 정보 수집에 동의했는지. 동의하지 않았으면 신체 정보를 묻지 않고 칼로리 없이 달린다. */
+    val bodyConsent: Boolean = false,
 )
 
 /** 러닝 종료 결과: 보상과 목표 달성 정도 */
@@ -77,7 +79,7 @@ class RunViewModel(
         saving,
         settings.settings,
     ) { tracking, p, (character, hero), s, prefs ->
-        RunUiState(tracking, p, LevelSystem.levelInfo(hero?.totalXp ?: 0), character.toProfile(), s, prefs.lastGoal, hero?.look)
+        RunUiState(tracking, p, LevelSystem.levelInfo(hero?.totalXp ?: 0), character.toProfile(), s, prefs.lastGoal, hero?.look, prefs.consent.bodyInfo)
     }
         // 처음부터 현재 러닝 상태로 시작한다. 빈 상태로 시작하면 러닝 중에 탭을 다시 열 때
         // 드롭 개수가 0 → N 으로 늘어난 것처럼 보여 마지막 획득 배너가 다시 뜬다.

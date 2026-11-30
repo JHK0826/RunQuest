@@ -12,11 +12,17 @@ sealed interface Drop {
         val rarity: Rarity,
         val level: Int,
         val stats: CharacterStats,
+        /** 방어구·장신구의 수식어 */
+        val affix: ItemAffix? = null,
     ) : Drop {
         val template: ItemTemplate? get() = ItemCatalog.get(templateId)
 
-        /** 재질 + 종류 (예: 구리 장검) */
-        val name: String get() = template?.let { ItemTiers.itemName(it, level) } ?: "아이템"
+        /** 수식어 + 재질 + 종류 (예: 힘의 사슬 흉갑) */
+        val name: String
+            get() {
+                val base = template?.let { ItemTiers.itemName(it, level) } ?: "아이템"
+                return affix?.let { "${it.label} $base" } ?: base
+            }
         val displayName: String get() = "${rarity.label} $name"
     }
 }
@@ -64,6 +70,9 @@ class RandomLootRoller(private val random: Random = Random.Default) : LootRoller
     fun newItem(level: Int): Drop.NewItem {
         val template = ItemCatalog.all[random.nextInt(ItemCatalog.all.size)]
         val rarity = rollRarity()
-        return Drop.NewItem(template.id, rarity, level, ItemFactory.rollStats(template, rarity, level, random))
+        return Drop.NewItem(
+            template.id, rarity, level, ItemFactory.rollStats(template, rarity, level, random),
+            ItemAffix.roll(template.slot, rarity, random),
+        )
     }
 }

@@ -1,5 +1,8 @@
 package com.runquest.app.data.settings
 
+import org.junit.Assert.assertTrue
+import com.runquest.app.domain.ConsentRecord
+import com.runquest.app.domain.ConsentPolicy
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.runquest.app.data.TestData
 import com.runquest.app.domain.RunGoal
@@ -22,5 +25,17 @@ class AppSettingsTest {
         assertFalse(second.settings.value.uploadRoutes)
         assertEquals(false, second.settings.value.trackingConfig().autoPause)
         assertEquals(RunGoal.Distance(5_000.0), second.settings.value.lastGoal)
+    }
+
+    @Test
+    fun consentPersistsAndGatesStartup() {
+        val first = AppSettings(TestData.context)
+        assertTrue(ConsentPolicy.needsConsent(first.settings.value.consent)) // 처음에는 동의 화면
+        val record = ConsentPolicy.agree(ConsentPolicy.required.toSet(), now = 5_000L)!!
+        first.update { it.copy(consent = record) }
+
+        val second = AppSettings(TestData.context)
+        assertEquals(ConsentRecord(ConsentPolicy.VERSION, 5_000L, bodyInfo = false), second.settings.value.consent)
+        assertFalse(ConsentPolicy.needsConsent(second.settings.value.consent))
     }
 }

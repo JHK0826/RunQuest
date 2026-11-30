@@ -23,11 +23,16 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.runquest.app.RunQuestApplication
+import com.runquest.app.data.db.ItemEntity
+import com.runquest.app.ui.account.ConsentScreen
 import com.runquest.app.data.account.AccountUser
 import com.runquest.app.domain.BodyProfile
+import com.runquest.app.domain.ConsentPolicy
+import com.runquest.app.domain.ConsentRecord
 import com.runquest.app.domain.CharacterStats
 import com.runquest.app.domain.CompletedRun
 import com.runquest.app.domain.Drop
+import com.runquest.app.domain.ItemAffix
 import com.runquest.app.domain.ItemCatalog
 import com.runquest.app.domain.LootRoller
 import com.runquest.app.domain.Rarity
@@ -50,6 +55,13 @@ import com.runquest.app.domain.CharacterClass
 import com.runquest.app.ui.history.HistoryScreen
 import com.runquest.app.ui.history.RunDetailScreen
 import com.runquest.app.ui.inventory.InventoryScreen
+import com.runquest.app.ui.inventory.SynthesisScreen
+import com.runquest.app.ui.quest.RaidScreen
+import com.runquest.app.ui.quest.DungeonScreen
+import com.runquest.app.ui.quest.WorldBossSource
+import com.runquest.app.ui.quest.RaidViewModel
+import com.runquest.app.domain.WorldBossEntry
+import com.runquest.app.domain.Raid
 import com.runquest.app.ui.quest.QuestScreen
 import com.runquest.app.ui.run.RunScreen
 import com.runquest.app.ui.settings.PrivacyPolicyScreen
@@ -117,6 +129,8 @@ class ScreenshotTest {
         // 언제 찍어도 '지금'이 현지 오후 2시가 되는 시간대로 맞춰, 오늘 아침·점심 러닝이 항상 오늘이 되게 한다
         TimeZone.setDefault(TimeZone.getTimeZone(zoneWhereNowIs(14)))
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        // 시작 동의(신체 정보 포함)를 마친 상태. 날짜가 화면에 보이므로 고정
+        c.appSettings.update { it.copy(consent = ConsentRecord(ConsentPolicy.VERSION, CONSENT_AT, bodyInfo = true)) }
         // 첫 캐릭터: 궁수 (신체 정보는 계정 공통)
         c.characterRepository.createHero(
             "바람의러너", CharacterClass.ARCHER, Appearance(skin = 1, face = 2, hairStyle = 0, hairColor = 1, outfit = 0),
@@ -146,6 +160,26 @@ class ScreenshotTest {
         items.groupBy { it.toItem().slot }.values.mapNotNull { list -> list.maxByOrNull { Rarity.valueOf(it.rarity).ordinal } }
             .take(4).forEach { c.itemRepository.equip(it.id) }
         items.firstOrNull { it.rarity == "EPIC" }?.let { c.database.itemDao().update(it.copy(enhanceLevel = 3)) }
+        // 정리할 거리: 장착하지 않은 일반·고급 아이템 몇 개 (러닝과 연결하지 않음)
+        val heroId = c.characterRepository.activeHero()!!.id
+        val now = System.currentTimeMillis()
+        c.database.itemDao().insertAll(
+            listOf(
+                Triple("boots", "COMMON", "ENDURANCE"), Triple("broadsword", "COMMON", null), Triple("earrings", "UNCOMMON", "AGILITY+WILLPOWER"),
+                Triple("winter_gloves", "COMMON", "WILLPOWER"), Triple("bow_arrow", "UNCOMMON", null),
+            ).mapIndexed { i, (t, r, affix) ->
+                val b = ItemCatalog.get(t)!!.baseStats
+                ItemEntity(
+                    templateId = t, rarity = r, level = 6 + i, strength = b.strength, endurance = b.endurance, agility = b.agility,
+                    willpower = b.willpower, intelligence = b.intelligence, acquiredAt = now - (i + 1) * 3_600_000L, heroId = heroId, affix = affix,
+                )
+            },
+        )
+        // 장착하지 않은 희귀 장갑(수식어 있음)은 잠가 두고, 추가 옵션(민첩 +7)을 붙여 둔다. 부여석 3개
+        items.firstOrNull { it.templateId == "gloves" }?.let {
+            c.database.itemDao().update(it.copy(locked = true).withOption(com.runquest.app.domain.ItemOption(com.runquest.app.domain.StatType.AGILITY, 7)))
+        }
+        c.database.heroDao().update(c.database.heroDao().get(heroId)!!.let { h -> h.copy(stones = 3) })
         Unit
     }
 
@@ -226,7 +260,8 @@ class ScreenshotTest {
     /** DB 에서 읽어 오는 화면은 내용이 나타날 때까지 기다린 뒤 찍는다. */
     private fun shotWhenShown(name: String, waitForText: String, dark: Boolean = false, content: @Composable () -> Unit) {
         setScreen(dark, content)
-        compose.waitUntil(10_000) { compose.onAllNodesWithText(waitForText, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        // 기기 없이 도는 CI·전체 테스트 중에는 DB 읽기가 늦을 수 있어 넉넉히 기다린다
+        compose.waitUntil(30_000) { compose.onAllNodesWithText(waitForText, substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onRoot().captureRoboImage(file(name))
     }
 
@@ -300,14 +335,81 @@ class ScreenshotTest {
     fun inventoryDark() = shotWhenShown("11_inventory_dark", "보유 아이템", dark = true) { InventoryScreen() }
 
     @Test
+    @Config(qualifiers = "w411dp-h1500dp-xxhdpi")
     fun itemSheet() {
         setScreen { InventoryScreen() }
-        val epic = ItemCatalog.get(runBlocking { c.database.itemDao().getAll().first { it.rarity == "EPIC" }.templateId })!!
+        // 장착하지 않은 잠긴 장갑(수식어 있음): 장착 시 전투력 변화와 추가 효과가 보인다
+        val gloves = runBlocking { c.database.itemDao().getAll().first { it.templateId == "gloves" }.toItem() }
         // 인벤토리 목록이 DB 에서 읽혀 화면에 뜰 때까지 기다린 뒤 누른다
-        compose.waitUntil(10_000) { compose.onAllNodesWithText(epic.name, substring = true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodesWithText(epic.name, substring = true).onFirst().performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(gloves.name).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText(gloves.name).onFirst().performClick()
         compose.waitForIdle()
         captureScreenRoboImage(file("12_item_sheet"))
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1500dp-xxhdpi")
+    fun synthesis() {
+        // 일반 Lv.1 구간 장비를 9개 넘게 모아 둔 상태
+        runBlocking {
+            val heroId = c.characterRepository.activeHero()!!.id
+            c.database.itemDao().insertAll(
+                listOf("boots", "gloves", "earrings", "broadsword", "primitive_necklace", "leather_armor").mapIndexed { i, t ->
+                    ItemEntity(templateId = t, rarity = "COMMON", level = 3 + i % 5, strength = 1, endurance = 1, agility = 1, willpower = 1, acquiredAt = i.toLong(), heroId = heroId)
+                },
+            )
+        }
+        setScreen { SynthesisScreen(onBack = {}) }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("자동 넣기").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("자동 넣기").performClick()
+        compose.onNodeWithText("방어구").performClick()
+        compose.onNodeWithText("경갑").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage(file("19_synthesis"))
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h2200dp-xxhdpi")
+    fun raid() {
+        // 로그인한 상태처럼: 가짜 랭킹(이번 주 4위, 지난주 2위 → 보상 받기)
+        val zone = java.time.ZoneId.systemDefault()
+        val now = java.time.Instant.now()
+        val myDamage = runBlocking {
+            val hero = c.characterRepository.activeHero()!!
+            val equipped = c.database.itemDao().getEquippedByHero(hero.id).map { it.toItem() }
+            val power = com.runquest.app.domain.Combat.compute(
+                hero.cls, hero.level, com.runquest.app.domain.ClassGrowth.baseStats(hero.cls, hero.level) + com.runquest.app.domain.Equipment.totalBonus(equipped),
+            ).combatPower
+            Raid.weekDamage(c.database.runDao().getAll().map { it.toRaidInput() }, power, now, zone)
+        }
+        val names = listOf("새벽질주", "한강러너", "불꽃다리", "바람의러너", "달빛조깅", "초코러너", "산들바람", "거북이", "토끼발", "주말전사")
+        val damages = listOf(myDamage * 3 + 1_234, myDamage * 2 + 567, myDamage + 890, myDamage) + (1..6).map { myDamage * (7 - it) / 8 }
+        val top = names.zip(damages).mapIndexed { i, (n, d) ->
+            WorldBossEntry(if (n == "바람의러너") "me" else "u$i", n, listOf(21, 18, 16, 13, 12, 9, 11, 6, 7, 5)[i], d, listOf(6, 5, 4, 2, 3, 3, 2, 2, 1, 1)[i])
+        }
+        val week = Raid.weekKey(now, zone)
+        val source = object : WorldBossSource {
+            override suspend fun top(weekKey: String) = top
+            override suspend fun me(weekKey: String) =
+                if (weekKey == week) top[3] to 4 else WorldBossEntry("me", "바람의러너", 12, 18_420, 4) to 2
+            override suspend fun totals(weekKey: String) = if (weekKey == week) 23 to top.sumOf { it.damage } + 31_870 else 19 to 210_000L
+        }
+        val vm = RaidViewModel(c.characterRepository, c.runRepository, c.itemRepository, c.raidRewardRepository, source)
+        shotWhenShown("20_raid", "피해 순위") { RaidScreen(viewModel = vm) }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h2600dp-xxhdpi")
+    fun dungeon() = shotWhenShown("21_dungeon", "오늘의 던전") { DungeonScreen() }
+
+    @Test
+    fun bulkSell() {
+        setScreen { InventoryScreen() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("일괄 판매").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("일괄 판매").performClick()
+        compose.onNodeWithText("고급").performClick() // 일반 + 고급
+        compose.waitForIdle()
+        captureScreenRoboImage(file("18_bulk_sell"))
     }
 
     @Test
@@ -321,9 +423,23 @@ class ScreenshotTest {
     @Test
     fun privacyPolicy() = shot("14_privacy_policy") { PrivacyPolicyScreen(onBack = {}) }
 
+    @Test
+    @Config(qualifiers = "w411dp-h1000dp-xxhdpi")
+    fun consent() {
+        setScreen { ConsentScreen(onAgree = {}, onOpenPrivacyPolicy = {}) }
+        compose.onNodeWithText("[필수] 위치정보 수집·이용").performClick()
+        compose.onNodeWithText("[필수] 만 14세 이상입니다").performClick()
+        compose.onAllNodesWithText("보기")[1].performClick() // 위치정보 요약 펼치기
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage(file("17_consent"))
+    }
+
     companion object {
         /** 모듈(app) 폴더 기준 → 저장소의 docs/screenshots */
         const val DIR = "../docs/screenshots"
+
+        /** 동의 시각 (2026-11-30) */
+        const val CONSENT_AT = 1_796_007_600_000L
 
         /**
          * (시작 시각, km, 페이스 초/km). 지난주 수·금·토 저녁 + 오늘 아침·점심이라,
@@ -375,7 +491,15 @@ class ScreenshotTest {
             val stats = template.baseStats.let { b -> CharacterStats(b.strength * 2, b.endurance * 2, b.agility * 2, b.willpower * 2) }
             // 예전 러닝일수록 낮은 레벨에서 얻은 아이템 (지금 캐릭터는 Lv.13)
             val level = listOf(2, 5, 8, 11, 13)[seed % 5]
-            return listOf(Drop.Gold(20 + seed * 7), Drop.NewItem(t, r, level, stats), Drop.Gold(15 + seed))
+            // 방어구·장신구에는 수식어
+            val affix = mapOf(
+                "running_shoe" to "AGILITY+ENDURANCE",
+                "gem_pendant" to "INTELLIGENCE",
+                "breastplate" to "STRENGTH",
+                "gloves" to "STRENGTH+INTELLIGENCE",
+                "crystal_earrings" to "AGILITY+WILLPOWER",
+            )[t].let(ItemAffix::fromId)
+            return listOf(Drop.Gold(20 + seed * 7), Drop.NewItem(t, r, level, stats, affix), Drop.Gold(15 + seed))
         }
 
         /** 러닝 중 화면용: 골드·영웅 단검·골드·꽝·희귀 신발 … 순서로 고정 */
@@ -385,10 +509,10 @@ class ScreenshotTest {
                 Drop.NewItem("plain_dagger", Rarity.EPIC, 13, CharacterStats(3, 0, 12, 0)),
                 Drop.Gold(18),
                 null,
-                Drop.NewItem("running_shoe", Rarity.RARE, 13, CharacterStats(0, 2, 8, 0)),
+                Drop.NewItem("running_shoe", Rarity.RARE, 13, CharacterStats(0, 2, 8, 0), ItemAffix.fromId("AGILITY")),
                 Drop.Gold(27),
                 Drop.Gold(21),
-                Drop.NewItem("gem_pendant", Rarity.LEGENDARY, 13, CharacterStats(0, 5, 0, 20)),
+                Drop.NewItem("gem_pendant", Rarity.LEGENDARY, 13, CharacterStats(0, 5, 0, 20), ItemAffix.fromId("INTELLIGENCE+WILLPOWER")),
             )
             var i = 0
             return LootRoller { script.getOrNull(i++ % script.size) }
