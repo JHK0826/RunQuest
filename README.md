@@ -723,7 +723,15 @@ world_boss/{주 키}/entries/{uid}     닉네임, 레벨, 이번 주 월드보�
 ```
 
 4. **Authentication** > 로그인 방법 > **Google** 사용 설정
-5. **Firestore Database** 만들기(프로덕션 모드) → **규칙** 탭에 [`firestore.rules`](firestore.rules) 내용을 붙여 넣고 게시
+5. **Firestore Database** 만들기(프로덕션 모드) → 보안 규칙 게시. 둘 중 하나:
+   - 명령 한 줄(Git Bash·macOS·Linux, Node.js 18 이상 필요): 아래 명령이 `app/google-services.json`의 프로젝트 ID로 [`firestore.rules`](firestore.rules)를 배포합니다. 처음 한 번은 브라우저에서 Firebase 로그인을 합니다. `--check`를 붙이면 배포하지 않고 문법만 검사합니다.
+
+     ```bash
+     bash tools/deploy_firebase.sh
+     ```
+
+   - 직접: 콘솔 **규칙** 탭에 [`firestore.rules`](firestore.rules) 내용을 붙여 넣고 게시
+   - 규칙을 바꾼 버전(예: 월드보스가 추가된 버전)을 쓸 때마다 다시 배포해야 합니다.
 6. 프로젝트 설정에서 `google-services.json`을 내려받아 `app/google-services.json`에 둡니다. SHA-1과 Google 로그인을 켠 뒤에 받아야 웹 클라이언트 ID가 들어 있습니다.
 7. 다시 빌드하면 로그인 화면이 나타납니다. 파일이 없으면 Gradle이 google-services 플러그인을 적용하지 않고 로컬 전용 모드로 빌드합니다.
 

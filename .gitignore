@@ -24,3 +24,8 @@
 # Python 캐시
 __pycache__/
 *.pyc
+
+# Firebase CLI
+.firebase/
+firebase-debug.log
+firestore-debug.log

@@ -40,6 +40,7 @@
 | 테스트 | `./gradlew testDebugUnitTest` (자동 테스트 146개) |
 | 화면 캡처 갱신 | `./gradlew recordRoborazziDebug` → `docs/screenshots/` |
 | 보고서 다시 만들기 | `python3 docs/report/build_report.py` (python-docx, Pillow 필요) |
+| Firestore 보안 규칙 배포 | `bash tools/deploy_firebase.sh` (Node.js 18+, 프로젝트 ID 는 `app/google-services.json` 에서 읽음, `--check` 는 문법 검사만) |
 | 픽셀 아트 다시 만들기 | `python3 tools/pixel_sprites.py` (Pillow 필요) → 상자·코인·아이템 아이콘 `res/drawable-nodpi`, `docs/images/pixel_items.png`. 캐릭터는 앱 코드 `ui/art/CharacterArt.kt`가 그림 |
 
 에뮬레이터에서 러닝을 흉내 내려면 디버그 빌드를 설치하고, 에뮬레이터 확장 컨트롤 → Location → Routes에서 경로를 재생한다(릴리스 빌드는 모의 위치를 거부).
@@ -65,7 +66,7 @@
 ## 5. Firebase 운영
 | 작업 | 방법 |
 | --- | --- |
-| 보안 규칙 게시 | Firestore Database → 규칙 → [`firestore.rules`](../firestore.rules) 내용 붙여 넣기 → 게시 |
+| 보안 규칙 게시 | `bash tools/deploy_firebase.sh` (또는 Firestore Database → 규칙 → [`firestore.rules`](../firestore.rules) 내용 붙여 넣기 → 게시) |
 | 서명 지문 등록 | 프로젝트 설정 → 내 앱(com.runquest.app) → 디지털 지문 추가 (정식 키·디버그 키의 SHA-1·SHA-256) |
 | 가입자 확인 | Authentication → 사용자 |
 | 사용량 확인 | Firestore Database → 사용량, 프로젝트 개요 → 사용량 및 결제 (무료 요금제 한도 확인) |

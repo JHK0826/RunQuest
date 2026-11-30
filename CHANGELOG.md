@@ -16,6 +16,7 @@
 - **신체 정보 선택 동의:** 동의하지 않으면 캐릭터 만들기·러닝 시작 때 신체 정보를 묻지 않고 칼로리·BMI 없이 쓴다. 캐릭터 화면의 `동의하고 입력하기`, 설정 > 개인정보의 `신체 정보 수집·이용 동의`로 동의·철회(철회하면 신체 정보를 기기·클라우드에서 삭제)
 
 ### 변경
+- Firestore 보안 규칙을 명령 한 줄로 배포: `bash tools/deploy_firebase.sh` (Git Bash·macOS·Linux, 프로젝트 ID 는 `app/google-services.json` 에서 읽음, `--check` 로 문법만 검사). `firebase.json` 추가
 - Room DB v8: `items.affix`(수식어), `items.locked`(잠금), `runs.raidDamage`(월드보스 피해) (자동 마이그레이션). Firestore 아이템·러닝 문서에도 저장
 - 아이템 상세의 능력치 비교에 지력이 빠져 있던 것을 5종 모두 보이도록 수정
 - 출생 연도는 만 14세 이상만 입력받는다(이전 10세)
