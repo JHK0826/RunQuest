@@ -14,13 +14,17 @@ data class Boss(
     val description: String,
 )
 
-/** 러닝 1회가 월드보스에게 준 피해 (러닝 기록에 같이 저장한다) */
+/** 러닝을 마친 뒤의 이번 주 월드보스 피해 (보상 창) */
 data class RaidHit(
     val boss: Boss,
-    val damage: Int,
-    /** 이 러닝까지 더한 이번 주 내 피해 (이 기기의 모든 캐릭터) */
-    val weekDamage: Long,
-)
+    /** 이 러닝까지 더한 이번 주 총 러닝 거리 (모든 캐릭터) */
+    val weekDistanceMeters: Double,
+    /** 지금 전투력 */
+    val combatPower: Int,
+) {
+    /** 이번 주 피해 = 이번 주 총 거리(km) × 전투력 */
+    val weekDamage: Long get() = Raid.damage(weekDistanceMeters, combatPower)
+}
 
 /** 월드보스 랭킹 항목 (leaderboard 와 같은 방식으로 사용자마다 1개) */
 data class WorldBossEntry(
@@ -31,8 +35,8 @@ data class WorldBossEntry(
     val runCount: Int,
 )
 
-/** 이번 주 피해에 쓰는 러닝 정보 */
-data class RaidRunInput(val endedAt: Long, val damage: Int)
+/** 이번 주 거리에 쓰는 러닝 정보 */
+data class RaidRunInput(val endedAt: Long, val distanceMeters: Double)
 
 /**
  * 주간 순위 보상 등급. 위에서부터 처음 맞는 등급을 받는다.
@@ -70,7 +74,7 @@ object Raid {
     }
 
     /** 피해 = 달린 거리(km) × 전투력 (버림) */
-    fun damage(distanceMeters: Double, combatPower: Int): Int = (distanceMeters / 1000.0 * combatPower).toInt().coerceAtLeast(0)
+    fun damage(distanceMeters: Double, combatPower: Int): Long = (distanceMeters / 1000.0 * combatPower).toLong().coerceAtLeast(0)
 
     fun weekKey(now: Instant, zone: ZoneId): String = QuestEngine.periodKey(QuestPeriod.WEEKLY, now, zone)
 
@@ -82,23 +86,25 @@ object Raid {
     /** 지난주 키 (지난주 순위 보상) */
     fun lastWeekKey(now: Instant, zone: ZoneId): String = weekKey(weekStart(now, zone).minusSeconds(1), zone)
 
-    /** 이번 주 내 피해 합계 */
-    fun weekDamage(runs: List<RaidRunInput>, now: Instant, zone: ZoneId): Long {
+    private fun thisWeek(runs: List<RaidRunInput>, now: Instant, zone: ZoneId): List<RaidRunInput> {
         val from = weekStart(now, zone).toEpochMilli()
-        return runs.filter { it.endedAt >= from && it.endedAt <= now.toEpochMilli() }.sumOf { it.damage.toLong() }
+        return runs.filter { it.endedAt >= from && it.endedAt <= now.toEpochMilli() }
     }
 
-    /** 이번 주에 보스를 공격한 러닝 수 */
-    fun weekRunCount(runs: List<RaidRunInput>, now: Instant, zone: ZoneId): Int {
-        val from = weekStart(now, zone).toEpochMilli()
-        return runs.count { it.endedAt >= from && it.endedAt <= now.toEpochMilli() && it.damage > 0 }
-    }
+    /** 이번 주 총 러닝 거리(m, 모든 캐릭터) */
+    fun weekDistance(runs: List<RaidRunInput>, now: Instant, zone: ZoneId): Double = thisWeek(runs, now, zone).sumOf { it.distanceMeters }
 
-    /** 러닝을 저장할 때 보스에게 준 피해. 거리가 0 이면 null. */
+    /** 이번 주 러닝 수 */
+    fun weekRunCount(runs: List<RaidRunInput>, now: Instant, zone: ZoneId): Int = thisWeek(runs, now, zone).count { it.distanceMeters > 0 }
+
+    /** 이번 주 피해 = 이번 주 총 러닝 거리(km) × 전투력 (지금 장비로 바뀐다) */
+    fun weekDamage(runs: List<RaidRunInput>, combatPower: Int, now: Instant, zone: ZoneId): Long =
+        damage(weekDistance(runs, now, zone), combatPower)
+
+    /** 러닝을 저장할 때: 이 러닝까지 더한 이번 주 거리와 전투력. 거리가 0 이면 null. */
     fun hit(earlierRuns: List<RaidRunInput>, distanceMeters: Double, combatPower: Int, now: Instant, zone: ZoneId): RaidHit? {
-        val damage = damage(distanceMeters, combatPower)
-        if (damage <= 0) return null
-        return RaidHit(bossFor(weekKey(now, zone)), damage, weekDamage(earlierRuns, now, zone) + damage)
+        if (distanceMeters <= 0) return null
+        return RaidHit(bossFor(weekKey(now, zone)), weekDistance(earlierRuns, now, zone) + distanceMeters, combatPower)
     }
 
     /** 순위([rank], 1부터)와 참여자 수로 보상 등급을 정한다. 피해가 없으면 null. */

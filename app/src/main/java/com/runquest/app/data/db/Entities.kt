@@ -46,18 +46,18 @@ data class RunEntity(
     val steps: Int? = null,
     /** 달린 캐릭터 (DB v7). v6 이전 기록은 첫 캐릭터를 만들 때 그 캐릭터로 옮긴다. */
     val heroId: Long? = null,
-    /** 주간 월드보스에게 준 피해 = 거리(km) × 저장 시점 전투력 (DB v8). 일일 던전 피해도 같은 값 */
-    @ColumnInfo(defaultValue = "0") val raidDamage: Int = 0,
-    /** 이 러닝 때의 오늘 던전 보스 최대 체력 (DB v8). 0 이면 던전과 싸우지 않음 */
-    @ColumnInfo(defaultValue = "0") val dungeonBossHp: Int = 0,
-    /** 이 러닝으로 오늘 던전을 클리어함 (DB v8) */
-    @ColumnInfo(defaultValue = "0") val dungeonClear: Boolean = false,
+    /** 일일 던전 피해 = 거리(km) × 저장 시점 전투력 (DB v8) */
+    @ColumnInfo(defaultValue = "0") val dungeonDamage: Int = 0,
+    /** 오늘 던전 관문 체력의 기준 전투력 (DB v8, 그날 첫 러닝 때 정해짐) */
+    @ColumnInfo(defaultValue = "0") val dungeonRefPower: Int = 0,
+    /** 이 러닝까지 오늘 돌파한 관문 수 (DB v8) */
+    @ColumnInfo(defaultValue = "0") val dungeonGates: Int = 0,
 ) {
     fun toSummary() = RunSummary(id, startedAt, endedAt, distanceMeters, activeMillis, xpEarned, caloriesKcal ?: 0.0)
 
-    fun toRaidInput() = RaidRunInput(endedAt, raidDamage)
+    fun toRaidInput() = RaidRunInput(endedAt, distanceMeters)
 
-    fun toDungeonInput() = DungeonRunInput(endedAt, raidDamage, dungeonBossHp, dungeonClear)
+    fun toDungeonInput() = DungeonRunInput(endedAt, dungeonDamage, dungeonRefPower)
 }
 
 @Entity(

@@ -374,7 +374,14 @@ class ScreenshotTest {
         // 로그인한 상태처럼: 가짜 랭킹(이번 주 4위, 지난주 2위 → 보상 받기)
         val zone = java.time.ZoneId.systemDefault()
         val now = java.time.Instant.now()
-        val myDamage = runBlocking { Raid.weekDamage(c.database.runDao().getAll().map { it.toRaidInput() }, now, zone) }
+        val myDamage = runBlocking {
+            val hero = c.characterRepository.activeHero()!!
+            val equipped = c.database.itemDao().getEquippedByHero(hero.id).map { it.toItem() }
+            val power = com.runquest.app.domain.Combat.compute(
+                hero.cls, hero.level, com.runquest.app.domain.ClassGrowth.baseStats(hero.cls, hero.level) + com.runquest.app.domain.Equipment.totalBonus(equipped),
+            ).combatPower
+            Raid.weekDamage(c.database.runDao().getAll().map { it.toRaidInput() }, power, now, zone)
+        }
         val names = listOf("새벽질주", "한강러너", "불꽃다리", "바람의러너", "달빛조깅", "초코러너", "산들바람", "거북이", "토끼발", "주말전사")
         val damages = listOf(myDamage * 3 + 1_234, myDamage * 2 + 567, myDamage + 890, myDamage) + (1..6).map { myDamage * (7 - it) / 8 }
         val top = names.zip(damages).mapIndexed { i, (n, d) ->
@@ -392,7 +399,7 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h1600dp-xxhdpi")
+    @Config(qualifiers = "w411dp-h2600dp-xxhdpi")
     fun dungeon() = shotWhenShown("21_dungeon", "오늘의 던전") { DungeonScreen() }
 
     @Test

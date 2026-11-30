@@ -45,8 +45,10 @@ data class RaidUiState(
     val boss: Boss,
     val weekKey: String,
     val endsAt: Instant,
-    /** 이번 주 내 피해 (이 기기 기록, 모든 캐릭터) */
+    /** 이번 주 내 피해 = 이번 주 총 거리 × 지금 전투력 */
     val myDamage: Long,
+    /** 이번 주 총 러닝 거리 (모든 캐릭터) */
+    val weekDistanceMeters: Double,
     val myRuns: Int,
     /** 지금 전투력 = 1km 달릴 때 주는 피해 */
     val combatPower: Int,
@@ -111,7 +113,8 @@ class RaidViewModel(
             boss = Raid.bossFor(week),
             weekKey = week,
             endsAt = Raid.weekEnd(now, zone()),
-            myDamage = Raid.weekDamage(raidRuns, now, zone()),
+            myDamage = Raid.weekDamage(raidRuns, power, now, zone()),
+            weekDistanceMeters = Raid.weekDistance(raidRuns, now, zone()),
             myRuns = Raid.weekRunCount(raidRuns, now, zone()),
             combatPower = power,
             level = level,

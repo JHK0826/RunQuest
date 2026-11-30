@@ -113,45 +113,49 @@ class RunRepositoryTest {
     }
 
     @Test
-    fun runDamagesWorldBossWithDistanceTimesCombatPower() = runBlocking {
+    fun worldBossUsesWeeklyDistanceTimesCombatPower() = runBlocking {
         val hero = db.heroDao().getAll().single()
         val power = Combat.compute(hero.cls, 1, ClassGrowth.baseStats(hero.cls, 1)).combatPower
 
         val first = repo.saveRun(completedRun()).raid!!
-        assertEquals((2.0 * power).toInt(), first.damage) // 2km × 전투력
-        assertEquals(first.damage.toLong(), first.weekDamage)
-        assertEquals(first.damage, db.runDao().getAll().single().raidDamage)
+        assertEquals(2_000.0, first.weekDistanceMeters, 0.0)
+        assertEquals((2.0 * power).toLong(), first.weekDamage)
 
-        // 다른 캐릭터로 달린 피해도 이번 주 내 피해에 더해진다
+        // 다른 캐릭터로 달린 거리도 이번 주 총 거리에 더해진다
         db.addHero(name = "둘째")
         val second = repo.saveRun(completedRun().copy(startedAt = completedRun().startedAt + 3_600_000, endedAt = completedRun().endedAt + 3_600_000)).raid!!
-        assertEquals(first.damage.toLong() + second.damage, second.weekDamage)
-        assertEquals(35L, db.heroDao().get(hero.id)!!.gold) // 체력이 무한대라 처치 보상은 없다 (드롭 골드만)
+        assertEquals(4_000.0, second.weekDistanceMeters, 0.0)
     }
 
     @Test
-    fun clearingDailyDungeonGrantsStonesAndGold() = runBlocking {
+    fun dailyDungeonPushesGatesInOrderAndRewardsNewlyClearedGatesOnce() = runBlocking {
         val hero = db.heroDao().getAll().single()
-        val first = repo.saveRun(completedRun()).dungeon!!
-        assertEquals(Dungeons.maxHp(first.dungeon, 1), first.maxHp)
+        val power = Combat.compute(hero.cls, 1, ClassGrowth.baseStats(hero.cls, 1)).combatPower
+        val ref = Dungeons.referencePower(1)
+
+        val first = repo.saveRun(completedRun()).dungeon!! // 2km × 전투력
+        assertEquals((2.0 * power).toInt(), first.damage)
+        assertEquals((2.0 * power).toInt() >= Dungeons.gateHp(Dungeons.gates[0], ref), first.newlyCleared.isNotEmpty())
         val saved = db.runDao().getAll().single()
-        assertEquals(first.maxHp, saved.dungeonBossHp)
-        assertFalse(first.cleared && saved.raidDamage < first.maxHp)
+        assertEquals(first.damage, saved.dungeonDamage)
+        assertEquals(ref, saved.dungeonRefPower)
+        assertEquals(first.after.clearedCount, saved.dungeonGates)
 
-        // 체력을 거의 다 깎아 둔 상태에서 한 번 더 달리면 클리어
-        db.runDao().update(saved.copy(raidDamage = first.maxHp - 5, dungeonClear = false))
-        val goldBefore = db.heroDao().get(hero.id)!!.gold
-        val clear = repo.saveRun(completedRun().copy(startedAt = completedRun().startedAt + 3_600_000, endedAt = completedRun().endedAt + 3_600_000)).dungeon!!
-        assertTrue(clear.cleared)
-        val after = db.heroDao().get(hero.id)!!
-        assertEquals(clear.dungeon.stones, after.stones)
-        assertEquals(goldBefore + 35 + clear.rewardGold, after.gold)
-        assertTrue(db.runDao().getAll().maxBy { it.endedAt }.dungeonClear)
+        // 오늘 피해를 6관문 직전까지 채워 두고 한 번 더 달리면 남은 관문 돌파 → 부여석·골드·장비
+        db.runDao().update(saved.copy(dungeonDamage = Dungeons.gates.sumOf { Dungeons.gateHp(it, ref) } - 1))
+        val stonesBefore = db.heroDao().get(hero.id)!!.stones
+        val last = repo.saveRun(completedRun().copy(startedAt = completedRun().startedAt + 3_600_000, endedAt = completedRun().endedAt + 3_600_000)).dungeon!!
+        assertEquals(listOf(6), last.newlyCleared.map { it.number })
+        assertTrue(last.after.allCleared)
+        assertEquals(stonesBefore + 4, db.heroDao().get(hero.id)!!.stones)
+        val lastRun = db.runDao().getAll().maxBy { it.endedAt }
+        assertEquals(6, lastRun.dungeonGates)
+        assertEquals(2, lastRun.itemsFound) // 드롭 1 + 6관문 보상 장비 1
 
-        // 클리어한 날은 더 싸우지 않는다 (월드보스 피해는 계속)
-        val again = repo.saveRun(completedRun().copy(startedAt = completedRun().startedAt + 7_200_000, endedAt = completedRun().endedAt + 7_200_000))
-        assertNull(again.dungeon)
-        assertTrue(again.raid!!.damage > 0)
+        // 다 돌파한 날에는 관문 보상이 더 없다
+        val again = repo.saveRun(completedRun().copy(startedAt = completedRun().startedAt + 7_200_000, endedAt = completedRun().endedAt + 7_200_000)).dungeon!!
+        assertTrue(again.newlyCleared.isEmpty())
+        assertEquals(0, again.reward.stones)
     }
 
     @Test

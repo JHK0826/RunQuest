@@ -6,7 +6,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlin.random.Random
@@ -17,46 +16,53 @@ class DungeonAndOptionTest {
     private fun at(day: Int, hour: Int) = LocalDateTime.of(2026, 11, day, hour, 0).atZone(zone).toInstant().toEpochMilli()
 
     @Test
-    fun `던전은 날마다 돌아가며 열리고 체력은 던전 거리 × 기준 전투력`() {
-        val today = LocalDate.of(2026, 11, 25)
-        assertNotEquals(Dungeons.forDay(today), Dungeons.forDay(today.plusDays(1)))
-        assertEquals(Dungeons.forDay(today), Dungeons.forDay(today.plusDays(Dungeons.all.size.toLong())))
-        val goblin = Dungeons.all.first() // 3km
-        assertEquals(300, Dungeons.maxHp(goblin, 1)) // 3 × 100
-        assertEquals(110, Dungeons.rewardGold(1))
+    fun `관문 6개 - 누적 2_5·5·7_5·10·13·16km, 체력은 관문 길이 × 기준 전투력`() {
+        assertEquals(listOf(2.5, 5.0, 7.5, 10.0, 13.0, 16.0), (1..6).map { Dungeons.cumulativeKm(it) })
+        assertEquals(250, Dungeons.gateHp(Dungeons.gates[0], 100)) // 2.5km × Lv.1 기준 100
+        assertEquals(100, Dungeons.rewardGold(Dungeons.gates[0], 1))
+        assertEquals(150, Dungeons.rewardGold(Dungeons.gates[0], 11)) // × 1.5
         assertEquals(LocalDateTime.of(2026, 11, 26, 0, 0).atZone(zone).toInstant(), Dungeons.status(emptyList(), 1, now, zone).endsAt)
     }
 
     @Test
-    fun `오늘 상태 - 어제 기록·던전과 싸우지 않은 러닝 제외, 체력은 오늘 첫 공격 때 값`() {
+    fun `오늘 기록의 피해를 더해 1관문부터 순서대로 민다 - 어제 기록 제외, 기준 전투력은 오늘 첫 러닝 값`() {
         val runs = listOf(
-            DungeonRunInput(at(24, 9), damage = 9_999, bossHp = 500, clear = true), // 어제
-            DungeonRunInput(at(25, 7), damage = 200, bossHp = 600, clear = false),
-            DungeonRunInput(at(25, 12), damage = 150, bossHp = 900, clear = false), // 레벨이 올라도 첫 값
-            DungeonRunInput(at(25, 13), damage = 999, bossHp = 0, clear = false), // 던전과 싸우지 않음
+            DungeonRunInput(at(24, 9), damage = 99_999, referencePower = 100), // 어제
+            DungeonRunInput(at(25, 7), damage = 400, referencePower = 100),
+            DungeonRunInput(at(25, 12), damage = 300, referencePower = 500), // 레벨이 올라도 오늘은 첫 값(100)
         )
-        val s = Dungeons.status(runs, level = 20, now = now, zone = zone)
-        assertEquals(600, s.maxHp)
-        assertEquals(350, s.damage)
-        assertEquals(250, s.hpLeft)
+        val s = Dungeons.status(runs, level = 30, now = now, zone = zone)
+        assertEquals(100, s.referencePower)
+        assertEquals(700, s.totalDamage) // 1관문 250 + 2관문 250 + 3관문에 200
+        assertEquals(2, s.clearedCount)
+        assertEquals("⭕⭕❌❌❌❌", s.marks)
+        assertEquals(3, s.current!!.gate.number)
+        assertEquals(200, s.current!!.damage)
         assertEquals(2, s.runCount)
-        assertFalse(s.cleared)
+        // 아직 달리지 않았으면 지금 레벨로 체력 계산
+        assertEquals(Dungeons.referencePower(30), Dungeons.status(emptyList(), 30, now, zone).referencePower)
     }
 
     @Test
-    fun `클리어하면 부여석과 골드, 클리어한 날은 더 싸우지 않는다`() {
-        val earlier = listOf(DungeonRunInput(at(25, 7), damage = 250, bossHp = 300, clear = false))
-        val small = Dungeons.hit(earlier, 20, level = 1, now = now, zone = zone)!!
-        assertFalse(small.cleared)
-        assertEquals(0, small.rewardStones)
-        val big = Dungeons.hit(earlier, 80, level = 1, now = now, zone = zone)!!
-        assertTrue(big.cleared)
-        assertEquals(50, big.hpBefore)
-        assertEquals(big.dungeon.stones, big.rewardStones)
-        assertEquals(110, big.rewardGold)
-        val afterClear = earlier + DungeonRunInput(at(25, 8), 80, 300, clear = true)
-        assertNull(Dungeons.hit(afterClear, 500, 1, now, zone))
-        assertNull(Dungeons.hit(emptyList(), 0, 1, now, zone))
+    fun `러닝으로 새로 돌파한 관문만 보상, 6관문은 장비`() {
+        val earlier = listOf(DungeonRunInput(at(25, 7), damage = 400, referencePower = 100)) // 1관문 돌파
+        val hit = Dungeons.hit(earlier, damage = 400, level = 1, now = now, zone = zone, random = Random(1))!!
+        assertEquals(listOf(2, 3), hit.newlyCleared.map { it.number }) // 누적 800: 2관문(500)·3관문(750) 돌파
+        assertEquals(1 + 2, hit.reward.stones)
+        assertEquals(150 + 200, hit.reward.gold)
+        assertTrue(hit.reward.items.isEmpty())
+        assertEquals("⭕⭕⭕❌❌❌", hit.after.marks)
+        assertEquals("⭕❌❌❌❌❌", hit.before.marks)
+
+        val all = Dungeons.hit(emptyList(), damage = 10_000, level = 1, now = now, zone = zone, random = Random(1))!!
+        assertTrue(all.after.allCleared)
+        assertEquals(1 + 1 + 2 + 2 + 3 + 4, all.reward.stones)
+        assertEquals(1, all.reward.items.size)
+        assertTrue(all.reward.items.single().rarity.ordinal >= Rarity.RARE.ordinal)
+        // 다 돌파한 뒤에는 보상 없음
+        val after = listOf(DungeonRunInput(at(25, 7), 10_000, 100))
+        assertTrue(Dungeons.hit(after, 500, 1, now, zone, Random(1))!!.newlyCleared.isEmpty())
+        assertNull(Dungeons.hit(emptyList(), 0, 1, now, zone, Random(1)))
     }
 
     private fun item(rarity: Rarity = Rarity.RARE, level: Int = 13, option: ItemOption? = null) =

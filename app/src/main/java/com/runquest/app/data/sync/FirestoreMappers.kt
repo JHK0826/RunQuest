@@ -37,9 +37,9 @@ object FirestoreMappers {
             "splits" to record.splits.map { mapOf("distanceMeters" to it.distanceMeters, "durationMillis" to it.durationMillis) },
             "steps" to steps,
             "heroUuid" to record.heroUuid,
-            "raidDamage" to raidDamage,
-            "dungeonBossHp" to dungeonBossHp,
-            "dungeonClear" to dungeonClear,
+            "dungeonDamage" to dungeonDamage,
+            "dungeonRefPower" to dungeonRefPower,
+            "dungeonGates" to dungeonGates,
         )
         if (!includeRoute) map.remove("route")
         map
@@ -60,9 +60,9 @@ object FirestoreMappers {
             goldEarned = m.int("goldEarned"),
             itemsFound = m.int("itemsFound"),
             steps = (m["steps"] as? Number)?.toInt(),
-            raidDamage = m.int("raidDamage"),
-            dungeonBossHp = m.int("dungeonBossHp"),
-            dungeonClear = m["dungeonClear"] as? Boolean ?: false,
+            dungeonDamage = m.int("dungeonDamage"),
+            dungeonRefPower = m.int("dungeonRefPower"),
+            dungeonGates = m.int("dungeonGates"),
         )
         val route = (m["route"] as? List<*>).orEmpty().filterIsInstance<String>().map { PolylineCodec.decode(it) }
         val splits = (m["splits"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>().mapIndexed { i, s ->

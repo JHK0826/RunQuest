@@ -12,6 +12,9 @@ import com.runquest.app.data.sync.FirestorePaths.user
 import com.runquest.app.data.sync.FirestorePaths.userCollection
 import com.runquest.app.data.sync.FirestorePaths.worldBossEntries
 import com.runquest.app.domain.Raid
+import com.runquest.app.domain.Equipment
+import com.runquest.app.domain.Combat
+import com.runquest.app.domain.ClassGrowth
 import com.runquest.app.domain.CharacterClass
 import com.runquest.app.domain.social.Leaderboard
 import kotlinx.coroutines.CoroutineScope
@@ -83,6 +86,7 @@ class FirestoreCloudSync(
         }
         items.mapNotNull { it.heroId }.distinct().forEach { id -> local.hero(id)?.let { putHero(batch, uid, it) } } // 골드
         batch.commit()
+        pushStats(uid) // 장비가 바뀌면 전투력 → 월드보스 피해가 바뀐다
     }
 
     override fun itemDeleted(itemUuid: String) = launchFor { uid ->
@@ -107,6 +111,7 @@ class FirestoreCloudSync(
         local.character()?.let { batch.set(firestore.user(uid), characterUpdate(it), SetOptions.merge()) }
         local.heroes().forEach { putHero(batch, uid, it) }
         batch.commit()
+        pushStats(uid) // 캐릭터를 바꾸면 전투력이 바뀐다
     }
 
     private fun putHero(batch: com.google.firebase.firestore.WriteBatch, uid: String, hero: com.runquest.app.data.db.HeroEntity) {
@@ -159,10 +164,15 @@ class FirestoreCloudSync(
                 )
             }
         }
-        // 주간 월드보스: 이번 주 모든 캐릭터의 피해 합계 (랭킹 참여를 끄면 지운다)
+        // 주간 월드보스: 이번 주 총 거리(모든 캐릭터) × 지금 캐릭터 전투력 (랭킹 참여를 끄면 지운다)
         val bossEntry = firestore.worldBossEntries(Raid.weekKey(now, zone())).document(uid)
         val raidRuns = runs.map { it.toRaidInput() }
-        val damage = Raid.weekDamage(raidRuns, now, zone())
+        val active = local.activeHero()
+        val power = active?.let { h ->
+            val equipped = local.items().filter { it.heroId == h.id && it.equipped }.map { it.toItem() }
+            Combat.compute(h.cls, h.level, ClassGrowth.baseStats(h.cls, h.level) + Equipment.totalBonus(equipped)).combatPower
+        } ?: 0
+        val damage = Raid.weekDamage(raidRuns, power, now, zone())
         if (!join || damage <= 0) {
             bossEntry.delete()
         } else {

@@ -34,6 +34,13 @@ import com.runquest.app.data.repository.RunRepository
 import com.runquest.app.domain.ClassGrowth
 import com.runquest.app.domain.Combat
 import com.runquest.app.domain.DungeonStatus
+import com.runquest.app.domain.Formatters
+import com.runquest.app.domain.GateState
+import com.runquest.app.ui.components.color
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.runquest.app.domain.Dungeons
 import com.runquest.app.domain.Equipment
 import com.runquest.app.ui.AppViewModelFactory
@@ -53,13 +60,15 @@ import java.util.Locale
 
 data class DungeonUiState(
     val status: DungeonStatus,
+    /** 오늘 총 러닝 거리 (모든 캐릭터) */
+    val todayMeters: Double,
     /** 지금 전투력 = 1km 달릴 때 주는 피해 */
     val combatPower: Int,
     val level: Int,
     val stones: Int,
 ) {
-    /** 클리어하려면 더 달려야 하는 거리(km, 지금 전투력 기준) */
-    val kmToClear: Double get() = if (combatPower <= 0) 0.0 else status.hpLeft / combatPower.toDouble()
+    /** 다음 관문을 돌파하려면 더 달려야 하는 거리(km, 지금 전투력 기준) */
+    val kmToNext: Double? get() = status.current?.let { g -> if (combatPower <= 0) null else (g.hp - g.damage) / combatPower.toDouble() }
 }
 
 class DungeonViewModel(
@@ -71,17 +80,21 @@ class DungeonViewModel(
     /** 아직 캐릭터·기록을 읽기 전이면 null */
     val uiState: StateFlow<DungeonUiState?> = combine(
         characterRepository.observeActiveHero(),
-        runRepository.observeRuns(), // 던전은 캐릭터마다 따로
+        runRepository.observeAllRuns(), // 오늘 모든 캐릭터의 기록
         itemRepository.observeItems(),
     ) { hero, runs, items ->
         hero ?: return@combine null
         val level = hero.level
         val power = Combat.compute(hero.cls, level, ClassGrowth.baseStats(hero.cls, level) + Equipment.totalBonus(items)).combatPower
-        DungeonUiState(Dungeons.status(runs.map { it.toDungeonInput() }, level, clock(), ZoneId.systemDefault()), power, level, hero.stones)
+        val now = clock()
+        val zone = ZoneId.systemDefault()
+        val today = Dungeons.day(now, zone)
+        val meters = runs.filter { Instant.ofEpochMilli(it.endedAt).atZone(zone).toLocalDate() == today }.sumOf { it.distanceMeters }
+        DungeonUiState(Dungeons.status(runs.map { it.toDungeonInput() }, level, now, zone), meters, power, level, hero.stones)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 
-/** 일일 던전: 매일 다른 던전, 캐릭터마다 하루 한 번 클리어하면 옵션 부여석 */
+/** 일일 던전: 오늘 기록(모든 캐릭터)의 피해로 1~6관문을 순서대로 돌파하고, 관문마다 보상을 하루 한 번씩 받는다 */
 @Composable
 fun DungeonScreen(viewModel: DungeonViewModel = viewModel(factory = AppViewModelFactory.instance)) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -95,75 +108,79 @@ fun DungeonScreen(viewModel: DungeonViewModel = viewModel(factory = AppViewModel
             SectionCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("오늘의 던전", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("${remaining(st.endsAt)} 뒤 바뀜", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${remaining(st.endsAt)} 뒤 초기화", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(st.dungeon.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text(st.dungeon.boss.emoji, fontSize = 64.sp, modifier = Modifier.semantics { contentDescription = st.dungeon.boss.name })
-                    Text("보스 ${st.dungeon.boss.name}", fontWeight = FontWeight.Bold)
-                    Text(st.dungeon.boss.description, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("체력", fontWeight = FontWeight.Bold)
-                    Text("${"%,d".format(st.hpLeft)} / ${"%,d".format(st.maxHp)}", fontWeight = FontWeight.Bold, color = if (st.cleared) XpGreen else Danger)
-                }
-                LinearProgressIndicator(
-                    progress = { 1f - st.progress },
-                    modifier = Modifier.fillMaxWidth().height(14.dp),
-                    color = Danger,
-                    strokeCap = StrokeCap.Round,
-                )
-                if (st.cleared) {
-                    Text("🎉 오늘 던전 클리어! 내일 0시에 새 던전이 열려요.", color = XpGreen, fontWeight = FontWeight.Bold)
-                } else {
-                    Text("지금 전투력이면 ${String.format(Locale.US, "%.1f", s.kmToClear)}km 더 달리면 클리어해요.", fontWeight = FontWeight.Medium)
-                }
-            }
-        }
-        item {
-            SectionCard {
-                Text("오늘 내 공격", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(st.marks, fontSize = 32.sp, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "${st.gates.size}관문 중 ${st.clearedCount}관문 돌파" }, textAlign = TextAlign.Center)
+                Text("${st.gates.size}관문 중 ${st.clearedCount}관문 돌파", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Stat("%,d".format(st.damage), "오늘 피해")
-                    Stat("${st.runCount}회", "공격한 러닝")
+                    Stat("${Formatters.km(s.todayMeters)} km", "오늘 거리")
+                    Stat("%,d".format(st.totalDamage), "오늘 피해")
                     Stat("%,d".format(s.combatPower), "1km당 피해")
                 }
-                Text(
-                    "피해 = 달린 거리(km) × 전투력. 같은 러닝이 월드보스도 함께 공격해요. 던전 체력은 오늘 첫 공격 때의 레벨로 정해지고(Lv.${s.level} 기준 " +
-                        "${String.format(Locale.US, "%.1f", st.dungeon.hpKm)}km × ${"%,d".format(Dungeons.referencePower(s.level))}), 캐릭터마다 따로예요.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        item {
-            SectionCard {
-                Text("클리어 보상", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("🔮 옵션 부여석 ${st.dungeon.stones}개", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    GoldIcon(20.dp)
-                    Text(" ${"%,d".format(Dungeons.rewardGold(s.level))} 골드", color = Gold, fontWeight = FontWeight.Bold)
-                }
-                Text("보유 부여석 ${s.stones}개", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    "옵션 부여석은 인벤토리의 장비 상세에서 써요. 부여석 1개와 골드로 장비에 추가 옵션(능력치 5종 중 하나)을 붙이고, " +
-                        "붙은 옵션은 능력치나 수치를 다시 뽑을 수 있어요.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        item {
-            SectionCard {
-                Text("던전 순서", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Dungeons.all.forEach { d ->
-                    val today = d == st.dungeon
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("${d.boss.emoji} ${d.name}" + if (today) " (오늘)" else "", fontWeight = if (today) FontWeight.Bold else FontWeight.Normal)
-                        Text("${String.format(Locale.US, "%.1f", d.hpKm)}km · 🔮${d.stones}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                when {
+                    st.allCleared -> Text("🎉 오늘 던전을 모두 돌파했어요! 내일 0시에 다시 1관문부터 시작해요.", color = XpGreen, fontWeight = FontWeight.Bold)
+                    else -> s.kmToNext?.let { km ->
+                        Text(
+                            "지금 전투력이면 ${String.format(Locale.US, "%.1f", km)}km 더 달리면 ${st.current!!.gate.number}관문 ${st.current!!.gate.boss.name}을(를) 돌파해요.",
+                            fontWeight = FontWeight.Medium,
+                        )
                     }
                 }
+                Text(
+                    "오늘 모든 캐릭터의 러닝 피해(거리 × 그때 전투력)를 더해 1관문부터 순서대로 깎아요. 앞 관문을 돌파해야 다음 관문에 피해가 들어가요. " +
+                        "관문 보상은 하루 한 번씩, 그 관문을 돌파한 러닝의 캐릭터가 받아요.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
+        }
+        st.gates.forEach { g -> item { GateCard(g, st.current?.gate == g.gate, s.level) } }
+        item {
+            SectionCard {
+                Text("관문 체력", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "관문 체력 = 관문 길이(km) × 기준 전투력 ${"%,d".format(st.referencePower)}. 기준 전투력은 오늘 첫 러닝 때의 레벨로 정해져요(40 × 레벨 + 60). " +
+                        "장비 없이 레벨만 올린 캐릭터는 2.5km 지점에서 1관문, 16km 지점에서 6관문을 돌파하고, 장비가 좋을수록 더 일찍 돌파해요. " +
+                        "보유 부여석 ${s.stones}개 — 인벤토리의 장비 상세에서 추가 옵션에 써요.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GateCard(g: GateState, current: Boolean, level: Int) {
+    SectionCard(
+        if (current) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.06f), RoundedCornerShape(16.dp)) else Modifier,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (g.cleared) "⭕" else "❌", fontSize = 22.sp, modifier = Modifier.width(36.dp))
+            Text(g.gate.boss.emoji, fontSize = 28.sp, modifier = Modifier.semantics { contentDescription = g.gate.boss.name })
+            Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                Text("${g.gate.number}관문 · ${g.gate.boss.name}", fontWeight = FontWeight.Bold)
+                Text(
+                    "${String.format(Locale.US, "%.1f", Dungeons.cumulativeKm(g.gate.number))}km 지점 · 체력 ${"%,d".format(g.hp)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(if (g.cleared) "돌파" else if (current) "공격 중" else "", color = if (g.cleared) XpGreen else Danger, fontWeight = FontWeight.Bold)
+        }
+        if (!g.cleared) {
+            LinearProgressIndicator(
+                progress = { 1f - g.progress },
+                modifier = Modifier.fillMaxWidth().height(8.dp),
+                color = Danger,
+                strokeCap = StrokeCap.Round,
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("보상  🔮${g.gate.stones}  ", fontWeight = FontWeight.Medium)
+            GoldIcon(16.dp)
+            Text(" ${"%,d".format(Dungeons.rewardGold(g.gate, level))}", color = Gold, fontWeight = FontWeight.Medium)
+            g.gate.itemRarity?.let { Text("  + ${it.label} 이상 장비", color = it.color, fontWeight = FontWeight.Bold) }
         }
     }
 }

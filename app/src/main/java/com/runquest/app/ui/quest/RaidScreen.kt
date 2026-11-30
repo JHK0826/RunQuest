@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.runquest.app.domain.Formatters
 import com.runquest.app.domain.Raid
 import com.runquest.app.domain.RaidTier
 import com.runquest.app.domain.WorldBossEntry
@@ -121,13 +122,18 @@ private fun MyAttackCard(s: RaidUiState) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             Stat("%,d".format(s.myDamage), "이번 주 피해")
             Stat(s.myRank?.let { "${it}위" } ?: "-", if (s.online) "순위" else "순위 (로그인 필요)")
-            Stat("%,d".format(s.combatPower), "1km당 피해")
         }
+        Text(
+            "${Formatters.km(s.weekDistanceMeters)} km × 전투력 ${"%,d".format(s.combatPower)} = ${"%,d".format(s.myDamage)}",
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center,
+        )
         s.expectedTier?.let { t ->
             Text("지금 순위대로면 「${t.label}」 보상을 받아요.", color = XpGreen, fontWeight = FontWeight.Bold)
         }
         Text(
-            "피해 = 달린 거리(km) × 전투력. 러닝을 저장할 때의 전투력으로 계산하고, 모든 캐릭터의 피해를 합쳐요. 좋은 장비를 끼고 달리세요.",
+            "피해 = 이번 주 총 러닝 거리(km, 모든 캐릭터) × 지금 캐릭터의 전투력. 장비를 바꾸면 이번 주 피해도 바로 바뀌어요.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

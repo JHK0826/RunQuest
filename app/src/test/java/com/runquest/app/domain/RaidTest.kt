@@ -25,17 +25,19 @@ class RaidTest {
     }
 
     @Test
-    fun `피해는 거리 × 전투력, 이번 주 피해는 지난주 기록을 뺀 합계`() {
-        assertEquals(1_250, Raid.damage(2_500.0, 500))
-        assertEquals(0, Raid.damage(0.0, 500))
-        val runs = listOf(RaidRunInput(at(20), 9_999), RaidRunInput(at(23), 400), RaidRunInput(at(24), 300), RaidRunInput(at(24, 10), 0))
-        assertEquals(700L, Raid.weekDamage(runs, now, zone))
+    fun `피해는 이번 주 총 거리 × 지금 전투력 - 지난주 기록 제외`() {
+        assertEquals(1_250L, Raid.damage(2_500.0, 500))
+        assertEquals(0L, Raid.damage(0.0, 500))
+        val runs = listOf(RaidRunInput(at(20), 9_000.0), RaidRunInput(at(23), 3_000.0), RaidRunInput(at(24), 2_000.0))
+        assertEquals(5_000.0, Raid.weekDistance(runs, now, zone), 0.0)
         assertEquals(2, Raid.weekRunCount(runs, now, zone))
-        val hit = Raid.hit(runs, 1_000.0, 250, now, zone)!!
-        assertEquals(250, hit.damage)
-        assertEquals(950L, hit.weekDamage)
+        assertEquals(2_500L, Raid.weekDamage(runs, 500, now, zone)) // 5km × 500
+        assertEquals(3_000L, Raid.weekDamage(runs, 600, now, zone)) // 전투력이 오르면 이번 주 피해도 오른다
+        val hit = Raid.hit(runs, 1_000.0, 500, now, zone)!!
+        assertEquals(6_000.0, hit.weekDistanceMeters, 0.0)
+        assertEquals(3_000L, hit.weekDamage)
         assertEquals(Raid.bossFor(Raid.weekKey(now, zone)), hit.boss)
-        assertNull(Raid.hit(runs, 0.0, 250, now, zone))
+        assertNull(Raid.hit(runs, 0.0, 500, now, zone))
     }
 
     @Test

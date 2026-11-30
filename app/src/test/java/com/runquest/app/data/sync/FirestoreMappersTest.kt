@@ -20,7 +20,7 @@ class FirestoreMappersTest {
             id = 42, uuid = "run-uuid", startedAt = 1_000, endedAt = 2_000, distanceMeters = 3_210.5,
             activeMillis = 1_200_000, xpEarned = 417, paceMultiplier = 1.3, rejectedPoints = 3,
             flaggedDistanceMeters = 45.0, caloriesKcal = 210.4, goldEarned = 35, itemsFound = 2, steps = 3_400,
-            raidDamage = 1_234, dungeonBossHp = 900, dungeonClear = true,
+            dungeonDamage = 1_234, dungeonRefPower = 580, dungeonGates = 3,
         )
         val splits = listOf(Split(0, 1000.0, 372_000), Split(1, 1000.0, 365_000), Split(2, 1210.5, 463_000))
         val segments = listOf(
