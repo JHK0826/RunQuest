@@ -539,6 +539,21 @@ private fun RewardDialog(result: RunResult, onDismiss: () -> Unit) {
                     "기본 ${xp.baseXp} XP × ${xp.band.multiplier} (${xp.band.label}) = +${xp.totalXp} XP",
                     fontWeight = FontWeight.Medium,
                 )
+                outcome.raid?.let { raid ->
+                    HorizontalDivider()
+                    Text("${raid.boss.emoji} 주간 보스 ${raid.boss.name}", style = MaterialTheme.typography.labelLarge)
+                    Text("⚔️ ${"%,d".format(raid.damage)} 피해 · 남은 체력 ${"%,d".format(raid.hpAfter)} / ${"%,d".format(raid.maxHp)}", fontWeight = FontWeight.Medium)
+                    if (raid.killed) {
+                        Text("🎉 보스 처치!", color = AppTheme.colors.success, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically) { GoldIcon(); Text(" ${"%,d".format(raid.rewardGold)} 골드") }
+                        raid.rewardItem?.let { drop ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RarityIcon(drop.template, drop.rarity, drop.level, 28.dp)
+                                Text("  ${drop.displayName}", color = drop.rarity.color, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
                 if (outcome.newRecords.isNotEmpty()) {
                     HorizontalDivider()
                     Text("🏅 새 기록", style = MaterialTheme.typography.labelLarge)

@@ -48,9 +48,14 @@ fun QuestScreen() {
     Column {
         TabRow(selectedTabIndex = tab) {
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("퀘스트") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("랭킹") })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("주간 보스") })
+            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("랭킹") })
         }
-        if (tab == 0) QuestList() else LeaderboardScreen()
+        when (tab) {
+            0 -> QuestList()
+            1 -> RaidScreen()
+            else -> LeaderboardScreen()
+        }
     }
 }
 

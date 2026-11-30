@@ -17,6 +17,7 @@ import com.runquest.app.ui.history.HistoryViewModel
 import com.runquest.app.ui.inventory.InventoryViewModel
 import com.runquest.app.ui.inventory.SynthesisViewModel
 import com.runquest.app.ui.quest.QuestViewModel
+import com.runquest.app.ui.quest.RaidViewModel
 import com.runquest.app.ui.run.RunViewModel
 
 private fun CreationExtras.container(): AppContainer = (this[APPLICATION_KEY] as RunQuestApplication).container
@@ -50,6 +51,7 @@ object AppViewModelFactory {
             SettingsViewModel(app, c.appSettings, c.stepCounter, c.firebase, c.authRepository, c.characterRepository)
         }
         initializer { QuestViewModel(container().characterRepository, container().runRepository) }
+        initializer { RaidViewModel(container().characterRepository, container().runRepository, container().itemRepository) }
         initializer { HeroViewModel(container().characterRepository, container().trackingController, container().appSettings) }
     }
 }

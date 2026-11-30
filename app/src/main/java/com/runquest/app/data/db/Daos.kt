@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface RunDao {
+    @Update
+    suspend fun update(run: RunEntity)
+
     @Insert
     suspend fun insert(run: RunEntity): Long
 

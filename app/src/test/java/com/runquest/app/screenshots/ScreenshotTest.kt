@@ -56,6 +56,7 @@ import com.runquest.app.ui.history.HistoryScreen
 import com.runquest.app.ui.history.RunDetailScreen
 import com.runquest.app.ui.inventory.InventoryScreen
 import com.runquest.app.ui.inventory.SynthesisScreen
+import com.runquest.app.ui.quest.RaidScreen
 import com.runquest.app.ui.quest.QuestScreen
 import com.runquest.app.ui.run.RunScreen
 import com.runquest.app.ui.settings.PrivacyPolicyScreen
@@ -356,6 +357,10 @@ class ScreenshotTest {
         compose.waitForIdle()
         compose.onRoot().captureRoboImage(file("19_synthesis"))
     }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1100dp-xxhdpi")
+    fun raid() = shotWhenShown("20_raid", "이번 주 보스") { RaidScreen() }
 
     @Test
     fun bulkSell() {

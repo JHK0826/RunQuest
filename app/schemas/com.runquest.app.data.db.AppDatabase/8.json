@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 8,
-    "identityHash": "bbbb34d6f96edfcd92b111a0339d29ee",
+    "identityHash": "cbcc4c6446cfd012c28181ed184c5f78",
     "entities": [
       {
         "tableName": "runs",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uuid` TEXT NOT NULL DEFAULT '', `startedAt` INTEGER NOT NULL, `endedAt` INTEGER NOT NULL, `distanceMeters` REAL NOT NULL, `activeMillis` INTEGER NOT NULL, `xpEarned` INTEGER NOT NULL, `paceMultiplier` REAL NOT NULL, `rejectedPoints` INTEGER NOT NULL, `flaggedDistanceMeters` REAL NOT NULL, `caloriesKcal` REAL, `goldEarned` INTEGER NOT NULL DEFAULT 0, `itemsFound` INTEGER NOT NULL DEFAULT 0, `steps` INTEGER, `heroId` INTEGER)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uuid` TEXT NOT NULL DEFAULT '', `startedAt` INTEGER NOT NULL, `endedAt` INTEGER NOT NULL, `distanceMeters` REAL NOT NULL, `activeMillis` INTEGER NOT NULL, `xpEarned` INTEGER NOT NULL, `paceMultiplier` REAL NOT NULL, `rejectedPoints` INTEGER NOT NULL, `flaggedDistanceMeters` REAL NOT NULL, `caloriesKcal` REAL, `goldEarned` INTEGER NOT NULL DEFAULT 0, `itemsFound` INTEGER NOT NULL DEFAULT 0, `steps` INTEGER, `heroId` INTEGER, `raidDamage` INTEGER NOT NULL DEFAULT 0, `raidBossHp` INTEGER NOT NULL DEFAULT 0, `raidKill` INTEGER NOT NULL DEFAULT 0)",
         "fields": [
           {
             "fieldPath": "id",
@@ -100,6 +100,27 @@
             "columnName": "heroId",
             "affinity": "INTEGER",
             "notNull": false
+          },
+          {
+            "fieldPath": "raidDamage",
+            "columnName": "raidDamage",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "raidBossHp",
+            "columnName": "raidBossHp",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "raidKill",
+            "columnName": "raidKill",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -774,7 +795,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'bbbb34d6f96edfcd92b111a0339d29ee')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'cbcc4c6446cfd012c28181ed184c5f78')"
     ]
   }
 }

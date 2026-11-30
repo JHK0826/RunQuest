@@ -18,6 +18,11 @@ import com.runquest.app.data.sync.NoOpCloudSync
 import com.runquest.app.domain.CalorieCalculator
 import com.runquest.app.domain.CompletedRun
 import com.runquest.app.domain.Drop
+import kotlin.random.Random
+import com.runquest.app.domain.Raid
+import com.runquest.app.domain.Equipment
+import com.runquest.app.domain.Combat
+import com.runquest.app.domain.ClassGrowth
 import com.runquest.app.domain.ExperienceCalculator
 import com.runquest.app.domain.PersonalBests
 import com.runquest.app.domain.RewardCalculator
@@ -36,6 +41,7 @@ import java.time.ZoneId
 class RunRepository(
     private val db: AppDatabase,
     private val cloudSync: CloudSync = NoOpCloudSync,
+    private val random: Random = Random.Default,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
     private val runDao = db.runDao()
@@ -100,8 +106,24 @@ class RunRepository(
         val calories = character.toProfile()?.let {
             CalorieCalculator.kcal(it.weightKg, run.distanceMeters, run.activeMillis)
         }
-        val gold = run.drops.filterIsInstance<Drop.Gold>().sumOf { it.amount }
-        val newItems = run.drops.filterIsInstance<Drop.NewItem>()
+        // 주간 보스: 피해 = 거리 × 저장 시점 전투력 (지금 캐릭터의 직업·레벨·장비)
+        val now = Instant.ofEpochMilli(run.endedAt)
+        val level = hero.level
+        val power = Combat.compute(
+            hero.cls, level,
+            ClassGrowth.baseStats(hero.cls, level) + Equipment.totalBonus(itemDao.getEquippedByHero(hero.id).map { it.toItem() }),
+        ).combatPower
+        val raid = Raid.hit(
+            earlierRuns = runDao.getByHero(hero.id).map { it.toRaidInput() },
+            distanceMeters = run.distanceMeters,
+            combatPower = power,
+            level = level,
+            now = now,
+            zone = zone(),
+            random = random,
+        )
+        val gold = run.drops.filterIsInstance<Drop.Gold>().sumOf { it.amount } + (raid?.rewardGold ?: 0)
+        val newItems = run.drops.filterIsInstance<Drop.NewItem>() + listOfNotNull(raid?.rewardItem)
         val runId = runDao.insert(
             RunEntity(
                 startedAt = run.startedAt,
@@ -117,6 +139,9 @@ class RunRepository(
                 itemsFound = newItems.size,
                 steps = run.steps,
                 heroId = hero.id,
+                raidDamage = raid?.damage ?: 0,
+                raidBossHp = raid?.maxHp ?: 0,
+                raidKill = raid?.killed == true,
             ),
         )
         val runUuid = runDao.getById(runId)?.uuid
@@ -142,7 +167,6 @@ class RunRepository(
         runDao.insertPoints(run.segments.toPointEntities(runId))
         runDao.insertSplits(run.splits.toSplitEntities(runId))
 
-        val now = Instant.ofEpochMilli(run.endedAt)
         val outcome = RewardCalculator.compute(
             runXp = xp,
             totalXpBefore = hero.totalXp,
@@ -159,6 +183,7 @@ class RunRepository(
                 run = RunRecordInput(runId, run.startedAt, run.endedAt, run.distanceMeters, run.activeMillis, run.splits),
                 hadEarlierRuns = earlier.isNotEmpty(),
             ),
+            raid = raid,
         )
 
         progressDao.insertQuestCompletions(

@@ -1,5 +1,9 @@
 package com.runquest.app.data.repository
 
+import org.junit.Assert.assertFalse
+import com.runquest.app.domain.Raid
+import com.runquest.app.domain.Combat
+import com.runquest.app.domain.ClassGrowth
 import org.junit.Assert.assertNull
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.runquest.app.data.RecordingCloudSync
@@ -105,6 +109,37 @@ class RunRepositoryTest {
         assertTrue("characterChanged" in cloud.calls) // 클라우드에서도 지운다
         repo.saveRun(completedRun())
         assertNull(db.runDao().getAll().single().caloriesKcal) // 신체 정보가 없으면 칼로리를 계산하지 않는다
+    }
+
+    @Test
+    fun runDamagesWeeklyBossAndKillGrantsGoldAndItem() = runBlocking {
+        val hero = db.heroDao().getAll().single()
+        val power = Combat.compute(hero.cls, 1, ClassGrowth.baseStats(hero.cls, 1)).combatPower
+
+        val first = repo.saveRun(completedRun()).raid!!
+        assertEquals((2.0 * power).toInt(), first.damage) // 2km × 전투력
+        assertEquals(Raid.maxHp(first.boss, 1), first.maxHp)
+        assertFalse(first.killed)
+        val saved = db.runDao().getAll().single()
+        assertEquals(first.damage, saved.raidDamage)
+        assertEquals(first.maxHp, saved.raidBossHp)
+
+        // 체력을 거의 다 깎아 둔 상태에서 한 번 더 달리면 처치
+        db.runDao().update(saved.copy(raidDamage = first.maxHp - 10))
+        val goldBefore = db.heroDao().get(hero.id)!!.gold
+        val outcome = repo.saveRun(completedRun().copy(startedAt = completedRun().startedAt + 3_600_000, endedAt = completedRun().endedAt + 3_600_000))
+        val kill = outcome.raid!!
+        assertTrue(kill.killed)
+        assertEquals(10, kill.hpBefore)
+        val killRun = db.runDao().getAll().maxBy { it.endedAt }
+        assertTrue(killRun.raidKill)
+        assertEquals(goldBefore + 35 + kill.rewardGold, db.heroDao().get(hero.id)!!.gold)
+        assertEquals(2, killRun.itemsFound) // 드롭 1 + 보스 보상 1
+        assertTrue(db.itemDao().getByRun(killRun.id).any { it.templateId == kill.rewardItem!!.templateId && it.rarity == kill.rewardItem!!.rarity.name })
+
+        // 처치한 주에는 더 싸우지 않는다
+        val after = repo.saveRun(completedRun().copy(startedAt = completedRun().startedAt + 7_200_000, endedAt = completedRun().endedAt + 7_200_000))
+        assertNull(after.raid)
     }
 
     @Test

@@ -13,6 +13,7 @@ import com.runquest.app.domain.HeroLook
 import com.runquest.app.domain.Item
 import com.runquest.app.domain.ItemAffix
 import com.runquest.app.domain.LevelSystem
+import com.runquest.app.domain.RaidRunInput
 import com.runquest.app.domain.Rarity
 import com.runquest.app.domain.Sex
 import com.runquest.app.domain.model.LatLng
@@ -42,8 +43,16 @@ data class RunEntity(
     val steps: Int? = null,
     /** 달린 캐릭터 (DB v7). v6 이전 기록은 첫 캐릭터를 만들 때 그 캐릭터로 옮긴다. */
     val heroId: Long? = null,
+    /** 주간 보스에게 준 피해 (DB v8) */
+    @ColumnInfo(defaultValue = "0") val raidDamage: Int = 0,
+    /** 이 러닝 때의 이번 주 보스 최대 체력 (DB v8). 0 이면 보스와 싸우지 않음 */
+    @ColumnInfo(defaultValue = "0") val raidBossHp: Int = 0,
+    /** 이 러닝으로 보스를 쓰러뜨림 (DB v8) */
+    @ColumnInfo(defaultValue = "0") val raidKill: Boolean = false,
 ) {
     fun toSummary() = RunSummary(id, startedAt, endedAt, distanceMeters, activeMillis, xpEarned, caloriesKcal ?: 0.0)
+
+    fun toRaidInput() = RaidRunInput(endedAt, raidDamage, raidBossHp, raidKill)
 }
 
 @Entity(
