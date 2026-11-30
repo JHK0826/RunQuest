@@ -406,17 +406,41 @@ private class Painter(private val look: HeroLook, frame: Int?) {
         body.put(26, top + 2, ornament.shade)
     }
 
-    private fun holyStaff(metal: Ramp, sun: Boolean) {
-        body.rect(24, 6, 24, 27, metal.base)
-        body.rect(25, 6, 25, 27, metal.shade)
-        if (sun) {
-            body.rect(22, 2, 27, 5, Palette.GOLD.base)
-            body.clear(22, 2, 27, 2, 22, 5, 27, 5)
-            body.rect(24, 3, 25, 4, Palette.WHITE)
-            body.pts(Palette.GOLD.hi, 21, 3, 28, 3, 21, 4, 28, 4, 24, 1, 25, 1)
-        } else {
-            body.rect(24, 2, 25, 6, metal.base)
-            body.rect(22, 3, 27, 3, metal.base)
+    /**
+     * 사제의 짧은 메이스 (오른손). 머리는 얼굴과 붙지 않도록 x=23 부터 그린다.
+     * @param level 0 나무 자루·쇠 머리, 1 강철 머리·금 띠·날, 2 금 메이스·보석·작은 십자
+     */
+    private fun holyMace(level: Int) {
+        val shaft = if (level >= 2) Palette.GOLD else Palette.WOOD
+        val head = when (level) { 0 -> Palette.IRON; 1 -> Palette.STEEL; else -> Palette.GOLD }
+        // 자루와 손잡이 (손 x=21~22, y=22 에 맞닿게 가죽 감개)
+        body.rect(24, 17, 24, 24, shaft.base)
+        body.rect(25, 17, 25, 24, shaft.shade)
+        body.rect(23, 21, 25, 23, Palette.LEATHER.base)
+        body.rect(25, 21, 25, 23, Palette.LEATHER.shade)
+        body.rect(24, 25, 25, 25, head.shade) // 끝 마개
+        // 둥근 머리 (y=12~16)
+        body.rect(24, 12, 26, 12, head.base)
+        body.rect(23, 13, 27, 15, head.base)
+        body.rect(24, 16, 26, 16, head.base)
+        body.rect(26, 13, 27, 15, head.shade)
+        body.put(26, 16, head.shade)
+        body.pts(head.hi, 24, 13, 23, 14, 24, 12)
+        when (level) {
+            0 -> Unit
+            1 -> {
+                body.rect(24, 16, 26, 16, Palette.GOLD.base) // 금 띠
+                body.rect(28, 13, 28, 15, head.shade)        // 옆 날
+                body.rect(24, 11, 26, 11, head.base)         // 윗날
+                body.put(24, 11, head.hi)
+            }
+            else -> {
+                body.rect(25, 13, 25, 14, Palette.WHITE)     // 빛나는 보석
+                body.put(24, 14, Palette.GEM_BLUE.hi)
+                body.rect(25, 8, 25, 11, Palette.GOLD.hi)    // 작은 십자
+                body.rect(24, 9, 26, 9, Palette.GOLD.hi)
+                body.rect(24, 16, 26, 16, Palette.GOLD.shade)
+            }
         }
     }
 
@@ -631,14 +655,14 @@ private class Painter(private val look: HeroLook, frame: Int?) {
                 torso(cloth); belt(Palette.FUR.shade, Palette.FUR.base); arms(cloth)
                 robeLegs(cloth, null)
                 head(); face(); hairFront()
-                holyStaff(Palette.WOOD, sun = false)
+                holyMace(0)
             }
             1 -> {
                 torso(cloth); belt(Palette.GOLD.shade, Palette.GOLD.base); arms(cloth)
                 body.rect(15, 18, 16, 21, Palette.GOLD.base); body.rect(14, 19, 17, 19, Palette.GOLD.base) // 성표
                 robeLegs(cloth, Palette.GOLD.base)
                 head(); face(); hairFront()
-                holyStaff(Palette.GOLD, sun = false)
+                holyMace(1)
             }
             else -> {
                 cape(Palette.GOLD)
@@ -647,7 +671,7 @@ private class Painter(private val look: HeroLook, frame: Int?) {
                 body.rect(11, 17, 20, 17, Palette.GOLD.base)
                 robeLegs(cloth, Palette.GOLD.base)
                 head(); face(); hairFront(); halo()
-                holyStaff(Palette.GOLD, sun = true)
+                holyMace(2)
             }
         }
     }
