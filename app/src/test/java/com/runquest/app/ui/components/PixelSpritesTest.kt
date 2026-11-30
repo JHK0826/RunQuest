@@ -3,7 +3,10 @@ package com.runquest.app.ui.components
 import android.graphics.BitmapFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.runquest.app.domain.EquipmentSlot
+import com.runquest.app.domain.ItemCatalog
 import com.runquest.app.domain.LevelSystem
+import com.runquest.app.domain.Rarity
 import com.runquest.app.ui.character.withRo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -12,7 +15,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** 직접 그린 픽셀 아트 리소스와 캐릭터 화면 문구 */
+/** 직접 그린 픽셀 아트 리소스(캐릭터·상자·코인·아이템)와 캐릭터 화면 문구 */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "xxhdpi")
@@ -28,7 +31,7 @@ class PixelSpritesTest {
     }
 
     @Test
-    fun everyTierHasStandingAndFourRunFrames() {
+    fun allPixelArtDecodesAtNativeSize() {
         assertEquals(LevelSystem.tiers.size, PixelSprites.tierSprites.size)
         assertEquals(LevelSystem.tiers.size, PixelSprites.runSprites.size)
         PixelSprites.tierSprites.forEach { assertSprite(it, 32) }
@@ -42,6 +45,19 @@ class PixelSpritesTest {
         assertEquals(PixelSprites.tierSprites[0], PixelSprites.character(1))
         assertEquals(PixelSprites.tierSprites[4], PixelSprites.character(35))
         assertEquals(PixelSprites.runSprites[5], PixelSprites.runFrames(99))
+
+        // 아이템: 템플릿 22종 × 등급 5단계. 같은 아이템도 등급(재질)마다 그림이 다르다
+        ItemCatalog.all.forEach { template ->
+            val icons = Rarity.entries.map { ItemIcons.res(template, it) }
+            assertEquals(template.id, Rarity.entries.size, icons.distinct().size)
+            icons.forEach { assertSprite(it, 16) }
+        }
+        EquipmentSlot.entries.forEach { assertSprite(ItemIcons.forSlot(it), 16) }
+        assertEquals(PixelSprites.chest, ItemIcons.res(null, Rarity.EPIC)) // 도감에 없는 아이템
+        assertEquals("나무", ItemIcons.material(EquipmentSlot.WEAPON, Rarity.COMMON))
+        assertEquals("판금", ItemIcons.material(EquipmentSlot.ARMOR, Rarity.LEGENDARY))
+        assertEquals("은", ItemIcons.material(EquipmentSlot.NECKLACE, Rarity.EPIC))
+        assertEquals("금", ItemIcons.material(EquipmentSlot.EARRING, Rarity.LEGENDARY))
     }
 
     @Test

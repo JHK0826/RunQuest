@@ -52,6 +52,7 @@ import com.runquest.app.ui.settings.PrivacyPolicyScreen
 import com.runquest.app.ui.settings.SettingsScreen
 import com.runquest.app.ui.theme.RunQuestTheme
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -63,8 +64,12 @@ import org.robolectric.shadows.ShadowSystemClock
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
 import java.time.temporal.TemporalAdjusters
+import java.util.TimeZone
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -101,22 +106,19 @@ class ScreenshotTest {
         compose.onRoot().captureRoboImage(file(name))
     }
 
+    private val originalZone: TimeZone = TimeZone.getDefault()
+
     @Before
     fun seed(): Unit = runBlocking {
+        // 언제 찍어도 '지금'이 현지 오후 2시가 되는 시간대로 맞춰, 오늘 아침·점심 러닝이 항상 오늘이 되게 한다
+        TimeZone.setDefault(TimeZone.getTimeZone(zoneWhereNowIs(14)))
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         c.characterRepository.rename("바람의러너")
         c.characterRepository.updateProfile(BodyProfile(172.0, 64.0, 2001, Sex.MALE))
-        val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
-        val today = LocalDate.now(zone)
-        val runs = sampleRuns(today)
-        runs.forEachIndexed { i, (date, km, paceSec) ->
+        sampleRuns(LocalDate.now(zone)).forEachIndexed { i, (startAt, km, paceSec) ->
             val active = (km * paceSec * 1000).toLong()
-            val start = when {
-                date != today -> date.atTime(19, 0).atZone(zone).toInstant().toEpochMilli()
-                i == runs.lastIndex -> now - active - 3_600_000L // 1시간 전에 끝난 오늘 러닝
-                else -> now - active - 5 * 3_600_000L // 오늘이 월요일이면 그보다 앞선 러닝
-            }
+            val start = startAt.atZone(zone).toInstant().toEpochMilli()
             c.runRepository.saveRun(
                 CompletedRun(
                     startedAt = start,
@@ -139,6 +141,9 @@ class ScreenshotTest {
         items.firstOrNull { it.rarity == "EPIC" }?.let { c.database.itemDao().update(it.copy(enhanceLevel = 3)) }
         Unit
     }
+
+    @After
+    fun restoreZone() = TimeZone.setDefault(originalZone)
 
     @Test
     fun login() = shot("01_login") { LoginScreen(busy = false, error = null, onSignIn = {}) }
@@ -297,18 +302,26 @@ class ScreenshotTest {
         const val DIR = "../docs/screenshots"
 
         /**
-         * (날짜, km, 페이스 초/km). 지난주 수·금·토 + 이번 주 월요일·오늘이라,
-         * 어느 요일에 다시 찍어도 주간 그래프·주간 퀘스트·연속 일수가 같은 모양이다.
+         * (시작 시각, km, 페이스 초/km). 지난주 수·금·토 저녁 + 오늘 아침·점심이라,
+         * 어느 요일·시각에 다시 찍어도 주간 그래프·퀘스트·연속 일수가 같은 모양이다 (지금 = 현지 오후 2시).
          */
-        fun sampleRuns(today: LocalDate): List<Triple<LocalDate, Double, Double>> {
+        fun sampleRuns(today: LocalDate): List<Triple<LocalDateTime, Double, Double>> {
             val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
             return listOf(
-                Triple(monday.minusDays(5), 3.2, 372.0),
-                Triple(monday.minusDays(3), 5.1, 355.0),
-                Triple(monday.minusDays(2), 4.0, 398.0),
-                Triple(monday, 6.4, 342.0),
-                Triple(today, 7.3, 336.0),
+                Triple(monday.minusDays(5).atTime(19, 0), 3.2, 372.0),
+                Triple(monday.minusDays(3).atTime(19, 0), 5.1, 355.0),
+                Triple(monday.minusDays(2).atTime(19, 0), 4.0, 398.0),
+                Triple(today.atTime(7, 0), 6.4, 342.0),
+                Triple(today.atTime(12, 0), 7.3, 336.0),
             )
+        }
+
+        /** 지금이 현지 [hour]시인 고정 시차 시간대 (UTC−12 ~ +14 안에서) */
+        fun zoneWhereNowIs(hour: Int): ZoneOffset {
+            var offset = hour - ZonedDateTime.now(ZoneOffset.UTC).hour
+            if (offset > 14) offset -= 24
+            if (offset < -12) offset += 24
+            return ZoneOffset.ofHours(offset)
         }
 
         /** 한강 공원 근처를 도는 그럴듯한 경로 */

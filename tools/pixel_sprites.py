@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
-RunQuest 픽셀 아트 생성기: 칭호 6단계 캐릭터(32x32), 달리기 4프레임, 상자·코인 아이콘(16x16).
+RunQuest 픽셀 아트 생성기: 칭호 6단계 캐릭터(32x32), 달리기 4프레임, 상자·코인(16x16),
+아이템 아이콘(16x16, 모양 11종 × 등급별 재질 5단계 = 55장, 임시).
 
 외부 에셋 없이 모든 픽셀을 이 코드로 찍는다(프로젝트 자체 제작, 출처 표기 불필요).
 결과 PNG 는 앱 리소스(drawable-nodpi, 기기 밀도에 따라 늘리지 않음)와 문서용 미리보기로 저장한다.
 앱은 최근접 보간(FilterQuality.None)·정수 배율로 크게 그려 픽셀이 흐려지지 않게 한다.
 
 사용법:
-    python3 tools/pixel_sprites.py                 # 앱 리소스 + docs/images/pixel_art.png
+    python3 tools/pixel_sprites.py                 # 앱 리소스 + docs/images/pixel_art.png, pixel_items.png
     python3 tools/pixel_sprites.py --gif 폴더      # 달리기 애니메이션 GIF 도 저장 (확인용)
 
 필요: Pillow
@@ -20,6 +21,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 RES_DIR = ROOT / "app" / "src" / "main" / "res" / "drawable-nodpi"
 DOC_IMAGE = ROOT / "docs" / "images" / "pixel_art.png"
+DOC_ITEMS = ROOT / "docs" / "images" / "pixel_items.png"
 
 TIERS = ["견습 러너", "초보 모험가", "숙련 전사", "베테랑 기사", "영웅", "전설의 질주자"]
 RUN_FRAMES = 4
@@ -336,6 +338,349 @@ def coin_icon():
     return s
 
 
+# ── 아이템 아이콘 16x16: 모양(무기는 종류별, 나머지는 부위별) × 등급별 재질 ──
+# 모양 글자  .: 빈칸  M/S/H: 본체(기본·그늘·밝은 면)  G/g: 손잡이·자루·밑창  A/a: 장식(가드·어깨·받침)
+#           T: 띠(재질마다 밧줄·바느질·사슬·리벳·금으로 그림)  J/j: 보석  W: 활시위  K: 검은 선
+ITEM_SHAPES = {
+    "sword": [
+        "................",
+        ".............H..",
+        "...........HMS..",
+        "..........HMS...",
+        ".........HMS....",
+        "........HMS.....",
+        ".......HMS......",
+        "...A..HMS.......",
+        "....AHMS........",
+        ".....A..........",
+        "....GgA.........",
+        "...TT..a........",
+        "..Gg............",
+        ".AA.............",
+        ".aa.............",
+        "................",
+    ],
+    "axe": [
+        "................",
+        "...H....AA......",
+        "..HM....Gg......",
+        "..HMM...Gg......",
+        "..HMMMSAGgA.....",
+        "..HMMMSAGgAA....",
+        "..HMMMSAGgA.....",
+        "..HMM...Gg......",
+        "..HM....Gg......",
+        "...H....TT......",
+        "........Gg......",
+        "........Gg......",
+        "........TT......",
+        "........Gg......",
+        "........AA......",
+        "................",
+    ],
+    "dagger": [
+        "................",
+        "................",
+        "................",
+        "............H...",
+        "..........HMS...",
+        ".........HMS....",
+        "........HMS.....",
+        "......AHMS......",
+        ".......A........",
+        "......G.a.......",
+        ".....TT.........",
+        "....Gg..........",
+        "...AA...........",
+        "...a............",
+        "................",
+        "................",
+    ],
+    "staff": [
+        "................",
+        "..........AAA...",
+        ".........AJjJA..",
+        ".........AJJJA..",
+        "..........AJA...",
+        ".........GA.....",
+        "........Gg......",
+        ".......Gg.......",
+        "......TT........",
+        ".....Gg.........",
+        "....Gg..........",
+        "...TT...........",
+        "..Gg............",
+        ".Gg.............",
+        "................",
+        "................",
+    ],
+    "bow": [
+        "................",
+        "...........MW...",
+        "..........MSW...",
+        ".........MS.W...",
+        "........MS..W...",
+        ".......MS...W...",
+        ".......MS...W...",
+        "......GGg...W...",
+        "......GGg...W...",
+        ".......MS...W...",
+        ".......MS...W...",
+        "........MS..W...",
+        ".........MS.W...",
+        "..........MSW...",
+        "...........MW...",
+        "................",
+    ],
+    "mace": [
+        "................",
+        "...........A....",
+        "..........HMS...",
+        ".........HMMMS..",
+        "........AHMMMSA.",
+        ".........HMMSS..",
+        ".........GSSS...",
+        "........Gg.A....",
+        ".......Gg.......",
+        "......Gg........",
+        ".....TT.........",
+        "....Gg..........",
+        "...Gg...........",
+        "..Gg............",
+        ".AA.............",
+        "................",
+    ],
+    "armor": [
+        "................",
+        "................",
+        "....HMM..MMS....",
+        "..AAHMMMMMMSAA..",
+        "..AAHMMMMMMSAA..",
+        "..AaHMMMMMMSaA..",
+        "...aHMMMMMMSa...",
+        "....HMMMMMMS....",
+        "....HMMMMMMS....",
+        "....HMMMMMMS....",
+        "....TTTTTTTT....",
+        "....HMMMMMMS....",
+        "....HMMMMMMS....",
+        "....SSSSSSSS....",
+        "................",
+        "................",
+    ],
+    "shoes": [
+        "................",
+        "................",
+        "....TTTTT.......",
+        "....HMMMS.......",
+        "....HMMMS.......",
+        "....HMMMS.......",
+        "....HMMMS.......",
+        "....HMMMS.......",
+        "....HMMMMS......",
+        "....HMMMMMS.....",
+        "....HMMMMMMMS...",
+        "....HMMMMMMMMS..",
+        "....GGGGGGGGGG..",
+        "................",
+        "................",
+        "................",
+    ],
+    "gloves": [
+        "................",
+        "................",
+        "......HMMS......",
+        ".....HMSMSMS....",
+        ".....HMSMSMS....",
+        "..HS.HMSMSMS....",
+        "..HMSHMMMMMS....",
+        "...HMMMMMMMS....",
+        "....HMMMMMMS....",
+        "....HMMMMMMS....",
+        "....TTTTTTTT....",
+        "...HMMMMMMMMS...",
+        "...SSSSSSSSSS...",
+        "................",
+        "................",
+        "................",
+    ],
+    "necklace": [
+        "................",
+        "..M.........M...",
+        "..S.........S...",
+        "...M.......M....",
+        "...S.......S....",
+        "....M.....M.....",
+        ".....S...S......",
+        "......MMM.......",
+        ".....HMJMS......",
+        ".....MJjJS......",
+        ".....HMJMS......",
+        "......SMS.......",
+        ".......S........",
+        "................",
+        "................",
+        "................",
+    ],
+    "earring": [
+        "................",
+        "................",
+        "....H.......H...",
+        "...M.M.....M.M..",
+        "....S.......S...",
+        "....M.......M...",
+        "...MMM.....MMM..",
+        "...JjJ.....JjJ..",
+        "...JJJ.....JJJ..",
+        "....J.......J...",
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+    ],
+}
+WEAPON_SHAPES = ["sword", "axe", "dagger", "staff", "bow", "mace"]
+ARMOR_SHAPES = ["armor", "shoes", "gloves"]
+JEWEL_SHAPES = ["necklace", "earring"]
+# 등급(일반 → 전설)별 재질. 방어구·무기·신발·장갑과 장신구가 다르다.
+GEAR_MATERIALS = ["wood", "leather", "chain", "iron", "plate"]   # 나무 가죽 사슬 철 판금
+JEWEL_MATERIALS = ["wood", "copper", "iron", "silver", "gold"]   # 나무 구리 철 은 금
+
+
+def rgb(r, g, b):
+    return (r, g, b, 255)
+
+
+def alt(c1, c2):
+    """한 칸씩 번갈아 칠하는 띠 (밧줄·바느질·사슬)"""
+    return lambda x, y: c1 if (x + y) % 2 == 0 else c2
+
+
+WEAPON_TIERS = [
+    dict(  # 나무: 목검·나무 자루
+        M=rgb(198, 148, 92), S=rgb(150, 102, 58), H=rgb(230, 190, 134),
+        G=rgb(128, 84, 48), g=rgb(94, 60, 34), A=rgb(112, 74, 42), a=rgb(84, 54, 30),
+        J=rgb(118, 168, 82), j=rgb(190, 226, 150), W=rgb(232, 222, 192),
+        trim=alt(rgb(150, 104, 60), rgb(112, 74, 42))),
+    dict(  # 가죽: 청동 날 + 가죽 감은 손잡이
+        M=rgb(214, 124, 52), S=rgb(156, 82, 34), H=rgb(250, 190, 116),
+        G=rgb(122, 66, 40), g=rgb(88, 46, 28), A=rgb(156, 82, 34), a=rgb(112, 58, 26),
+        J=rgb(232, 168, 56), j=rgb(255, 228, 150), W=rgb(236, 226, 200),
+        trim=alt(rgb(232, 200, 150), rgb(122, 66, 40))),
+    dict(  # 사슬: 강철 날 + 사슬 감은 손잡이
+        M=rgb(172, 180, 196), S=rgb(112, 120, 138), H=rgb(228, 234, 244),
+        G=rgb(140, 148, 164), g=rgb(96, 102, 118), A=rgb(150, 158, 174), a=rgb(104, 110, 128),
+        J=rgb(70, 130, 220), j=rgb(170, 210, 255), W=rgb(232, 232, 236),
+        trim=alt(rgb(206, 212, 224), rgb(96, 102, 118))),
+    dict(  # 철: 검은 철 + 가죽 손잡이
+        M=rgb(124, 130, 146), S=rgb(84, 88, 104), H=rgb(188, 194, 208),
+        G=rgb(88, 60, 46), g=rgb(62, 42, 32), A=rgb(98, 102, 118), a=rgb(68, 72, 86),
+        J=rgb(156, 84, 208), j=rgb(216, 178, 252), W=rgb(222, 222, 226),
+        trim=alt(rgb(204, 210, 222), rgb(98, 102, 118))),
+    dict(  # 판금: 빛나는 강철 + 금 장식 + 파란 손잡이
+        M=rgb(214, 222, 238), S=rgb(148, 160, 188), H=rgb(255, 255, 255),
+        G=rgb(64, 96, 178), g=rgb(42, 64, 126), A=rgb(242, 188, 58), a=rgb(186, 132, 28),
+        J=rgb(226, 46, 66), j=rgb(255, 162, 172), W=rgb(255, 248, 226),
+        trim=alt(rgb(255, 232, 140), rgb(242, 188, 58))),
+]
+
+ARMOR_TIERS = [
+    dict(  # 나무: 널빤지 + 밧줄
+        M=rgb(190, 138, 84), S=rgb(140, 94, 52), H=rgb(222, 178, 122),
+        G=rgb(120, 78, 44), g=rgb(90, 58, 32), A=rgb(150, 104, 60), a=rgb(112, 74, 42),
+        pattern=lambda x, y: "S" if x % 3 == 0 else None,
+        trim=alt(rgb(222, 194, 136), rgb(168, 132, 82))),
+    dict(  # 가죽: 바느질 + 청동 장식
+        M=rgb(158, 92, 56), S=rgb(112, 62, 38), H=rgb(198, 132, 88),
+        G=rgb(96, 54, 34), g=rgb(70, 40, 26), A=rgb(220, 164, 80), a=rgb(160, 110, 50),
+        trim=alt(rgb(240, 212, 160), rgb(112, 62, 38))),
+    dict(  # 사슬: 고리 무늬 + 가죽 테두리
+        M=rgb(170, 176, 192), S=rgb(110, 116, 132), H=rgb(218, 224, 236),
+        G=rgb(110, 66, 40), g=rgb(80, 48, 30), A=rgb(130, 80, 48), a=rgb(96, 58, 34),
+        pattern=lambda x, y: "S" if (x + y) % 2 == 0 else None,
+        trim=lambda x, y: rgb(130, 80, 48)),
+    dict(  # 철: 철판 이음새 + 리벳
+        M=rgb(120, 126, 142), S=rgb(82, 86, 102), H=rgb(176, 182, 198),
+        G=rgb(80, 56, 44), g=rgb(58, 40, 32), A=rgb(96, 100, 116), a=rgb(66, 70, 84),
+        pattern=lambda x, y: "S" if y % 4 == 0 else None,
+        trim=lambda x, y: rgb(210, 216, 228) if x % 3 == 1 else rgb(96, 100, 116)),
+    dict(  # 판금: 매끈한 강철 + 금 테두리
+        M=rgb(210, 218, 234), S=rgb(146, 158, 184), H=rgb(252, 253, 255),
+        G=rgb(112, 122, 148), g=rgb(80, 88, 110), A=rgb(242, 188, 58), a=rgb(186, 132, 28),
+        trim=alt(rgb(255, 232, 140), rgb(242, 188, 58))),
+]
+
+JEWEL_TIERS = [
+    dict(M=rgb(178, 122, 72), S=rgb(128, 82, 44), H=rgb(216, 166, 110), J=rgb(140, 92, 50), j=rgb(200, 150, 96)),    # 나무 구슬
+    dict(M=rgb(206, 116, 64), S=rgb(150, 76, 40), H=rgb(246, 172, 120), J=rgb(72, 168, 146), j=rgb(162, 230, 210)),  # 구리 + 청록 돌
+    dict(M=rgb(128, 134, 150), S=rgb(88, 92, 108), H=rgb(190, 196, 210), J=rgb(198, 208, 226), j=rgb(255, 255, 255)),  # 철 + 월장석
+    dict(M=rgb(206, 214, 228), S=rgb(144, 152, 172), H=rgb(252, 253, 255), J=rgb(60, 110, 220), j=rgb(164, 204, 255)),  # 은 + 사파이어
+    dict(M=rgb(242, 188, 58), S=rgb(186, 132, 28), H=rgb(255, 232, 140), J=rgb(222, 40, 60), j=rgb(255, 152, 162)),    # 금 + 루비
+]
+
+
+def item_tiers(shape):
+    if shape in WEAPON_SHAPES:
+        return WEAPON_TIERS, GEAR_MATERIALS
+    if shape in ARMOR_SHAPES:
+        return ARMOR_TIERS, GEAR_MATERIALS
+    return JEWEL_TIERS, JEWEL_MATERIALS
+
+
+def item_icon(shape, tier):
+    """tier 0~4 = 일반~전설"""
+    pal = item_tiers(shape)[0][tier]
+    pattern = pal.get("pattern")
+    s = Sprite(16, 16)
+    for y, row in enumerate(ITEM_SHAPES[shape]):
+        for x, ch in enumerate(row):
+            if ch == ".":
+                continue
+            if ch == "K":
+                c = OUTL
+            elif ch == "T":
+                c = pal["trim"](x, y)
+            else:
+                role = pattern(x, y) if (ch == "M" and pattern) else None
+                c = pal[role or ch]
+            s.put(x, y, c)
+    s.outline()
+    return s
+
+
+def item_icon_files():
+    """(파일 이름, 모양, 등급) 목록"""
+    out = []
+    for shape in ITEM_SHAPES:
+        materials = item_tiers(shape)[1]
+        for tier, material in enumerate(materials):
+            out.append((f"pixel_item_{shape}_{material}", shape, tier))
+    return out
+
+
+# 앱 라이트 테마의 등급 색 (일반·고급·희귀·영웅·전설)
+RARITY_COLORS = [(95, 95, 102), (43, 122, 48), (26, 95, 180), (142, 36, 170), (181, 74, 0)]
+
+
+def item_sheet(scale=6, gap=10, bg=(251, 248, 255, 255)):
+    """줄 = 등급(일반 → 전설, 재질), 칸 = 모양. 앱처럼 등급 색 테두리·옅은 배경 위에 그린다."""
+    from PIL import ImageDraw
+    cell = 16 * scale + 2 * gap
+    shapes = list(ITEM_SHAPES)
+    sheet = Image.new("RGBA", (gap + len(shapes) * (cell + gap), gap + 5 * (cell + gap)), bg)
+    d = ImageDraw.Draw(sheet)
+    for t in range(5):
+        for c, shape in enumerate(shapes):
+            x0, y0 = gap + c * (cell + gap), gap + t * (cell + gap)
+            col = RARITY_COLORS[t]
+            fill = tuple(int(bg[i] * 0.85 + col[i] * 0.15) for i in range(3)) + (255,)
+            d.rounded_rectangle((x0, y0, x0 + cell - 1, y0 + cell - 1), radius=cell // 5, fill=fill, outline=col + (255,), width=max(2, scale // 2))
+            sheet.alpha_composite(item_icon(shape, t).image(scale), (x0 + gap, y0 + gap))
+    return sheet
+
+
 # ── 출력 ──
 def save(im, path):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -351,6 +696,8 @@ def write_resources():
             files.append(save(character(t, f).image(), RES_DIR / f"pixel_run_t{t}_f{f}.png"))
     files.append(save(chest_icon().image(), RES_DIR / "pixel_chest.png"))
     files.append(save(coin_icon().image(), RES_DIR / "pixel_coin.png"))
+    for name, shape, tier in item_icon_files():
+        files.append(save(item_icon(shape, tier).image(), RES_DIR / f"{name}.png"))
     return files
 
 
@@ -389,6 +736,7 @@ def main():
     for p in write_resources():
         print(p.relative_to(ROOT))
     print(write_doc_image().relative_to(ROOT))
+    print(save(item_sheet(scale=5).convert("RGB"), DOC_ITEMS).relative_to(ROOT))
     if args.gif:
         write_gifs(args.gif)
         print(f"GIF → {args.gif}")

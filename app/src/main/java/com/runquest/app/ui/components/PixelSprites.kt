@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -30,7 +31,7 @@ import kotlin.math.roundToLong
 /**
  * 프로젝트에서 직접 그린 픽셀 아트 (`tools/pixel_sprites.py` 로 생성, `res/drawable-nodpi`).
  * - 캐릭터: 칭호 6단계마다 서 있는 모습 1장 + 달리기 4프레임, 32×32
- * - 아이콘: 상자·코인, 16×16
+ * - 아이콘: 상자·코인, 16×16 (아이템 아이콘은 [ItemIcons])
  */
 object PixelSprites {
     val tierSprites: List<Int> = listOf(
@@ -66,7 +67,14 @@ object PixelSprites {
  * 배율이 정수가 아니면 픽셀마다 굵기가 달라 보이므로 실제 크기는 [size] 와 조금 다를 수 있다.
  */
 @Composable
-fun PixelImage(@DrawableRes id: Int, contentDescription: String?, size: Dp, modifier: Modifier = Modifier) {
+fun PixelImage(
+    @DrawableRes id: Int,
+    contentDescription: String?,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    alpha: Float = 1f,
+    colorFilter: ColorFilter? = null,
+) {
     val bitmap = ImageBitmap.imageResource(id)
     val density = LocalDensity.current
     val scale = (with(density) { size.toPx() } / bitmap.width).roundToInt().coerceAtLeast(1)
@@ -75,6 +83,8 @@ fun PixelImage(@DrawableRes id: Int, contentDescription: String?, size: Dp, modi
         contentDescription = contentDescription,
         modifier = modifier.size(with(density) { (bitmap.width * scale).toDp() }),
         contentScale = ContentScale.FillBounds,
+        alpha = alpha,
+        colorFilter = colorFilter,
         filterQuality = FilterQuality.None,
     )
 }

@@ -114,15 +114,6 @@ fun InventoryScreen(viewModel: InventoryViewModel = viewModel(factory = AppViewM
                     )
                 }
             }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    "아이콘: game-icons.net (Lorc, Delapouite) · CC BY 3.0",
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
