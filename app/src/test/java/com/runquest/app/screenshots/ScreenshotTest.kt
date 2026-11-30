@@ -55,6 +55,7 @@ import com.runquest.app.domain.CharacterClass
 import com.runquest.app.ui.history.HistoryScreen
 import com.runquest.app.ui.history.RunDetailScreen
 import com.runquest.app.ui.inventory.InventoryScreen
+import com.runquest.app.ui.inventory.SynthesisScreen
 import com.runquest.app.ui.quest.QuestScreen
 import com.runquest.app.ui.run.RunScreen
 import com.runquest.app.ui.settings.PrivacyPolicyScreen
@@ -336,6 +337,7 @@ class ScreenshotTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h1500dp-xxhdpi")
     fun synthesis() {
         // 일반 Lv.1 구간 장비를 9개 넘게 모아 둔 상태
         runBlocking {
@@ -346,11 +348,13 @@ class ScreenshotTest {
                 },
             )
         }
-        setScreen { InventoryScreen() }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("합성").fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodesWithText("합성").onFirst().performClick()
+        setScreen { SynthesisScreen(onBack = {}) }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("자동 넣기").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("자동 넣기").performClick()
+        compose.onNodeWithText("방어구").performClick()
+        compose.onNodeWithText("경갑").performClick()
         compose.waitForIdle()
-        captureScreenRoboImage(file("19_synthesis"))
+        compose.onRoot().captureRoboImage(file("19_synthesis"))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.runquest.app.data.repository
 
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import com.runquest.app.domain.Rarity
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -64,20 +65,31 @@ class ItemRepositoryTest {
     }
 
     @Test
-    fun synthesizeTurnsNineItemsIntoOneOfNextRarity() = runBlocking {
+    fun synthesizeTurnsChosenNineItemsIntoChosenKindOfNextRarity() = runBlocking {
+        val other = db.addHero(name = "다른 캐릭터")
+        db.characterDao().upsert(db.characterDao().get()!!.copy(activeHeroId = heroId))
         val materials = (1..9).map { item("gloves").copy(level = 10 + it % 5, acquiredAt = it.toLong()) }
-        db.itemDao().insertAll(materials + item("boots").copy(level = 12, locked = true) + item("gauntlet").copy(level = 3))
+        db.itemDao().insertAll(materials + item("boots").copy(level = 12, locked = true) + item("gauntlet").copy(level = 3) + item("gloves", hero = other).copy(level = 12))
         val repo = ItemRepository(db, cloud)
+        val all = db.itemDao().getAll()
+        val nine = all.filter { it.templateId == "gloves" && it.heroId == heroId }.map { it.id }
+        val locked = all.first { it.templateId == "boots" }.id
+        val othersGloves = all.first { it.heroId == other }.id
 
-        assertNull(repo.synthesize(Rarity.COMMON, tierIndex = 0)) // Lv.1 구간은 1개뿐
-        val crafted = repo.synthesize(Rarity.COMMON, tierIndex = 1)!!
+        // 잠긴 장비·다른 구간·다른 캐릭터 장비가 섞이면 합성하지 않는다
+        assertNull(repo.synthesize(nine.drop(1) + locked))
+        assertNull(repo.synthesize(nine.drop(1) + othersGloves))
+        assertEquals(12, db.itemDao().getAll().size)
+
+        val crafted = repo.synthesize(nine, templateId = "boots")!!
 
         assertEquals(Rarity.UNCOMMON, crafted.rarity)
+        assertEquals("boots", crafted.templateId)
         assertEquals(10, crafted.requiredLevel)
         assertEquals(14, crafted.level)
+        assertNotNull(crafted.affix) // 장화(신발)에는 수식어
         val left = db.itemDao().getAll()
-        assertEquals(3, left.size) // 잠긴 장화 + Lv.1 건틀릿 + 새 아이템
-        assertTrue(left.any { it.templateId == "boots" && it.locked })
+        assertEquals(4, left.size) // 잠긴 장화 + Lv.1 건틀릿 + 다른 캐릭터 장갑 + 새 아이템
         assertEquals(heroId, left.first { it.id == crafted.id }.heroId)
         assertEquals(9, cloud.calls.count { it.startsWith("itemDeleted:") })
         assertEquals("itemsChanged:[${crafted.id}]", cloud.calls.last())

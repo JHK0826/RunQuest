@@ -10,6 +10,7 @@ import com.runquest.app.domain.InventoryCalculator
 import com.runquest.app.domain.Item
 import com.runquest.app.domain.Rarity
 import com.runquest.app.domain.Synthesis
+import com.runquest.app.domain.EquipmentSlot
 import com.runquest.app.data.db.ItemEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -91,20 +92,17 @@ class ItemRepository(
     }
 
     /**
-     * 지금 캐릭터의 [rarity]·착용 레벨 구간 [tierIndex] 아이템 9개를 합쳐 다음 등급 아이템 1개를 만든다.
-     * 재료 판정은 트랜잭션 안에서 다시 한다. 재료가 모자라거나 전설이면 null.
-     * @return 새로 만든 아이템
+     * 고른 재료 9개를 합쳐 다음 등급 아이템 1개를 만든다. 재료가 지금 캐릭터의 것인지, 합성 조건에 맞는지는 트랜잭션 안에서 다시 확인한다.
+     * @param slot 결과 부위 (null 이면 아무 부위)
+     * @param templateId 결과 종류 (null 이면 [slot] 안에서 무작위)
+     * @return 새로 만든 아이템. 재료가 맞지 않으면 null
      */
-    suspend fun synthesize(rarity: Rarity, tierIndex: Int): Item? {
+    suspend fun synthesize(materialIds: List<Long>, slot: EquipmentSlot? = null, templateId: String? = null): Item? {
         val result = db.withTransaction {
             val hero = active.get() ?: return@withTransaction null
-            val entities = itemDao.getAll().filter { it.heroId == hero.id }
-            val group = Synthesis.groups(entities.map { it.toItem() }).firstOrNull { it.rarity == rarity && it.tierIndex == tierIndex }
-                ?: return@withTransaction null
-            val crafted = Synthesis.craft(group, random) ?: return@withTransaction null
-            val used = group.materials.map { it.id }.toSet()
-            val usedUuids = entities.filter { it.id in used }.map { it.uuid }
-            itemDao.deleteByIds(used.toList())
+            val entities = itemDao.getByIds(materialIds.distinct()).filter { it.heroId == hero.id }
+            val crafted = Synthesis.craft(entities.map { it.toItem() }, random, slot, templateId) ?: return@withTransaction null
+            itemDao.deleteByIds(entities.map { it.id })
             val s = crafted.stats
             val entity = ItemEntity(
                 templateId = crafted.templateId, rarity = crafted.rarity.name, level = crafted.level,
@@ -113,7 +111,7 @@ class ItemRepository(
             )
             itemDao.insertAll(listOf(entity))
             val saved = itemDao.getAll().first { it.uuid == entity.uuid }
-            saved to usedUuids
+            saved to entities.map { it.uuid }
         } ?: return null
         val (saved, usedUuids) = result
         cloudSync.itemsDeleted(usedUuids)

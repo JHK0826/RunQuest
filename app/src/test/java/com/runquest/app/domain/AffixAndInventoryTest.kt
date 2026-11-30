@@ -141,18 +141,43 @@ class AffixAndInventoryTest {
     }
 
     @Test
-    fun `합성 재료는 강화 안 한 것·오래된 것부터, 결과는 다음 등급·재료 최고 레벨`() {
-        val enhanced = levelItem(Rarity.RARE, 25, enhance = 4, acquiredAt = 1)
-        val plain = (1..9).map { levelItem(Rarity.RARE, 20 + it, acquiredAt = 100L + it) }
-        val group = Synthesis.groups(plain + enhanced).single()
-        assertEquals(plain.map { it.id }.toSet(), group.materials.map { it.id }.toSet()) // 강화한 것은 빠진다
-        assertTrue(!group.usesEnhanced)
-        val crafted = Synthesis.craft(group, Random(1))!!
-        assertEquals(Rarity.EPIC, crafted.rarity)
-        assertEquals(29, crafted.level) // 같은 Lv.20 구간 안의 최고 레벨
-        val slot = crafted.template!!.slot
-        if (slot == EquipmentSlot.WEAPON) assertNull(crafted.affix) else assertNotNull(crafted.affix) // 방어구·장신구에는 수식어가 새로 붙는다
-        // 8개면 합성할 수 없다
-        assertNull(Synthesis.craft(Synthesis.groups(plain.drop(1)).single(), Random(1)))
+    fun `자동 넣기 - 넣은 재료의 묶음을 채우고, 비어 있으면 9개를 모은 가장 낮은 등급부터`() {
+        val commons = (1..10).map { levelItem(Rarity.COMMON, 12, acquiredAt = 100L + it) } // Lv.10 구간
+        val enhancedCommon = levelItem(Rarity.COMMON, 12, enhance = 2, acquiredAt = 1)
+        val rares = (1..9).map { levelItem(Rarity.RARE, 3, acquiredAt = 200L + it) }
+        val fewUncommon = (1..3).map { levelItem(Rarity.UNCOMMON, 3) }
+        val all = commons + enhancedCommon + rares + fewUncommon
+
+        val auto = Synthesis.autoFill(all, emptyList())
+        assertEquals(commons.take(9), auto) // 일반이 희귀보다 먼저, 강화한 것은 뒤로, 오래된 것부터
+        // 넣은 재료(희귀 1개)가 있으면 그 묶음에서 채운다
+        assertEquals(rares.toSet(), Synthesis.autoFill(all, listOf(rares[4])).toSet())
+        // 모자란 묶음은 있는 만큼만
+        assertEquals(3, Synthesis.autoFill(all, listOf(fewUncommon[0])).size)
+        assertTrue(Synthesis.autoFill(emptyList(), emptyList()).isEmpty())
+    }
+
+    @Test
+    fun `합성 조건 검사와 결과 - 고른 종류·부위, 다음 등급, 재료 최고 레벨`() {
+        val rares = (1..9).map { levelItem(Rarity.RARE, 20 + it) }
+        assertNull(Synthesis.problem(rares))
+        assertNotNull(Synthesis.problem(rares.drop(1))) // 8개
+        assertNotNull(Synthesis.problem(rares.drop(1) + levelItem(Rarity.COMMON, 25))) // 등급 섞임
+        assertNotNull(Synthesis.problem(rares.drop(1) + levelItem(Rarity.RARE, 10))) // 구간 섞임
+        assertNotNull(Synthesis.problem(rares.drop(1) + levelItem(Rarity.RARE, 25, locked = true))) // 잠김
+        assertNotNull(Synthesis.problem(rares.drop(1) + rares[1])) // 같은 아이템 두 번
+
+        val bow = Synthesis.craft(rares, Random(1), templateId = "bow_arrow")!!
+        assertEquals("bow_arrow", bow.templateId)
+        assertEquals(Rarity.EPIC, bow.rarity)
+        assertEquals(29, bow.level) // 같은 Lv.20 구간 안의 최고 레벨
+        assertNull(bow.affix) // 무기에는 수식어 없음
+        repeat(30) { seed ->
+            val shoes = Synthesis.craft(rares, Random(seed), slot = EquipmentSlot.SHOES)!!
+            assertEquals(EquipmentSlot.SHOES, shoes.template!!.slot)
+            assertNotNull(shoes.affix)
+        }
+        assertEquals(ItemCatalog.all, Synthesis.resultCandidates(null, null))
+        assertNull(Synthesis.craft(rares.drop(1), Random(1)))
     }
 }

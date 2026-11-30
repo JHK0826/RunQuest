@@ -15,6 +15,7 @@ import com.runquest.app.ui.settings.SettingsViewModel
 import com.runquest.app.ui.social.LeaderboardViewModel
 import com.runquest.app.ui.history.HistoryViewModel
 import com.runquest.app.ui.inventory.InventoryViewModel
+import com.runquest.app.ui.inventory.SynthesisViewModel
 import com.runquest.app.ui.quest.QuestViewModel
 import com.runquest.app.ui.run.RunViewModel
 
@@ -33,6 +34,7 @@ object AppViewModelFactory {
             CharacterViewModel(c.characterRepository, c.runRepository, c.itemRepository, c.appSettings)
         }
         initializer { InventoryViewModel(container().itemRepository, container().characterRepository) }
+        initializer { SynthesisViewModel(container().itemRepository) }
         initializer {
             val c = container()
             SessionViewModel(c.authRepository, c.firebase, c.localDataStore, c.appSettings)
