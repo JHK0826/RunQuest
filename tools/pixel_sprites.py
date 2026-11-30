@@ -544,8 +544,8 @@ ITEM_SHAPES = {
 WEAPON_SHAPES = ["sword", "axe", "dagger", "staff", "bow", "mace"]
 ARMOR_SHAPES = ["armor", "shoes", "gloves"]
 JEWEL_SHAPES = ["necklace", "earring"]
-# 착용 레벨 구간(앱의 ItemTiers: Lv.1·5·10·20·35)별 재질
-TIER_LEVELS = [1, 5, 10, 20, 35]
+# 착용 레벨 구간(앱의 ItemTiers: 10 단위 Lv.1·10·20·30·40)별 재질
+TIER_LEVELS = [1, 10, 20, 30, 40]
 WEAPON_MATERIALS = ["wood", "copper", "ironsand", "iron", "steel"]  # 나무 구리 사철 철 강철
 ARMOR_MATERIALS = ["wood", "leather", "chain", "iron", "plate"]  # 나무 가죽 사슬 철 판금 (방어구·신발·장갑)
 JEWEL_MATERIALS = ["wood", "copper", "iron", "silver", "gold"]   # 나무 구리 철 은 금
@@ -633,7 +633,7 @@ def item_tiers(shape):
 
 
 def item_icon(shape, tier):
-    """tier 0~4 = 착용 레벨 구간 (Lv.1·5·10·20·35)"""
+    """tier 0~4 = 착용 레벨 구간 (Lv.1·10·20·30·40)"""
     pal = item_tiers(shape)[0][tier]
     pattern = pal.get("pattern")
     s = Sprite(16, 16)

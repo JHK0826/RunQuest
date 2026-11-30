@@ -115,8 +115,11 @@ class LootAndItemTest {
     @Test
     fun `이름은 착용 레벨 구간의 재질과 종류`() {
         fun named(templateId: String, level: Int) = item(templateId = templateId).copy(level = level)
-        // 구간: Lv.1 · 5 · 10 · 20 · 35 (칭호가 바뀌는 레벨)
-        assertEquals(listOf(1, 1, 5, 10, 10, 20, 35, 35), listOf(1, 4, 5, 10, 19, 20, 35, 99).map { named("broadsword", it).requiredLevel })
+        // 구간: 10 단위 Lv.1 · 10 · 20 · 30 · 40
+        assertEquals(
+            listOf(1, 1, 10, 10, 20, 20, 30, 30, 40, 40),
+            listOf(1, 9, 10, 19, 20, 29, 30, 39, 40, 99).map { named("broadsword", it).requiredLevel },
+        )
         assertEquals(
             listOf("나무 장검", "구리 장검", "사철 장검", "철 장검", "강철 장검"),
             ItemTiers.minLevels.map { named("broadsword", it).name },
@@ -129,7 +132,7 @@ class LootAndItemTest {
             listOf("나무 부적", "구리 부적", "철 부적", "은 부적", "금 부적"),
             ItemTiers.minLevels.map { named("gem_necklace", it).name },
         )
-        assertEquals("희귀 철 진주 귀고리", Drop.NewItem("pearl_earring", Rarity.RARE, 12, CharacterStats.ZERO).displayName)
+        assertEquals("희귀 철 진주 귀고리", Drop.NewItem("pearl_earring", Rarity.RARE, 25, CharacterStats.ZERO).displayName)
         // 종류 이름에는 재질이 들어가지 않는다 (재질은 앞에 붙는다)
         val materials = EquipmentSlot.entries.flatMap(ItemTiers::materials).toSet()
         ItemCatalog.all.forEach { t -> assertTrue(t.name, materials.none { t.name.contains(it) }) }

@@ -83,17 +83,17 @@ object ItemCatalog {
 
 /**
  * 착용 레벨 구간. 아이템은 떨어질 때의 캐릭터 레벨로 구간이 정해지고, 구간마다 재질(이름·아이콘)이 좋아진다.
- * 구간은 캐릭터 칭호가 바뀌는 레벨(5·10·20·35)에 맞췄다. 등급(일반~전설)은 재질과 따로 이름 앞말과 테두리 색으로 보인다.
+ * 착용 레벨은 10 단위로 고정(Lv.1·10·20·30·40)이다. 등급(일반~전설)은 재질과 따로 뽑히고, 이름 앞말과 테두리 색으로 보인다.
  */
 object ItemTiers {
     /** 구간별 착용 레벨 */
-    val minLevels = listOf(1, 5, 10, 20, 35)
+    val minLevels = listOf(1, 10, 20, 30, 40)
 
     private val weaponMaterials = listOf("나무", "구리", "사철", "철", "강철")
     private val armorMaterials = listOf("나무", "가죽", "사슬", "철", "판금") // 방어구·신발·장갑
     private val jewelMaterials = listOf("나무", "구리", "철", "은", "금") // 목걸이·귀고리
 
-    /** 0 = Lv.1~4, 1 = Lv.5~9, 2 = Lv.10~19, 3 = Lv.20~34, 4 = Lv.35 이상 */
+    /** 0 = Lv.1~9, 1 = Lv.10~19, 2 = Lv.20~29, 3 = Lv.30~39, 4 = Lv.40 이상 */
     fun index(level: Int): Int = minLevels.indexOfLast { level >= it }.coerceAtLeast(0)
 
     /** 구간의 착용 레벨 */

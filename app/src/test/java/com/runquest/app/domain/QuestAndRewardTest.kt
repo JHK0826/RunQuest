@@ -161,7 +161,7 @@ class QuestAndRewardTest {
         val newRun = run(1, 2026, 11, 23, 1_000.0, 7)
         val drops = listOf(
             Drop.Gold(15),
-            Drop.NewItem("gloves", Rarity.RARE, 7, CharacterStats(4, 0, 4, 0)),
+            Drop.NewItem("gloves", Rarity.RARE, 12, CharacterStats(4, 0, 4, 0)),
             Drop.Gold(20),
         )
         val outcome = RewardCalculator.compute(

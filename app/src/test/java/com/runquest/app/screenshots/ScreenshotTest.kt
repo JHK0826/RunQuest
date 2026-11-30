@@ -178,7 +178,7 @@ class ScreenshotTest {
     private fun simulateRun(seconds: Int = 1_560, mps: Double = 3.3, goal: RunGoal? = RunGoal.Distance(10_000.0)) {
         c.lootRoller = scriptedRoller()
         val tm = c.trackingManager
-        tm.start(level = 9, goal = goal)
+        tm.start(level = 13, goal = goal)
         val base = SystemClock.elapsedRealtime()
         tm.onSteps(50_000)
         val path = loop(seconds * mps / 1000.0, 7, points = seconds)
@@ -349,20 +349,22 @@ class ScreenshotTest {
             val r = rarities[seed % rarities.size]
             val template = ItemCatalog.get(t)!!
             val stats = template.baseStats.let { b -> CharacterStats(b.strength * 2, b.endurance * 2, b.agility * 2, b.willpower * 2) }
-            return listOf(Drop.Gold(20 + seed * 7), Drop.NewItem(t, r, 3 + seed, stats), Drop.Gold(15 + seed))
+            // 예전 러닝일수록 낮은 레벨에서 얻은 아이템 (지금 캐릭터는 Lv.13)
+            val level = listOf(2, 5, 8, 11, 13)[seed % 5]
+            return listOf(Drop.Gold(20 + seed * 7), Drop.NewItem(t, r, level, stats), Drop.Gold(15 + seed))
         }
 
         /** 러닝 중 화면용: 골드·영웅 단검·골드·꽝·희귀 신발 … 순서로 고정 */
         fun scriptedRoller(): LootRoller {
             val script = listOf<Drop?>(
                 Drop.Gold(23),
-                Drop.NewItem("plain_dagger", Rarity.EPIC, 9, CharacterStats(3, 0, 12, 0)),
+                Drop.NewItem("plain_dagger", Rarity.EPIC, 13, CharacterStats(3, 0, 12, 0)),
                 Drop.Gold(18),
                 null,
-                Drop.NewItem("running_shoe", Rarity.RARE, 9, CharacterStats(0, 2, 8, 0)),
+                Drop.NewItem("running_shoe", Rarity.RARE, 13, CharacterStats(0, 2, 8, 0)),
                 Drop.Gold(27),
                 Drop.Gold(21),
-                Drop.NewItem("gem_pendant", Rarity.LEGENDARY, 9, CharacterStats(0, 5, 0, 20)),
+                Drop.NewItem("gem_pendant", Rarity.LEGENDARY, 13, CharacterStats(0, 5, 0, 20)),
             )
             var i = 0
             return LootRoller { script.getOrNull(i++ % script.size) }
