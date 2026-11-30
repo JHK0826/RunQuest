@@ -3,6 +3,9 @@ erDiagram
     runs ||--o{ run_splits : "1km 구간"
     runs |o..o{ items : "획득한 러닝(외래키 없음)"
     active_run ||..o{ active_run_points : "진행 중 경로"
+    heroes |o..o{ runs : "달린 캐릭터(외래키 없음, v7)"
+    heroes |o..o{ items : "가진 캐릭터(외래키 없음, v7)"
+    character |o..o| heroes : "지금 캐릭터(activeHeroId)"
     runs {
         INTEGER id PK
         TEXT uuid UK "클라우드 문서 ID"
@@ -18,6 +21,7 @@ erDiagram
         INTEGER goldEarned
         INTEGER itemsFound
         INTEGER steps "nullable"
+        INTEGER heroId "nullable, v7"
     }
     run_points {
         INTEGER id PK
@@ -43,11 +47,13 @@ erDiagram
         INTEGER endurance
         INTEGER agility
         INTEGER willpower
+        INTEGER intelligence "v7"
         INTEGER enhanceLevel
         INTEGER equipped
         INTEGER acquiredAt
         INTEGER sourceRunId "nullable"
         TEXT sourceRunUuid "nullable"
+        INTEGER heroId "nullable, v7"
     }
     character {
         INTEGER id PK "항상 1"
@@ -59,6 +65,22 @@ erDiagram
         INTEGER birthYear "nullable"
         TEXT sex "nullable"
         INTEGER gold
+        INTEGER activeHeroId "nullable, v7"
+    }
+    heroes {
+        INTEGER id PK
+        TEXT uuid UK "클라우드 문서 ID"
+        TEXT name
+        TEXT characterClass "KNIGHT 등 6종"
+        INTEGER skin
+        INTEGER face
+        INTEGER hairStyle
+        INTEGER hairColor
+        INTEGER outfit
+        INTEGER totalXp
+        INTEGER gold
+        INTEGER createdAt
+        INTEGER lastPlayedAt
     }
     quest_completions {
         TEXT questId PK
