@@ -20,7 +20,7 @@ if (file("google-services.json").exists()) {
  * 릴리스할 때는 appVersionName 만 올린다. versionCode 는 major×10000 + minor×100 + patch 로 자동 계산된다.
  * 예) 0.1.0 → 100, 0.2.3 → 203, 1.0.0 → 10000
  */
-val appVersionName = "0.4.0"
+val appVersionName = "0.5.0"
 val appVersionCode = appVersionName.split(".").map { it.toInt() }.let { (major, minor, patch) ->
     major * 10_000 + minor * 100 + patch
 }

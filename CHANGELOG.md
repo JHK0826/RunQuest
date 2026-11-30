@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01
+
+일일 던전·주간 월드보스·장비 합성·추가 옵션을 넣은 버전입니다. v0.4.0 위에 업데이트 설치되고 기록은 유지됩니다(Room DB v8, 자동 마이그레이션). 처음 열면 시작 동의 화면이 나옵니다. 월드보스 랭킹을 쓰려면 Firestore 보안 규칙을 다시 배포해야 합니다(`bash tools/deploy_firebase.sh`). 보고서·산출물 문서는 v0.6.0에서 최신화합니다.
+
 ### 추가
 - **시작 동의:** 앱을 처음 열 때(로그인보다 먼저) `[필수] 개인정보 처리방침`·`[필수] 위치정보 수집·이용`·`[필수] 만 14세 이상`, `[선택] 신체 정보 수집·이용` 동의를 받는다. 모두 동의, 항목별 요약 보기, 처리방침 전문 보기. 동의 날짜·버전을 기기와 계정 설정(`privacy.consentVersion`·`consentAt`·`bodyInfoConsent`)에 저장하고, 동의 내용 버전이 오르면 다시 묻는다
 - **방어구·장신구 수식어:** 방어구·신발·장갑·목걸이·귀고리에 `힘의`, `힘과 지력의` 같은 수식어가 붙어 추가 능력치를 준다(능력치 1개짜리 5종 + 2개짜리 10종, 등급이 높을수록 2개짜리가 잘 붙음). 이름은 `등급 수식어 재질 종류`(예: 희귀 힘과 지력의 사슬 흉갑)
@@ -170,7 +174,8 @@
 - 칼로리는 평균 속도로 계산하므로 인터벌 러닝·고도 변화는 반영하지 않습니다.
 - 배포 APK는 디버그 키로 서명되어 있습니다(정식 스토어 배포용 아님).
 
-[Unreleased]: https://github.com/JHK0826/RunQuest/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/JHK0826/RunQuest/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/JHK0826/RunQuest/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/JHK0826/RunQuest/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/JHK0826/RunQuest/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/JHK0826/RunQuest/compare/v0.2.0...v0.3.0
