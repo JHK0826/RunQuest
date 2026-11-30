@@ -2,6 +2,7 @@ package com.runquest.app.data.sync
 
 import com.runquest.app.data.db.AchievementEntity
 import com.runquest.app.data.db.CharacterEntity
+import com.runquest.app.data.db.HeroEntity
 import com.runquest.app.data.db.ItemEntity
 import com.runquest.app.data.db.QuestCompletionEntity
 import com.runquest.app.data.db.RunEntity
@@ -35,6 +36,7 @@ object FirestoreMappers {
             "route" to record.segments.map { PolylineCodec.encode(it) },
             "splits" to record.splits.map { mapOf("distanceMeters" to it.distanceMeters, "durationMillis" to it.durationMillis) },
             "steps" to steps,
+            "heroUuid" to record.heroUuid,
         )
         if (!includeRoute) map.remove("route")
         map
@@ -60,10 +62,12 @@ object FirestoreMappers {
         val splits = (m["splits"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>().mapIndexed { i, s ->
             Split(i, (s["distanceMeters"] as? Number)?.toDouble() ?: 0.0, (s["durationMillis"] as? Number)?.toLong() ?: 0L)
         }
-        return RunRecord(run, route, splits)
+        return RunRecord(run, route, splits, m["heroUuid"] as? String)
     }
 
-    fun itemToMap(i: ItemEntity): Map<String, Any?> = mapOf(
+    fun itemToMap(i: ItemEntity, heroUuid: String?): Map<String, Any?> = mapOf(
+        "heroUuid" to heroUuid,
+        "intelligence" to i.intelligence,
         "uuid" to i.uuid,
         "templateId" to i.templateId,
         "rarity" to i.rarity,
@@ -78,7 +82,9 @@ object FirestoreMappers {
         "sourceRunUuid" to i.sourceRunUuid,
     )
 
-    fun mapToItem(m: Map<String, Any?>): ItemEntity = ItemEntity(
+    fun mapToItem(m: Map<String, Any?>): ItemRecord = ItemRecord(mapToItemEntity(m), m["heroUuid"] as? String)
+
+    private fun mapToItemEntity(m: Map<String, Any?>): ItemEntity = ItemEntity(
         uuid = m.str("uuid"),
         templateId = m.str("templateId"),
         rarity = m.str("rarity"),
@@ -87,6 +93,7 @@ object FirestoreMappers {
         endurance = m.int("endurance"),
         agility = m.int("agility"),
         willpower = m.int("willpower"),
+        intelligence = m.int("intelligence"),
         enhanceLevel = m.int("enhanceLevel"),
         equipped = m["equipped"] as? Boolean ?: false,
         acquiredAt = m.long("acquiredAt"),
@@ -97,7 +104,8 @@ object FirestoreMappers {
      * @param includeBody false 면 신체 정보(키·몸무게·출생 연도·성별)를 null 로 올려 클라우드에서 지운다
      *   (개인정보 설정 "신체 정보를 클라우드에 저장" 꺼짐).
      */
-    fun characterToMap(c: CharacterEntity, includeBody: Boolean = true): Map<String, Any?> = mapOf(
+    fun characterToMap(c: CharacterEntity, includeBody: Boolean = true, activeHeroUuid: String? = null): Map<String, Any?> = mapOf(
+        "activeHeroUuid" to activeHeroUuid,
         "name" to c.name,
         "totalXp" to c.totalXp,
         "gold" to c.gold,
@@ -141,6 +149,36 @@ object FirestoreMappers {
         weightKg = m.doubleOrNull("weightKg"),
         birthYear = (m["birthYear"] as? Number)?.toInt(),
         sex = m["sex"] as? String,
+    )
+
+    fun heroToMap(h: HeroEntity): Map<String, Any?> = mapOf(
+        "uuid" to h.uuid,
+        "name" to h.name,
+        "characterClass" to h.characterClass,
+        "skin" to h.skin,
+        "face" to h.face,
+        "hairStyle" to h.hairStyle,
+        "hairColor" to h.hairColor,
+        "outfit" to h.outfit,
+        "totalXp" to h.totalXp,
+        "gold" to h.gold,
+        "createdAt" to h.createdAt,
+        "lastPlayedAt" to h.lastPlayedAt,
+    )
+
+    fun mapToHero(m: Map<String, Any?>): HeroEntity = HeroEntity(
+        uuid = m.str("uuid"),
+        name = m["name"] as? String ?: "러너",
+        characterClass = m["characterClass"] as? String ?: "WARRIOR",
+        skin = m.int("skin"),
+        face = m.int("face"),
+        hairStyle = m.int("hairStyle"),
+        hairColor = m.int("hairColor"),
+        outfit = m.int("outfit"),
+        totalXp = m.long("totalXp"),
+        gold = m.long("gold"),
+        createdAt = m.long("createdAt"),
+        lastPlayedAt = m.long("lastPlayedAt"),
     )
 
     fun questDocId(q: QuestCompletionEntity) = "${q.questId}_${q.periodKey}"

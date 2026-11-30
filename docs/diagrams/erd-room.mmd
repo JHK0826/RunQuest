@@ -1,0 +1,115 @@
+erDiagram
+    runs ||--o{ run_points : "경로 좌표"
+    runs ||--o{ run_splits : "1km 구간"
+    runs |o..o{ items : "획득한 러닝(외래키 없음)"
+    active_run ||..o{ active_run_points : "진행 중 경로"
+    heroes |o..o{ runs : "달린 캐릭터(외래키 없음, v7)"
+    heroes |o..o{ items : "가진 캐릭터(외래키 없음, v7)"
+    character |o..o| heroes : "지금 캐릭터(activeHeroId)"
+    runs {
+        INTEGER id PK
+        TEXT uuid UK "클라우드 문서 ID"
+        INTEGER startedAt
+        INTEGER endedAt
+        REAL distanceMeters
+        INTEGER activeMillis
+        INTEGER xpEarned
+        REAL paceMultiplier
+        INTEGER rejectedPoints
+        REAL flaggedDistanceMeters
+        REAL caloriesKcal "nullable"
+        INTEGER goldEarned
+        INTEGER itemsFound
+        INTEGER steps "nullable"
+        INTEGER heroId "nullable, v7"
+    }
+    run_points {
+        INTEGER id PK
+        INTEGER runId FK
+        INTEGER segment
+        INTEGER seq
+        REAL latitude
+        REAL longitude
+    }
+    run_splits {
+        INTEGER runId PK, FK
+        INTEGER idx PK
+        REAL distanceMeters
+        INTEGER durationMillis
+    }
+    items {
+        INTEGER id PK
+        TEXT uuid UK
+        TEXT templateId
+        TEXT rarity
+        INTEGER level
+        INTEGER strength
+        INTEGER endurance
+        INTEGER agility
+        INTEGER willpower
+        INTEGER intelligence "v7"
+        INTEGER enhanceLevel
+        INTEGER equipped
+        INTEGER acquiredAt
+        INTEGER sourceRunId "nullable"
+        TEXT sourceRunUuid "nullable"
+        INTEGER heroId "nullable, v7"
+    }
+    character {
+        INTEGER id PK "항상 1"
+        TEXT name
+        INTEGER totalXp
+        INTEGER createdAt
+        REAL heightCm "nullable"
+        REAL weightKg "nullable"
+        INTEGER birthYear "nullable"
+        TEXT sex "nullable"
+        INTEGER gold
+        INTEGER activeHeroId "nullable, v7"
+    }
+    heroes {
+        INTEGER id PK
+        TEXT uuid UK "클라우드 문서 ID"
+        TEXT name
+        TEXT characterClass "KNIGHT 등 6종"
+        INTEGER skin
+        INTEGER face
+        INTEGER hairStyle
+        INTEGER hairColor
+        INTEGER outfit
+        INTEGER totalXp
+        INTEGER gold
+        INTEGER createdAt
+        INTEGER lastPlayedAt
+    }
+    quest_completions {
+        TEXT questId PK
+        TEXT periodKey PK
+        INTEGER completedAt
+        INTEGER rewardXp
+    }
+    achievements {
+        TEXT id PK
+        INTEGER unlockedAt
+    }
+    active_run {
+        INTEGER id PK "항상 1"
+        INTEGER startedAtWallClock
+        INTEGER activeMillis
+        REAL distanceMeters
+        INTEGER rejectedPoints
+        REAL flaggedDistanceMeters
+        REAL noStepFlaggedMeters
+        INTEGER playerLevel
+        INTEGER steps "nullable"
+        TEXT splits
+        TEXT loot
+        INTEGER updatedAt
+        TEXT goal "nullable, v6"
+    }
+    active_run_points {
+        INTEGER seq PK
+        INTEGER segment
+        REAL latitude
+        REAL longitude
+    }

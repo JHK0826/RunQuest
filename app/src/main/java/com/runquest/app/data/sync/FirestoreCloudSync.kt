@@ -10,7 +10,7 @@ import com.runquest.app.data.sync.FirestorePaths.leaderboardEntries
 import com.runquest.app.data.sync.FirestorePaths.publicProfile
 import com.runquest.app.data.sync.FirestorePaths.user
 import com.runquest.app.data.sync.FirestorePaths.userCollection
-import com.runquest.app.domain.LevelSystem
+import com.runquest.app.domain.CharacterClass
 import com.runquest.app.domain.social.Leaderboard
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -50,8 +50,9 @@ class FirestoreCloudSync(
             FirestoreMappers.runToMap(record, includeRoute = settings.settings.value.uploadRoutes),
         )
         local.itemsFromRun(runId).forEach {
-            batch.set(firestore.userCollection(uid, FirestorePaths.ITEMS).document(it.uuid), FirestoreMappers.itemToMap(it))
+            batch.set(firestore.userCollection(uid, FirestorePaths.ITEMS).document(it.uuid), FirestoreMappers.itemToMap(it, record.heroUuid))
         }
+        local.hero(record.run.heroId)?.let { putHero(batch, uid, it) }
         // 이번 러닝으로 받은 퀘스트 보상·업적만 (기록 시각이 러닝 종료 시각과 같음)
         local.quests().filter { it.completedAt == endedAt }.forEach {
             batch.set(firestore.userCollection(uid, FirestorePaths.QUESTS).document(FirestoreMappers.questDocId(it)), FirestoreMappers.questToMap(it))
@@ -76,21 +77,28 @@ class FirestoreCloudSync(
         if (items.isEmpty()) return@launchFor
         val batch = firestore.batch()
         items.forEach {
-            batch.set(firestore.userCollection(uid, FirestorePaths.ITEMS).document(it.uuid), FirestoreMappers.itemToMap(it))
+            batch.set(firestore.userCollection(uid, FirestorePaths.ITEMS).document(it.uuid), FirestoreMappers.itemToMap(it, local.heroUuid(it.heroId)))
         }
-        local.character()?.let { batch.set(firestore.user(uid), characterUpdate(it), SetOptions.merge()) }
+        items.mapNotNull { it.heroId }.distinct().forEach { id -> local.hero(id)?.let { putHero(batch, uid, it) } } // 골드
         batch.commit()
     }
 
     override fun itemDeleted(itemUuid: String) = launchFor { uid ->
         val batch = firestore.batch()
         batch.delete(firestore.userCollection(uid, FirestorePaths.ITEMS).document(itemUuid))
-        local.character()?.let { batch.set(firestore.user(uid), characterUpdate(it), SetOptions.merge()) }
+        local.activeHero()?.let { putHero(batch, uid, it) } // 판매 골드
         batch.commit()
     }
 
     override fun characterChanged() = launchFor { uid ->
-        local.character()?.let { firestore.user(uid).set(characterUpdate(it), SetOptions.merge()) }
+        val batch = firestore.batch()
+        local.character()?.let { batch.set(firestore.user(uid), characterUpdate(it), SetOptions.merge()) }
+        local.heroes().forEach { putHero(batch, uid, it) }
+        batch.commit()
+    }
+
+    private fun putHero(batch: com.google.firebase.firestore.WriteBatch, uid: String, hero: com.runquest.app.data.db.HeroEntity) {
+        batch.set(firestore.userCollection(uid, FirestorePaths.HEROES).document(hero.uuid), FirestoreMappers.heroToMap(hero))
     }
 
     override fun refreshStats() = launchFor { uid -> pushStats(uid) }
@@ -103,34 +111,54 @@ class FirestoreCloudSync(
         pushStats(uid)
     }
 
-    /** 이번 주 랭킹 항목과 공개 프로필(레벨)을 갱신한다. */
+    /**
+     * 이번 주 직업별 랭킹 항목과 공개 프로필을 갱신한다.
+     * 캐릭터마다 그 캐릭터로 달린 거리를 그 직업 랭킹(leaderboards/{주}_{직업})에 올린다.
+     * 같은 직업 캐릭터가 여럿이면 거리를 합친다(한 사람은 직업마다 한 줄).
+     */
     private suspend fun pushStats(uid: String) {
         val now = Instant.now()
-        val totals = Leaderboard.weeklyTotals(local.runs().map { it.toSummary() }, now, zone())
-        val level = LevelSystem.levelInfo(local.character()?.totalXp ?: 0).level
+        val week = Leaderboard.weekKey(now, zone())
+        val heroes = local.heroes()
+        val runs = local.runs()
         val nickname = prefs.nickname ?: "러너"
-        val entry = firestore.leaderboardEntries(Leaderboard.weekKey(now, zone())).document(uid)
-        if (!settings.settings.value.joinLeaderboard) {
-            entry.delete() // 랭킹 참여 끔: 이번 주 항목을 지우고 올리지 않는다
-        } else {
-            entry.set(
-                mapOf(
-                    "nickname" to nickname,
-                    "level" to level,
-                    "distanceMeters" to totals.distanceMeters,
-                    "runCount" to totals.runCount,
-                    "updatedAt" to now.toEpochMilli(),
-                ),
-            )
+        val join = settings.settings.value.joinLeaderboard
+        for (cls in CharacterClass.entries) {
+            val classHeroes = heroes.filter { it.cls == cls }
+            val ids = classHeroes.map { it.id }.toSet()
+            val totals = Leaderboard.weeklyTotals(runs.filter { it.heroId in ids }.map { it.toSummary() }, now, zone())
+            val entry = firestore.leaderboardEntries(FirestorePaths.classBoardKey(week, cls)).document(uid)
+            if (!join || totals.runCount == 0) {
+                if (classHeroes.isNotEmpty()) entry.delete() // 랭킹 참여 끔 또는 이번 주 기록 없음
+            } else {
+                entry.set(
+                    mapOf(
+                        "nickname" to nickname,
+                        "level" to classHeroes.maxOf { it.level },
+                        "distanceMeters" to totals.distanceMeters,
+                        "runCount" to totals.runCount,
+                        "updatedAt" to now.toEpochMilli(),
+                    ),
+                )
+            }
         }
+        val hero = local.activeHero()
+        val level = hero?.level ?: 1
         firestore.publicProfile(uid).set(
-            mapOf("nickname" to nickname, "level" to level, "title" to LevelSystem.tierFor(level).title),
+            mapOf(
+                "nickname" to nickname,
+                "level" to level,
+                "title" to (hero?.title ?: "견습 모험가"),
+                "characterClass" to hero?.characterClass,
+            ),
             SetOptions.merge(),
         )
     }
 
-    private fun characterUpdate(c: com.runquest.app.data.db.CharacterEntity) = mapOf(
-        "character" to FirestoreMappers.characterToMap(c, includeBody = settings.settings.value.uploadBodyInfo),
+    private suspend fun characterUpdate(c: com.runquest.app.data.db.CharacterEntity) = mapOf(
+        "character" to FirestoreMappers.characterToMap(
+            c, includeBody = settings.settings.value.uploadBodyInfo, activeHeroUuid = local.activeHero()?.uuid,
+        ),
         "updatedAt" to System.currentTimeMillis(),
     )
 

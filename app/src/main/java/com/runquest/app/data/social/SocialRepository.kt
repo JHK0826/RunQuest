@@ -77,8 +77,10 @@ class SocialRepository(
     suspend fun updateNickname(uid: String, nickname: String, weekKey: String) {
         firestore.user(uid).set(mapOf("nickname" to nickname), SetOptions.merge()).await()
         firestore.publicProfile(uid).set(mapOf("nickname" to nickname), SetOptions.merge()).await()
-        // 이번 주 랭킹에 이미 올라가 있으면 이름도 바꾼다 (없으면 무시)
-        runCatching { firestore.leaderboardEntries(weekKey).document(uid).update("nickname", nickname).await() }
+        // 이번 주 직업별 랭킹에 이미 올라가 있으면 이름도 바꾼다 (없으면 무시)
+        for (key in boardKeys(weekKey)) {
+            runCatching { firestore.leaderboardEntries(key).document(uid).update("nickname", nickname).await() }
+        }
         prefs.nickname = nickname
     }
 
@@ -116,7 +118,7 @@ class SocialRepository(
         }.sortedBy { it.nickname }
     }
 
-    /** 이번 주 전체 랭킹 상위 [limit] 명 */
+    /** 이번 주 랭킹 상위 [limit] 명. [weekKey] 는 직업별 랭킹 키 ([FirestorePaths.classBoardKey]) */
     suspend fun globalLeaderboard(weekKey: String, limit: Long = 50): List<LeaderboardEntry> =
         firestore.leaderboardEntries(weekKey)
             .orderBy("distanceMeters", Query.Direction.DESCENDING)
@@ -147,8 +149,12 @@ class SocialRepository(
         val code = firestore.user(uid).get().await().getString("friendCode") ?: prefs.friendCode
         firestore.publicProfile(uid).delete().await()
         code?.let { runCatching { firestore.friendCode(it).delete().await() } }
-        runCatching { firestore.leaderboardEntries(weekKey).document(uid).delete().await() }
+        for (key in boardKeys(weekKey)) runCatching { firestore.leaderboardEntries(key).document(uid).delete().await() }
     }
+
+    /** 이번 주의 직업별 랭킹 키 (v0.3 이하가 쓰던 통합 랭킹 키 포함) */
+    private fun boardKeys(weekKey: String) =
+        listOf(weekKey) + com.runquest.app.domain.CharacterClass.entries.map { FirestorePaths.classBoardKey(weekKey, it) }
 
     private fun com.google.firebase.firestore.DocumentSnapshot.toEntry() = LeaderboardEntry(
         uid = id,

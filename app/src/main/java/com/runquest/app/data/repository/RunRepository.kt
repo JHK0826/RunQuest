@@ -43,8 +43,14 @@ class RunRepository(
     private val progressDao = db.progressDao()
     private val itemDao = db.itemDao()
     private val activeRunDao = db.activeRunDao()
+    private val heroDao = db.heroDao()
+    private val active = ActiveHeroSource(db)
 
-    fun observeRuns(): Flow<List<RunEntity>> = runDao.observeAll()
+    /** 지금 캐릭터의 러닝 기록 */
+    fun observeRuns(): Flow<List<RunEntity>> = active.follow(emptyList()) { runDao.observeByHero(it) }
+
+    /** 모든 캐릭터의 러닝 기록 (계정 공통: 퀘스트·업적) */
+    fun observeAllRuns(): Flow<List<RunEntity>> = runDao.observeAll()
 
     fun observeRun(id: Long): Flow<RunEntity?> = runDao.observeById(id)
 
@@ -53,11 +59,13 @@ class RunRepository(
     /** 1km 구간 기록 (v0.2.0 이전 기록은 비어 있음) */
     suspend fun getSplits(runId: Long): List<Split> = runDao.getSplits(runId).map { it.toSplit() }
 
-    /** 통계·최고 기록용: 모든 러닝과 구간 */
-    fun observeRecordInputs(): Flow<List<RunRecordInput>> =
-        combine(runDao.observeAll(), runDao.observeAllSplits()) { runs, splits -> toRecordInputs(runs, splits) }
+    /** 통계·최고 기록용: 지금 캐릭터의 러닝과 구간 */
+    fun observeRecordInputs(): Flow<List<RunRecordInput>> = active.follow(emptyList()) { heroId ->
+        combine(runDao.observeByHero(heroId), runDao.observeSplitsByHero(heroId)) { runs, splits -> toRecordInputs(runs, splits) }
+    }
 
-    private suspend fun recordInputs(): List<RunRecordInput> = toRecordInputs(runDao.getAll(), runDao.getAllSplits())
+    private suspend fun recordInputs(heroId: Long): List<RunRecordInput> =
+        toRecordInputs(runDao.getByHero(heroId), runDao.getSplitsByHero(heroId))
 
     private fun toRecordInputs(runs: List<RunEntity>, splits: List<RunSplitEntity>): List<RunRecordInput> {
         val byRun = splits.groupBy({ it.runId }, { it.toSplit() })
@@ -83,7 +91,9 @@ class RunRepository(
     }
 
     private suspend fun saveRunLocally(run: CompletedRun): Pair<RewardOutcome, Long> = db.withTransaction {
-        val earlier = recordInputs()
+        // 러닝은 지금 캐릭터의 것이다 (러닝 중에는 캐릭터를 바꿀 수 없다)
+        val hero = active.get() ?: error("캐릭터가 없습니다")
+        val earlier = recordInputs(hero.id)
         val xp = ExperienceCalculator.calculate(run.distanceMeters, run.activeMillis)
         val character = characterDao.get() ?: CharacterEntity()
         // 저장 시점의 몸무게로 계산해 기록에 고정한다 (나중에 몸무게를 바꿔도 과거 기록은 유지).
@@ -106,6 +116,7 @@ class RunRepository(
                 goldEarned = gold,
                 itemsFound = newItems.size,
                 steps = run.steps,
+                heroId = hero.id,
             ),
         )
         val runUuid = runDao.getById(runId)?.uuid
@@ -119,9 +130,11 @@ class RunRepository(
                     endurance = it.stats.endurance,
                     agility = it.stats.agility,
                     willpower = it.stats.willpower,
+                    intelligence = it.stats.intelligence,
                     acquiredAt = run.endedAt,
                     sourceRunId = runId,
                     sourceRunUuid = runUuid,
+                    heroId = hero.id,
                 )
             },
         )
@@ -131,7 +144,7 @@ class RunRepository(
         val now = Instant.ofEpochMilli(run.endedAt)
         val outcome = RewardCalculator.compute(
             runXp = xp,
-            totalXpBefore = character.totalXp,
+            totalXpBefore = hero.totalXp,
             allRuns = runDao.getAll().map { it.toSummary() },
             completedQuestKeys = progressDao.getQuestCompletions().map { it.questId to it.periodKey }.toSet(),
             unlockedAchievements = progressDao.getAchievements().map { it.id }.toSet(),
@@ -153,7 +166,7 @@ class RunRepository(
             },
         )
         progressDao.insertAchievements(outcome.newAchievements.map { AchievementEntity(it.id, run.endedAt) })
-        characterDao.upsert(character.copy(totalXp = outcome.totalXpAfter, gold = character.gold + gold))
+        heroDao.update(hero.copy(totalXp = outcome.totalXpAfter, gold = hero.gold + gold, lastPlayedAt = run.endedAt))
         activeRunDao.deleteState()
         activeRunDao.deletePoints()
         outcome to runId

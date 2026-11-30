@@ -54,5 +54,5 @@ object VoiceScript {
     fun shouldAnnounce(drop: Drop): Boolean = drop is Drop.NewItem && drop.rarity.ordinal >= ANNOUNCE_MIN_RARITY.ordinal
 
     /** "희귀 등급, 질풍의 단검 획득!" */
-    fun itemDrop(drop: Drop.NewItem): String = "${drop.rarity.label} 등급, ${drop.template?.name ?: "아이템"} 획득!"
+    fun itemDrop(drop: Drop.NewItem): String = "${drop.rarity.label} 등급, ${drop.name} 획득!"
 }

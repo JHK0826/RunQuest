@@ -1,0 +1,138 @@
+package com.runquest.app.ui.components
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.provider.Settings
+import android.util.LruCache
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.unit.Dp
+import com.runquest.app.R
+import com.runquest.app.domain.HeroLook
+import com.runquest.app.ui.art.CharacterArt
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+/**
+ * 직접 그린 픽셀 아트.
+ * - 캐릭터: [CharacterArt] 가 직업·칭호 단계·외형에 맞춰 코드로 그린다 (32×32, 달리기 4프레임)
+ * - 아이콘: 상자·코인 16×16 (`tools/pixel_sprites.py` 로 생성한 `res/drawable-nodpi`), 아이템 아이콘은 [ItemIcons]
+ */
+object PixelSprites {
+    @DrawableRes val chest: Int = R.drawable.pixel_chest
+
+    @DrawableRes val coin: Int = R.drawable.pixel_coin
+}
+
+/** 캐릭터 그림 캐시. 그림 한 장은 32×32 라 작지만, 달리기 애니메이션이 같은 그림을 반복해서 쓰므로 모아 둔다. */
+object HeroBitmaps {
+    private val cache = LruCache<Pair<HeroLook, Int?>, ImageBitmap>(96)
+
+    fun get(look: HeroLook, frame: Int? = null): ImageBitmap {
+        val key = look to frame
+        return cache.get(key) ?: Bitmap.createBitmap(
+            CharacterArt.render(look, frame), CharacterArt.SIZE, CharacterArt.SIZE, Bitmap.Config.ARGB_8888,
+        ).asImageBitmap().also { cache.put(key, it) }
+    }
+}
+
+/**
+ * 픽셀 아트를 흐리지 않게 그린다: 최근접 보간, 원본 픽셀의 정수 배 크기(요청한 크기에 가장 가까운 배율).
+ * 배율이 정수가 아니면 픽셀마다 굵기가 달라 보이므로 실제 크기는 [size] 와 조금 다를 수 있다.
+ */
+@Composable
+fun PixelBitmap(
+    bitmap: ImageBitmap,
+    contentDescription: String?,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    alpha: Float = 1f,
+    colorFilter: ColorFilter? = null,
+) {
+    val density = LocalDensity.current
+    val scale = (with(density) { size.toPx() } / bitmap.width).roundToInt().coerceAtLeast(1)
+    Image(
+        bitmap = bitmap,
+        contentDescription = contentDescription,
+        modifier = modifier.size(with(density) { (bitmap.width * scale).toDp() }),
+        contentScale = ContentScale.FillBounds,
+        alpha = alpha,
+        colorFilter = colorFilter,
+        filterQuality = FilterQuality.None,
+    )
+}
+
+/** 리소스 픽셀 아트 ([PixelBitmap] 참고) */
+@Composable
+fun PixelImage(
+    @DrawableRes id: Int,
+    contentDescription: String?,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    alpha: Float = 1f,
+    colorFilter: ColorFilter? = null,
+) = PixelBitmap(ImageBitmap.imageResource(id), contentDescription, size, modifier, alpha, colorFilter)
+
+/** 캐릭터 (서 있는 모습) */
+@Composable
+fun HeroSprite(look: HeroLook, size: Dp, modifier: Modifier = Modifier, contentDescription: String? = null) {
+    PixelBitmap(remember(look) { HeroBitmaps.get(look) }, contentDescription, size, modifier)
+}
+
+/**
+ * 러닝 화면의 캐릭터. [running] 이면 달리기 4프레임을 걸음 속도(케이던스)에 맞춰 돌리고, 아니면 서 있는다.
+ * 기기 설정에서 애니메이션을 끈 사용자(애니메이터 배율 0)에게는 움직이지 않는 달리기 자세를 보여 준다.
+ */
+@Composable
+fun RunningHero(
+    look: HeroLook,
+    running: Boolean,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    stepsPerMinute: Double? = null,
+    contentDescription: String? = null,
+) {
+    val context = LocalContext.current
+    val motionAllowed = remember(context) { animationsEnabled(context) }
+    var frame by remember { mutableIntStateOf(0) }
+    val frameMillis by rememberUpdatedState(runFrameMillis(stepsPerMinute))
+    if (running && motionAllowed) {
+        LaunchedEffect(look) {
+            while (true) {
+                delay(frameMillis)
+                // 화면 프레임에 맞춰 바꾼다. UI 테스트(시계 자동 진행)에서는 무한 애니메이션이 꺼져 첫 프레임에 멈춘다.
+                withInfiniteAnimationFrameMillis { frame = (frame + 1) % CharacterArt.RUN_FRAMES }
+            }
+        }
+    }
+    val bitmap = HeroBitmaps.get(look, if (running) frame else null)
+    PixelBitmap(bitmap, contentDescription, size, modifier)
+}
+
+/** 한 프레임의 길이(ms). 한 걸음 = 2프레임(발 들기 → 착지). 케이던스를 모르면 170걸음/분, 120~220 으로 제한 */
+fun runFrameMillis(stepsPerMinute: Double?): Long =
+    (60_000.0 / (stepsPerMinute ?: DEFAULT_CADENCE).coerceIn(120.0, 220.0) / 2).roundToLong()
+
+private const val DEFAULT_CADENCE = 170.0
+
+private fun animationsEnabled(context: Context): Boolean =
+    Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f

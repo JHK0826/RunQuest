@@ -54,9 +54,15 @@ class ExperienceTest {
 
     @Test
     fun `칭호`() {
-        assertEquals("견습 러너", LevelSystem.tierFor(1).title)
-        assertEquals("초보 모험가", LevelSystem.tierFor(5).title)
-        assertEquals("전설의 질주자", LevelSystem.tierFor(99).title)
+        // 칭호 = 단계 + 직업
+        assertEquals("견습 기사", LevelSystem.tierFor(1).title(CharacterClass.KNIGHT))
+        assertEquals("초보 궁수", LevelSystem.tierFor(5).title(CharacterClass.ARCHER))
+        assertEquals("전설의 마법사", LevelSystem.tierFor(99).title(CharacterClass.MAGE))
+        // 단계 번호(캐릭터 그림 선택)와 다음 칭호
+        assertEquals(listOf(0, 0, 1, 1, 2, 4, 5, 5), listOf(1, 4, 5, 9, 10, 49, 50, 99).map(LevelSystem::tierIndex))
+        assertEquals("초보", LevelSystem.nextTier(1)?.rank)
+        assertEquals("전설의", LevelSystem.nextTier(49)?.rank)
+        assertEquals(null, LevelSystem.nextTier(50))
     }
 
     @Test

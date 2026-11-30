@@ -4,8 +4,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.runquest.app.data.FixedRandom
 import com.runquest.app.data.RecordingCloudSync
 import com.runquest.app.data.TestData
+import com.runquest.app.data.addHero
 import com.runquest.app.data.db.AppDatabase
-import com.runquest.app.data.db.CharacterEntity
 import com.runquest.app.data.db.ItemEntity
 import com.runquest.app.domain.EnhanceResult
 import kotlinx.coroutines.runBlocking
@@ -26,14 +26,18 @@ class ItemRepositoryTest {
     fun setUp() {
         db = TestData.inMemoryDb()
         cloud = RecordingCloudSync()
+        heroId = kotlinx.coroutines.runBlocking { db.addHero() }
     }
+
+    private var heroId = 0L
+    private suspend fun hero() = db.heroDao().get(heroId)!!
 
     @After
     fun tearDown() = db.close()
 
     private fun item(templateId: String, rarity: String = "COMMON", enhance: Int = 0, equipped: Boolean = false) = ItemEntity(
         templateId = templateId, rarity = rarity, level = 1, strength = 3, endurance = 0, agility = 1, willpower = 0,
-        enhanceLevel = enhance, equipped = equipped, acquiredAt = 1,
+        enhanceLevel = enhance, equipped = equipped, acquiredAt = 1, heroId = heroId,
     )
 
     private suspend fun ids() = db.itemDao().getAll().associate { it.templateId to it.id }
@@ -62,7 +66,7 @@ class ItemRepositoryTest {
         assertEquals(0, repo.sell(ids.getValue("boots"))) // 장착 중
         assertEquals(240, repo.sell(ids.getValue("gloves"))) // 120 × (1 + 0.5 × 2)
 
-        assertEquals(240L, db.characterDao().get()!!.gold)
+        assertEquals(240L, hero().gold)
         assertEquals(listOf("boots"), db.itemDao().getAll().map { it.templateId })
         assertEquals(1, cloud.calls.count { it.startsWith("itemDeleted:") })
     }
@@ -75,13 +79,13 @@ class ItemRepositoryTest {
 
         assertEquals(EnhanceResult.NOT_ENOUGH_GOLD, ItemRepository(db, cloud, FixedRandom(0.0)).enhance(id))
 
-        db.characterDao().upsert(CharacterEntity(gold = 300))
+        db.heroDao().update(hero().copy(gold = 300))
         assertEquals(EnhanceResult.FAILURE, ItemRepository(db, cloud, FixedRandom(0.95)).enhance(id))
-        assertEquals(180L, db.characterDao().get()!!.gold)
+        assertEquals(180L, hero().gold)
         assertEquals(3, db.itemDao().get(id)!!.enhanceLevel) // 실패해도 단계 유지
 
         assertEquals(EnhanceResult.SUCCESS, ItemRepository(db, cloud, FixedRandom(0.1)).enhance(id))
-        assertEquals(60L, db.characterDao().get()!!.gold)
+        assertEquals(60L, hero().gold)
         assertEquals(4, db.itemDao().get(id)!!.enhanceLevel)
     }
 }

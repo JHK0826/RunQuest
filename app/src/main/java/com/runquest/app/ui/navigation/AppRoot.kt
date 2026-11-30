@@ -19,6 +19,8 @@ import com.runquest.app.ui.account.AccountSetupScreen
 import com.runquest.app.ui.account.LoginScreen
 import com.runquest.app.ui.account.SessionState
 import com.runquest.app.ui.account.SessionViewModel
+import com.runquest.app.ui.character.CharacterCreationScreen
+import com.runquest.app.ui.character.HeroViewModel
 import com.runquest.app.ui.settings.PrivacyPolicyScreen
 
 /** 로그인 상태에 따라 로그인 → 첫 설정 → 메인 탭을 보여 준다. Firebase 미설정 빌드는 바로 메인 탭. */
@@ -50,6 +52,21 @@ fun AppRoot(session: SessionViewModel = viewModel(factory = AppViewModelFactory.
                 onOpenPrivacyPolicy = { showPolicy = true },
             )
         }
-        SessionState.LocalOnly, SessionState.Ready -> RunQuestNavHost()
+        SessionState.LocalOnly, SessionState.Ready -> HeroGate { RunQuestNavHost() }
+    }
+}
+
+/** 캐릭터가 하나도 없으면(처음 시작, v0.3 이하에서 업데이트) 캐릭터 만들기 창을 먼저 띄운다 */
+@Composable
+private fun HeroGate(content: @Composable () -> Unit) {
+    val heroes: HeroViewModel = viewModel(factory = AppViewModelFactory.instance)
+    val list by heroes.state.collectAsStateWithLifecycle()
+    val s = list
+    when {
+        s == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        s.heroes.isEmpty() -> Box(Modifier.safeDrawingPadding()) {
+            CharacterCreationScreen(first = true, onDone = {}, viewModel = heroes)
+        }
+        else -> content()
     }
 }

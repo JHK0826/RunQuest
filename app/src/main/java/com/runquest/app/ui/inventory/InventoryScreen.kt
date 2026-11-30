@@ -107,21 +107,12 @@ fun InventoryScreen(viewModel: InventoryViewModel = viewModel(factory = AppViewM
                 ) {
                     ItemIcon(item, 64.dp)
                     Text(
-                        item.template?.name ?: "?",
+                        item.name,
                         style = MaterialTheme.typography.labelSmall,
                         color = item.rarity.color,
                         maxLines = 1,
                     )
                 }
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    "아이콘: game-icons.net (Lorc, Delapouite) · CC BY 3.0",
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -208,13 +199,13 @@ private fun ItemSheet(
                 Column {
                     Text(item.displayName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = item.rarity.color)
                     Text(
-                        "${item.slot?.label ?: "-"} · Lv.${item.level} · ${item.rarity.label} 등급",
+                        "${item.slot?.label ?: "-"} · 착용 Lv.${item.requiredLevel} · ${item.rarity.label} 등급",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
             HorizontalDivider()
-            Text("능력치" + if (equippedInSlot != null) "  (장착 중인 ${equippedInSlot.template?.name} 대비)" else "", style = MaterialTheme.typography.labelLarge)
+            Text("능력치" + if (equippedInSlot != null) "  (장착 중인 ${equippedInSlot.name} 대비)" else "", style = MaterialTheme.typography.labelLarge)
             StatCompare(item.stats, equippedInSlot?.stats)
 
             HorizontalDivider()

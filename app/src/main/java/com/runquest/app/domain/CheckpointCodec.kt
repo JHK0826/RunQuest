@@ -5,7 +5,7 @@ package com.runquest.app.domain
  * 숫자는 Kotlin 의 toString(로케일과 무관)으로 쓴다.
  *
  * 구간:   "1000.0:372000;1000.0:365000"            (거리:시간, 순서대로)
- * 전리품: "G|20|500.0;I|gloves|RARE|3|4,0,4,0|1000.0"  (종류|값...|드롭 지점 거리)
+ * 전리품: "G|20|500.0;I|gloves|RARE|3|4,0,4,0,0|1000.0"  (종류|값...|드롭 지점 거리, 능력치 = 힘,지구력,민첩,의지,지력)
  */
 object CheckpointCodec {
 
@@ -23,7 +23,7 @@ object CheckpointCodec {
             is Drop.Gold -> "G|${d.amount}|${r.atDistanceMeters}"
             is Drop.NewItem -> {
                 val s = d.stats
-                "I|${d.templateId}|${d.rarity.name}|${d.level}|${s.strength},${s.endurance},${s.agility},${s.willpower}|${r.atDistanceMeters}"
+                "I|${d.templateId}|${d.rarity.name}|${d.level}|${s.strength},${s.endurance},${s.agility},${s.willpower},${s.intelligence}|${r.atDistanceMeters}"
             }
         }
     }
@@ -35,9 +35,9 @@ object CheckpointCodec {
                 when (f[0]) {
                     "G" -> LootRecord(Drop.Gold(f[1].toInt()), f[2].toDouble())
                     "I" -> {
-                        val (str, end, agi, wil) = f[4].split(',').map { it.toInt() }
+                        val v = f[4].split(',').map { it.toInt() } // v0.3 이하 체크포인트는 지력 없이 4개
                         LootRecord(
-                            Drop.NewItem(f[1], Rarity.valueOf(f[2]), f[3].toInt(), CharacterStats(str, end, agi, wil)),
+                            Drop.NewItem(f[1], Rarity.valueOf(f[2]), f[3].toInt(), CharacterStats(v[0], v[1], v[2], v[3], v.getOrElse(4) { 0 })),
                             f[5].toDouble(),
                         )
                     }

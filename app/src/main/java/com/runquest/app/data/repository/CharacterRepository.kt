@@ -1,25 +1,126 @@
 package com.runquest.app.data.repository
 
+import androidx.room.withTransaction
 import com.runquest.app.data.db.AchievementEntity
 import com.runquest.app.data.db.AppDatabase
 import com.runquest.app.data.db.CharacterEntity
+import com.runquest.app.data.db.HeroEntity
 import com.runquest.app.data.db.QuestCompletionEntity
 import com.runquest.app.data.sync.CloudSync
 import com.runquest.app.data.sync.NoOpCloudSync
+import com.runquest.app.domain.Appearance
 import com.runquest.app.domain.BodyProfile
+import com.runquest.app.domain.CharacterClass
+import com.runquest.app.domain.HeroRules
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
-class CharacterRepository(db: AppDatabase, private val cloudSync: CloudSync = NoOpCloudSync) {
+/** 지금 고른 캐릭터를 찾는다. 고른 적이 없으면 가장 최근에 달린 캐릭터. */
+class ActiveHeroSource(db: AppDatabase) {
     private val characterDao = db.characterDao()
-    private val progressDao = db.progressDao()
+    private val heroDao = db.heroDao()
 
-    /** 캐릭터가 아직 없으면 기본 캐릭터를 내보낸다. */
+    fun observe(): Flow<HeroEntity?> = combine(characterDao.observe(), heroDao.observeAll()) { c, heroes -> pick(c, heroes) }
+
+    fun observeId(): Flow<Long?> = observe().map { it?.id }.distinctUntilChanged()
+
+    suspend fun get(): HeroEntity? = pick(characterDao.get(), heroDao.getAll())
+
+    /** 지금 캐릭터의 목록(러닝·아이템 등)을 따라간다. 캐릭터가 없으면 [empty]. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun <T> follow(empty: T, block: (Long) -> Flow<T>): Flow<T> =
+        observeId().flatMapLatest { id -> if (id == null) flowOf(empty) else block(id) }
+
+    private fun pick(c: CharacterEntity?, heroes: List<HeroEntity>): HeroEntity? =
+        heroes.firstOrNull { it.id == c?.activeHeroId } ?: heroes.maxByOrNull { it.lastPlayedAt }
+}
+
+class CharacterRepository(private val db: AppDatabase, private val cloudSync: CloudSync = NoOpCloudSync) {
+    private val characterDao = db.characterDao()
+    private val heroDao = db.heroDao()
+    private val runDao = db.runDao()
+    private val itemDao = db.itemDao()
+    private val progressDao = db.progressDao()
+    val active = ActiveHeroSource(db)
+
+    /** 계정 공통 정보(신체 정보, 지금 캐릭터 id). 아직 없으면 기본값. */
     fun observeCharacter(): Flow<CharacterEntity> = characterDao.observe().map { it ?: CharacterEntity() }
 
+    fun observeHeroes(): Flow<List<HeroEntity>> = heroDao.observeAll()
+
+    fun observeActiveHero(): Flow<HeroEntity?> = active.observe()
+
+    suspend fun activeHero(): HeroEntity? = active.get()
+
+    suspend fun heroCount(): Int = heroDao.getAll().size
+
+    /**
+     * 새 캐릭터를 만들고 지금 캐릭터로 고른다. 처음 만드는 캐릭터는 v6 까지의 단일 캐릭터 경험치·골드·아이템·기록을 물려받는다.
+     * @param profile 처음 만들 때 함께 입력한 신체 정보 (계정 공통)
+     * @return 새 캐릭터 id. 캐릭터 수가 최대면 null.
+     */
+    suspend fun createHero(name: String, cls: CharacterClass, appearance: Appearance, profile: BodyProfile? = null): Long? {
+        val id = db.withTransaction {
+            val heroes = heroDao.getAll()
+            if (heroes.size >= HeroRules.MAX_HEROES) return@withTransaction null
+            val account = characterDao.get() ?: CharacterEntity()
+            val first = heroes.isEmpty()
+            val now = System.currentTimeMillis()
+            val a = appearance.normalized()
+            val id = heroDao.insert(
+                HeroEntity(
+                    name = cleanName(name, fallback = account.name),
+                    characterClass = cls.name,
+                    skin = a.skin, face = a.face, hairStyle = a.hairStyle, hairColor = a.hairColor, outfit = a.outfit,
+                    totalXp = if (first) account.totalXp else 0,
+                    gold = if (first) account.gold else 0,
+                    createdAt = now,
+                    lastPlayedAt = now,
+                ),
+            )
+            if (first) {
+                runDao.adoptOrphans(id)
+                itemDao.adoptOrphans(id)
+            }
+            var updated = account.copy(activeHeroId = id)
+            if (first) updated = updated.copy(totalXp = 0, gold = 0)
+            if (profile != null) updated = updated.withProfile(profile)
+            characterDao.upsert(updated)
+            id
+        }
+        if (id != null) {
+            cloudSync.characterChanged()
+            cloudSync.refreshStats() // 공개 프로필(레벨·칭호)
+        }
+        return id
+    }
+
+    /** 다른 캐릭터로 바꾼다 (진행 중인 러닝이 없을 때만 화면에서 부른다) */
+    suspend fun switchHero(id: Long) {
+        db.withTransaction {
+            val hero = heroDao.get(id) ?: return@withTransaction
+            heroDao.update(hero.copy(lastPlayedAt = System.currentTimeMillis()))
+            characterDao.upsert((characterDao.get() ?: CharacterEntity()).copy(activeHeroId = id))
+        }
+        cloudSync.characterChanged()
+        cloudSync.refreshStats()
+    }
+
+    /** 지금 캐릭터의 외형을 바꾼다 (직업은 바꿀 수 없다) */
+    suspend fun updateAppearance(appearance: Appearance) {
+        val hero = active.get() ?: return
+        heroDao.update(hero.withAppearance(appearance.normalized()))
+        cloudSync.characterChanged()
+    }
+
     suspend fun rename(name: String) {
-        val current = characterDao.get() ?: CharacterEntity()
-        characterDao.upsert(current.copy(name = name.trim().take(12).ifBlank { current.name }))
+        val hero = active.get() ?: return
+        heroDao.update(hero.copy(name = cleanName(name, fallback = hero.name)))
         cloudSync.characterChanged()
     }
 
@@ -34,4 +135,6 @@ class CharacterRepository(db: AppDatabase, private val cloudSync: CloudSync = No
     fun observeQuestCompletions(): Flow<List<QuestCompletionEntity>> = progressDao.observeQuestCompletions()
 
     fun observeAchievements(): Flow<List<AchievementEntity>> = progressDao.observeAchievements()
+
+    private fun cleanName(name: String, fallback: String) = name.trim().take(HeroRules.NAME_MAX).ifBlank { fallback.ifBlank { "러너" } }
 }

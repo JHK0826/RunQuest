@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.runquest.app.data.db.AppDatabase
+import com.runquest.app.data.db.CharacterEntity
+import com.runquest.app.data.db.HeroEntity
+import com.runquest.app.domain.CharacterClass
 import com.runquest.app.data.sync.CloudSync
 import kotlin.random.Random
 
@@ -13,6 +16,13 @@ object TestData {
 
     fun inMemoryDb(): AppDatabase =
         Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
+}
+
+/** 캐릭터를 하나 만들고 지금 캐릭터로 고른다 (러닝·아이템은 캐릭터에 속한다) */
+suspend fun AppDatabase.addHero(cls: CharacterClass = CharacterClass.KNIGHT, name: String = "테스터"): Long {
+    val id = heroDao().insert(HeroEntity(name = name, characterClass = cls.name))
+    characterDao().upsert((characterDao().get() ?: CharacterEntity()).copy(activeHeroId = id))
+    return id
 }
 
 /** 호출 내역을 기록하는 가짜 CloudSync */

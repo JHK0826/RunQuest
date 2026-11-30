@@ -8,7 +8,6 @@ import com.runquest.app.data.account.AccountUser
 import com.runquest.app.data.account.AuthRepository
 import com.runquest.app.data.settings.AppSettings
 import com.runquest.app.data.sync.LocalDataStore
-import com.runquest.app.domain.LevelSystem
 import com.runquest.app.domain.sync.DataSummary
 import com.runquest.app.domain.sync.SyncAction
 import com.runquest.app.domain.sync.SyncDecision
@@ -153,8 +152,9 @@ class SessionViewModel(
                     }
                 }
                 applyPrivacy() // 내려받은 계정 설정보다 지금 고른 값을 우선한다
-                val level = LevelSystem.levelInfo(local.character()?.totalXp ?: 0).level
-                fb.socialRepository.setupProfile(uid, name, level, LevelSystem.tierFor(level).title)
+                // 캐릭터는 이 설정 뒤에 만들 수도 있다 (그때는 캐릭터를 만들면 공개 프로필이 다시 올라간다)
+                val hero = local.activeHero()
+                fb.socialRepository.setupProfile(uid, name, hero?.level ?: 1, hero?.title ?: "견습 모험가")
                 fb.syncRepository.markSynced(uid)
                 fb.cloudSync.privacyChanged() // 개인정보 설정 저장 + 캐릭터·랭킹 반영
             }.onSuccess { _state.value = SessionState.Ready }

@@ -11,6 +11,7 @@ object FirestorePaths {
     const val ITEMS = "items"
     const val QUESTS = "quests"
     const val ACHIEVEMENTS = "achievements"
+    const val HEROES = "heroes"
     const val FRIENDS = "friends"
     const val PUBLIC_PROFILES = "public_profiles"
     const val FRIEND_CODES = "friend_codes"
@@ -18,7 +19,7 @@ object FirestorePaths {
     const val ENTRIES = "entries"
 
     /** 사용자 문서 아래 개인 데이터 컬렉션 */
-    val USER_COLLECTIONS = listOf(RUNS, ITEMS, QUESTS, ACHIEVEMENTS, FRIENDS)
+    val USER_COLLECTIONS = listOf(RUNS, ITEMS, QUESTS, ACHIEVEMENTS, FRIENDS, HEROES)
 
     fun FirebaseFirestore.user(uid: String): DocumentReference = collection(USERS).document(uid)
     fun FirebaseFirestore.userCollection(uid: String, name: String): CollectionReference = user(uid).collection(name)
@@ -26,4 +27,7 @@ object FirestorePaths {
     fun FirebaseFirestore.friendCode(code: String): DocumentReference = collection(FRIEND_CODES).document(code)
     fun FirebaseFirestore.leaderboardEntries(weekKey: String): CollectionReference =
         collection(LEADERBOARDS).document(weekKey).collection(ENTRIES)
+
+    /** 직업별 주간 랭킹: leaderboards/{주 키}_{직업}/entries/{uid} */
+    fun classBoardKey(weekKey: String, cls: com.runquest.app.domain.CharacterClass) = "${weekKey}_${cls.name}"
 }

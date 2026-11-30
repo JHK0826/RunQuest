@@ -2,6 +2,7 @@ package com.runquest.app.data.sync
 
 import com.runquest.app.data.db.AchievementEntity
 import com.runquest.app.data.db.CharacterEntity
+import com.runquest.app.data.db.HeroEntity
 import com.runquest.app.data.db.ItemEntity
 import com.runquest.app.data.db.QuestCompletionEntity
 import com.runquest.app.data.db.RunEntity
@@ -49,11 +50,12 @@ class FirestoreMappersTest {
     fun `아이템 문서 왕복 - 로컬 id 대신 러닝 uuid 로 연결`() {
         val item = ItemEntity(
             id = 7, uuid = "item-uuid", templateId = "gloves", rarity = "RARE", level = 3,
-            strength = 4, endurance = 0, agility = 4, willpower = 0, enhanceLevel = 2, equipped = true,
-            acquiredAt = 99, sourceRunId = 42, sourceRunUuid = "run-uuid",
+            strength = 4, endurance = 0, agility = 4, willpower = 0, intelligence = 2, enhanceLevel = 2, equipped = true,
+            acquiredAt = 99, sourceRunId = 42, sourceRunUuid = "run-uuid", heroId = 3,
         )
-        val back = FirestoreMappers.mapToItem(FirestoreMappers.itemToMap(item))
-        assertEquals(item.copy(id = 0, sourceRunId = null), back)
+        // 기기마다 다른 캐릭터 id 대신 캐릭터 uuid 로 연결한다
+        val back = FirestoreMappers.mapToItem(FirestoreMappers.itemToMap(item, heroUuid = "hero-uuid"))
+        assertEquals(ItemRecord(item.copy(id = 0, sourceRunId = null, heroId = null), "hero-uuid"), back)
     }
 
     @Test
@@ -64,6 +66,11 @@ class FirestoreMappersTest {
         // 신체 정보가 없는 캐릭터
         val bare = CharacterEntity(name = "러너", totalXp = 0, createdAt = 1)
         assertEquals(bare, FirestoreMappers.mapToCharacter(FirestoreMappers.characterToMap(bare)))
+        assertEquals("hero-1", FirestoreMappers.characterToMap(bare, activeHeroUuid = "hero-1")["activeHeroUuid"])
+        // 캐릭터(직업·외형·경험치·골드)
+        val hero = HeroEntity(id = 9, uuid = "hero-1", name = "바람", characterClass = "MAGE", skin = 3, face = 2, hairStyle = 4,
+            hairColor = 6, outfit = 1, totalXp = 777, gold = 55, createdAt = 10, lastPlayedAt = 20)
+        assertEquals(hero.copy(id = 0), FirestoreMappers.mapToHero(FirestoreMappers.heroToMap(hero)))
     }
 
     @Test

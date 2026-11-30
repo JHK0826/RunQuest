@@ -3,6 +3,7 @@ package com.runquest.app.data.tracking
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.runquest.app.data.RecordingCloudSync
 import com.runquest.app.data.TestData
+import com.runquest.app.data.addHero
 import com.runquest.app.data.repository.RunRepository
 import com.runquest.app.data.db.AppDatabase
 import com.runquest.app.domain.Drop
@@ -43,6 +44,7 @@ class RecoveryTest {
     fun setUp() {
         db = TestData.inMemoryDb()
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        kotlinx.coroutines.runBlocking { db.addHero() }
     }
 
     @After
@@ -118,7 +120,7 @@ class RecoveryTest {
         m.awaitPersisted()
         assertTrue(runCatching { repository().saveRun(first) }.isFailure)
         assertEquals(0, db.runDao().getAll().size)
-        assertEquals(0, db.characterDao().get()?.gold ?: 0)
+        assertEquals(0, db.heroDao().getAll().single().gold)
 
         // 러닝을 일시정지 상태로 되돌린다 (거리·전리품·구간 그대로)
         assertTrue(m.restoreUnsaved())
@@ -138,7 +140,7 @@ class RecoveryTest {
         assertEquals(first.activeMillis, second.activeMillis)
         repository().saveRun(second)
         assertEquals(1, db.runDao().getAll().size)
-        assertEquals(20, db.characterDao().get()!!.gold) // 500m·1,000m 지점 골드 10 × 2 (한 번만 지급)
+        assertEquals(20, db.heroDao().getAll().single().gold) // 500m·1,000m 지점 골드 10 × 2 (한 번만 지급)
         assertNull(ActiveRunStore(db).load())
     }
 

@@ -5,42 +5,44 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
-/** 캐릭터 능력치. 레벨과 누적 기록에서 파생된다. */
+/** 능력치 종류 */
+enum class StatType(val label: String) {
+    STRENGTH("힘"), AGILITY("민첩"), INTELLIGENCE("지력"), WILLPOWER("의지"), ENDURANCE("지구력"),
+}
+
+/** 캐릭터 능력치 5종. 레벨에 따라 직업별로 오르고([ClassGrowth]), 장비 능력치가 더해진다. */
 data class CharacterStats(
-    /** 힘: 누적 거리 */
     val strength: Int,
-    /** 지구력: 최장 거리 */
     val endurance: Int,
-    /** 민첩: 최고 페이스 */
     val agility: Int,
-    /** 의지: 연속 러닝 일수 + 횟수 */
     val willpower: Int,
+    val intelligence: Int = 0,
 ) {
     operator fun plus(o: CharacterStats) = CharacterStats(
-        strength + o.strength, endurance + o.endurance, agility + o.agility, willpower + o.willpower,
+        strength + o.strength, endurance + o.endurance, agility + o.agility, willpower + o.willpower, intelligence + o.intelligence,
     )
 
-    /** 표시용 전투력 = 힘×4 + 지구력×3 + 민첩×3 + 의지×2 */
-    val combatPower: Int get() = strength * 4 + endurance * 3 + agility * 3 + willpower * 2
+    operator fun get(type: StatType): Int = when (type) {
+        StatType.STRENGTH -> strength
+        StatType.AGILITY -> agility
+        StatType.INTELLIGENCE -> intelligence
+        StatType.WILLPOWER -> willpower
+        StatType.ENDURANCE -> endurance
+    }
 
     /** 0 이 아닌 능력치만 (라벨, 값) 으로 */
-    fun nonZero(): List<Pair<String, Int>> = listOf(
-        "힘" to strength, "지구력" to endurance, "민첩" to agility, "의지" to willpower,
-    ).filter { it.second != 0 }
+    fun nonZero(): List<Pair<String, Int>> = StatType.entries.map { it.label to this[it] }.filter { it.second != 0 }
 
     companion object {
-        private const val BASE = 10
-        val ZERO = CharacterStats(0, 0, 0, 0)
+        val ZERO = CharacterStats(0, 0, 0, 0, 0)
 
-        fun from(records: PlayerRecords): CharacterStats {
-            val agilityBonus = records.bestPaceSecPerKm?.let { ((600.0 - it) / 10.0).coerceAtLeast(0.0) } ?: 0.0
-            return CharacterStats(
-                strength = BASE + (records.totalDistanceMeters / 1000.0).roundToInt() + records.level,
-                endurance = BASE + (records.longestRunMeters / 1000.0 * 3).roundToInt() + records.level,
-                agility = BASE + agilityBonus.roundToInt() + records.level,
-                willpower = BASE + records.longestStreakDays * 3 + records.runCount + records.level,
-            )
-        }
+        fun of(values: Map<StatType, Int>) = CharacterStats(
+            strength = values[StatType.STRENGTH] ?: 0,
+            endurance = values[StatType.ENDURANCE] ?: 0,
+            agility = values[StatType.AGILITY] ?: 0,
+            willpower = values[StatType.WILLPOWER] ?: 0,
+            intelligence = values[StatType.INTELLIGENCE] ?: 0,
+        )
     }
 }
 
