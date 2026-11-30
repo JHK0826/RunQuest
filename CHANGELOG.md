@@ -5,6 +5,11 @@
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-01
+
+### 수정
+- 휴대폰에 Google 계정이 있어도 로그인 화면에서 "이 기기에 Google 계정이 없습니다"가 뜨며 로그인되지 않던 문제. `Google 계정으로 시작하기`를 누르면 바로 "Google로 로그인" 창(계정 선택·추가 화면)을 띄운다. 그래도 계정을 불러오지 못하면 Firebase 에 서명 인증서(SHA-1·SHA-256) 등록 여부를 확인하라고 안내한다
+
 ## [0.5.0] - 2026-12-01
 
 일일 던전·주간 월드보스·장비 합성·추가 옵션을 넣은 버전입니다. v0.4.0 위에 업데이트 설치되고 기록은 유지됩니다(Room DB v8, 자동 마이그레이션). 처음 열면 시작 동의 화면이 나옵니다. 월드보스 랭킹을 쓰려면 Firestore 보안 규칙을 다시 배포해야 합니다(`bash tools/deploy_firebase.sh`). 보고서·산출물 문서는 v0.6.0에서 최신화합니다.
@@ -174,7 +179,8 @@
 - 칼로리는 평균 속도로 계산하므로 인터벌 러닝·고도 변화는 반영하지 않습니다.
 - 배포 APK는 디버그 키로 서명되어 있습니다(정식 스토어 배포용 아님).
 
-[Unreleased]: https://github.com/JHK0826/RunQuest/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/JHK0826/RunQuest/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/JHK0826/RunQuest/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/JHK0826/RunQuest/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/JHK0826/RunQuest/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/JHK0826/RunQuest/compare/v0.3.0...v0.3.1
