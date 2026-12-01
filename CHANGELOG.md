@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-01
+
+화면 구성을 하단 두 줄 탭으로 정리하고, 일일 던전을 입장·전투 연출 방식으로 바꾸고, 보스 6종을 픽셀 아트로 그린 버전입니다. v0.5.x 위에 업데이트 설치되고 기록은 유지됩니다(Room DB v8 그대로). 새 랭킹을 쓰려면 Firestore 보안 규칙을 다시 배포해야 합니다(`bash tools/deploy_firebase.sh`). 보고서·산출물 문서를 v0.6.0 기준으로 최신화했습니다.
+
 ### 추가
 - **보스 픽셀 아트:** 던전 관문·월드보스 보스 6종(고블린 족장·서리 늑대·해골 기사·독거미 여왕·오우거 군주·화염 드래곤)을 캐릭터와 같은 그림체(48×48, 진한 보라 외곽선·3단 명암·2등신)로 직접 그려 이모지를 대신한다. 던전 로비·입장·전투 연출(맞을 때 하얗게 번쩍)·결과, 월드보스 화면, 러닝 보상 창에 표시. `tools/pixel_bosses.py` 로 생성
 - **랭킹 5종 × 직업별:** 기록 탭의 `랭킹`에서 월간·주간·일간 거리, 전투력, 레벨 랭킹을 전체 또는 직업별로, 전체/친구로 본다. Firestore `rankings/{보드 키}/entries/{uid}` (보안 규칙 추가, 다시 배포 필요). v0.5 이하의 직업별 주간 거리 랭킹(`leaderboards`)은 더 쓰지 않는다
@@ -189,7 +193,8 @@
 - 칼로리는 평균 속도로 계산하므로 인터벌 러닝·고도 변화는 반영하지 않습니다.
 - 배포 APK는 디버그 키로 서명되어 있습니다(정식 스토어 배포용 아님).
 
-[Unreleased]: https://github.com/JHK0826/RunQuest/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/JHK0826/RunQuest/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/JHK0826/RunQuest/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/JHK0826/RunQuest/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/JHK0826/RunQuest/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/JHK0826/RunQuest/compare/v0.3.1...v0.4.0
