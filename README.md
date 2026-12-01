@@ -12,7 +12,7 @@ Google 계정으로 로그인하면 기록이 클라우드(Firebase)에 저장�
 1km 구간 기록·자동 일시정지·음성 안내·걸음 수 검사를 지원하고, 러닝 중 앱이 강제 종료되어도 기록을 이어 갈 수 있습니다.
 거리·시간 목표를 정해 진행률과 음성 안내를 받고, 기록 탭에서 주간·월간 거리 그래프와 최고 기록(1km·5km·10km)을 볼 수 있습니다.
 
-> 정보통신학과 네트워크응용프로젝트 · 최신 버전 **v0.6.0** · [변경 이력](CHANGELOG.md) · [개인정보 처리방침](PRIVACY.md)
+> 정보통신학과 네트워크응용프로젝트 · 최신 버전 **v0.6.1** · [변경 이력](CHANGELOG.md) · [개인정보 처리방침](PRIVACY.md)
 
 | 러닝 중 | 보상 | 캐릭터 | 기록 상세(구간) | 인벤토리 |
 | --- | --- | --- | --- | --- |
@@ -1029,7 +1029,7 @@ keytool -genkeypair -keystore runquest-release.jks -storetype PKCS12 -alias runq
 
 ![보스 6종: 고블린 족장 · 서리 늑대 · 해골 기사 · 독거미 여왕 · 오우거 군주 · 화염 드래곤](docs/images/pixel_bosses.png)
 
-상자·코인·아이템 아이콘·보스(`tools/pixel_bosses.py`)는 다음 명령으로 `app/src/main/res/drawable-nodpi/`와 문서용 미리보기(`docs/images/pixel_items.png`, `pixel_bosses.png`)를 다시 만듭니다(Pillow 필요). 캐릭터는 앱 코드(`ui/art/CharacterArt.kt`)가 그립니다.
+상자·코인·아이템 아이콘·보스(`tools/pixel_bosses.py`)는 다음 명령으로 `app/src/main/res/drawable-nodpi/`와 문서용 미리보기(`docs/images/pixel_items.png`, `pixel_bosses.png`)를 다시 만듭니다(Pillow 필요). 캐릭터는 앱 코드(`ui/art/CharacterArt.kt`)가 그립니다. 앱 아이콘(달리는 사람 픽토그램)은 `python3 tools/app_icon.py`로 `res/drawable/ic_launcher_foreground.xml`·`ic_stat_run.xml`과 `docs/images/app_icon.png`를 만듭니다.
 
 ```bash
 python3 tools/pixel_sprites.py

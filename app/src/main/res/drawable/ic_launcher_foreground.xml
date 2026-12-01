@@ -1,15 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- tools/app_icon.py 로 만든 파일. 직접 고치지 말고 스크립트를 고쳐 다시 만든다. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 방패 -->
+    <!-- 머리 -->
     <path
         android:fillColor="#F2B33D"
-        android:pathData="M54,26 L76,34 L76,52 C76,66 66,76 54,82 C42,76 32,66 32,52 L32,34 Z" />
-    <!-- 번개(질주) -->
+        android:pathData="M62.76,32.32 a6.17,6.17 0 1,0 12.35,0 a6.17,6.17 0 1,0 -12.35,0" />
+    <!-- 몸통: 채운 사다리꼴 + 팔다리와 같은 두께의 둥근 테두리 (꼭짓점 = 팔다리 시작점) -->
     <path
-        android:fillColor="#3D2A7A"
-        android:pathData="M57,36 L44,56 L53,56 L49,72 L64,49 L55,49 Z" />
+        android:fillColor="#F2B33D"
+        android:strokeColor="#F2B33D"
+        android:strokeWidth="6.17"
+        android:strokeLineJoin="round"
+        android:pathData="M55.81,42.87 L64.46,42.87 L51.85,59.10 L48.14,59.10 Z" />
+    <!-- 팔·다리 -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F2B33D"
+        android:strokeWidth="6.17"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M55.81,42.87 L42.14,42.87 L36.97,52.60" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F2B33D"
+        android:strokeWidth="6.17"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M64.46,42.87 L70.87,54.94 L80.78,50.11" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F2B33D"
+        android:strokeWidth="6.17"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M51.85,59.10 L62.80,63.75 L62.16,82.26" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F2B33D"
+        android:strokeWidth="6.17"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M48.14,59.10 L40.30,70.30 L26.50,64.44" />
 </vector>

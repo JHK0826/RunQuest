@@ -1,10 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- tools/app_icon.py 로 만든 파일. 직접 고치지 말고 스크립트를 고쳐 다시 만든다. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- 머리 -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M13,2 L4,14 L11,14 L10,22 L20,9 L13,9 Z" />
+        android:pathData="M15.02,4.25 a2.04,2.04 0 1,0 4.08,0 a2.04,2.04 0 1,0 -4.08,0" />
+    <!-- 몸통: 채운 사다리꼴 + 팔다리와 같은 두께의 둥근 테두리 (꼭짓점 = 팔다리 시작점) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.04"
+        android:strokeLineJoin="round"
+        android:pathData="M12.72,7.74 L15.58,7.74 L11.41,13.11 L10.18,13.11 Z" />
+    <!-- 팔·다리 -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.04"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M12.72,7.74 L8.20,7.74 L6.48,10.96" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.04"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M15.58,7.74 L17.70,11.73 L20.98,10.13" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.04"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M11.41,13.11 L15.03,14.65 L14.82,20.77" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.04"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M10.18,13.11 L7.59,16.81 L3.02,14.88" />
 </vector>
