@@ -1029,7 +1029,7 @@ keytool -genkeypair -keystore runquest-release.jks -storetype PKCS12 -alias runq
 
 ![보스 6종: 고블린 족장 · 서리 늑대 · 해골 기사 · 독거미 여왕 · 오우거 군주 · 화염 드래곤](docs/images/pixel_bosses.png)
 
-상자·코인·아이템 아이콘·보스(`tools/pixel_bosses.py`)는 다음 명령으로 `app/src/main/res/drawable-nodpi/`와 문서용 미리보기(`docs/images/pixel_items.png`, `pixel_bosses.png`)를 다시 만듭니다(Pillow 필요). 캐릭터는 앱 코드(`ui/art/CharacterArt.kt`)가 그립니다.
+상자·코인·아이템 아이콘·보스(`tools/pixel_bosses.py`)는 다음 명령으로 `app/src/main/res/drawable-nodpi/`와 문서용 미리보기(`docs/images/pixel_items.png`, `pixel_bosses.png`)를 다시 만듭니다(Pillow 필요). 캐릭터는 앱 코드(`ui/art/CharacterArt.kt`)가 그립니다. 앱 아이콘(달리는 사람 픽토그램)은 `python3 tools/app_icon.py`로 `res/drawable/ic_launcher_foreground.xml`·`ic_stat_run.xml`과 `docs/images/app_icon.png`를 만듭니다.
 
 ```bash
 python3 tools/pixel_sprites.py

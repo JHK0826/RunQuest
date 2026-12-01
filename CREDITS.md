@@ -19,6 +19,10 @@
 | `pixel_coin` | 골드(16×16, 앱 전체) |
 | `pixel_item_{모양}_{재질}` | 아이템 아이콘 55종(16×16, 임시). 모양 11가지: 무기 6종(`sword` `axe` `dagger` `staff` `bow` `mace`)과 `armor` `shoes` `gloves` `necklace` `earring`. 재질은 착용 레벨 구간(Lv.1·10·20·30·40)을 따른다: 무기 `wood` `copper` `ironsand` `iron` `steel`, 방어구·신발·장갑 `wood` `leather` `chain` `iron` `plate`, 목걸이·귀고리 `wood` `copper` `iron` `silver` `gold` |
 
+- **앱 아이콘·러닝 알림 아이콘:** 달리는 사람 픽토그램(머리 + 몸통·팔·다리 선)을 [`tools/app_icon.py`](tools/app_icon.py)가 벡터 드로어블(`res/drawable/ic_launcher_foreground.xml`, `ic_stat_run.xml`)로 만듭니다. 보라색 배경(`ic_launcher_background`) 위의 금색 사람과 속도선이며, 적응형 아이콘의 안전 영역 안에 그리고 테마 아이콘(단색)에도 같은 도형을 씁니다.
+
+![앱 아이콘: 원형·둥근 사각·사각 마스크 미리보기](docs/images/app_icon.png)
+
 다시 만들기: `python3 tools/pixel_sprites.py` (Pillow 필요). 캐릭터 미리보기 이미지는 `CharacterArtTest`가 `app/build/character_art_*.png`로 저장합니다.
 
 ## 지도

@@ -4,12 +4,59 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 방패 -->
+    <!-- 속도선 -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#B69CFF"
+        android:strokeWidth="3.40"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M25.00,46.00 L33.00,46.00" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#B69CFF"
+        android:strokeWidth="3.40"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M22.00,54.00 L32.00,54.00" />
+    <!-- 달리는 사람: 머리 -->
     <path
         android:fillColor="#F2B33D"
-        android:pathData="M54,26 L76,34 L76,52 C76,66 66,76 54,82 C42,76 32,66 32,52 L32,34 Z" />
-    <!-- 번개(질주) -->
+        android:pathData="M53.40,29.50 a6.60,6.60 0 1,0 13.20,0 a6.60,6.60 0 1,0 -13.20,0" />
+    <!-- 몸통·팔·다리 -->
     <path
-        android:fillColor="#3D2A7A"
-        android:pathData="M57,36 L44,56 L53,56 L49,72 L64,49 L55,49 Z" />
+        android:fillColor="#00000000"
+        android:strokeColor="#F2B33D"
+        android:strokeWidth="6.00"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M56.00,41.00 L48.00,59.50" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F2B33D"
+        android:strokeWidth="6.00"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M55.00,43.50 L64.50,49.50 L71.50,43.00" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F2B33D"
+        android:strokeWidth="6.00"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M54.00,44.00 L44.00,47.50 L38.00,56.00" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F2B33D"
+        android:strokeWidth="6.00"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M48.00,59.50 L60.00,64.50 L58.00,77.50" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F2B33D"
+        android:strokeWidth="6.00"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M48.00,59.50 L40.50,69.50 L28.50,68.50" />
 </vector>
