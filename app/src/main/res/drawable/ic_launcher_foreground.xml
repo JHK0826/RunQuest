@@ -1,20 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- tools/app_icon.py 로 만든 파일. 직접 고치지 말고 스크립트를 고쳐 다시 만든다. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 달리는 사람: 머리 -->
+    <!-- 머리 -->
     <path
         android:fillColor="#F2B33D"
-        android:pathData="M56.96,32.46 a6.13,6.13 0 1,0 12.25,0 a6.13,6.13 0 1,0 -12.25,0" />
-    <!-- 몸통 -->
+        android:pathData="M63.27,32.95 a6.30,6.30 0 1,0 12.61,0 a6.30,6.30 0 1,0 -12.61,0" />
+    <!-- 몸통: 채운 사다리꼴 + 팔다리와 같은 두께의 둥근 테두리 (꼭짓점 = 팔다리 시작점) -->
     <path
         android:fillColor="#F2B33D"
         android:strokeColor="#F2B33D"
-        android:strokeWidth="2.04"
+        android:strokeWidth="6.30"
         android:strokeLineJoin="round"
-        android:pathData="M48.41,42.29 L60.75,41.44 L65.01,45.70 L54.46,63.17 L46.81,63.17 Z" />
+        android:pathData="M57.09,39.20 L64.73,43.61 L51.48,58.06 L47.93,56.77 Z" />
     <!-- 팔·다리 -->
     <path
         android:fillColor="#00000000"
@@ -22,26 +23,26 @@
         android:strokeWidth="6.30"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M50.54,44.42 L42.43,49.10 L41.49,55.84" />
+        android:pathData="M57.09,39.20 L50.19,44.99" />
     <path
         android:fillColor="#00000000"
         android:strokeColor="#F2B33D"
         android:strokeWidth="6.30"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M61.60,46.12 L68.19,55.53 L76.68,51.58" />
+        android:pathData="M64.73,43.61 L72.61,57.26 L83.31,52.50" />
     <path
         android:fillColor="#00000000"
         android:strokeColor="#F2B33D"
         android:strokeWidth="6.30"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M52.76,62.32 L64.99,67.26 L63.73,81.67" />
+        android:pathData="M51.48,58.06 L62.67,62.81 L62.01,81.71" />
     <path
         android:fillColor="#00000000"
         android:strokeColor="#F2B33D"
         android:strokeWidth="6.30"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M48.93,62.32 L42.76,73.00 L31.32,68.38" />
+        android:pathData="M47.93,56.77 L39.92,68.20 L25.83,62.22" />
 </vector>
