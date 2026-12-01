@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-01
+
+앱 아이콘을 바꾼 버전입니다. 기록·설정은 그대로 유지됩니다(DB 변경 없음). 새 아이콘이 바로 안 보이면 런처를 다시 시작하거나 앱을 다시 설치해 보세요.
+
 ### 변경
 - **앱 아이콘:** 방패 + 번개 모양을 달리는 사람 픽토그램(보라색 배경 위 금색 사람과 속도선)으로 바꿈. 러닝 중 알림의 작은 아이콘도 같은 사람 모양(흰색)으로 바꿈. 직접 그리며 `tools/app_icon.py` 로 생성
 
@@ -198,7 +202,8 @@
 - 칼로리는 평균 속도로 계산하므로 인터벌 러닝·고도 변화는 반영하지 않습니다.
 - 배포 APK는 디버그 키로 서명되어 있습니다(정식 스토어 배포용 아님).
 
-[Unreleased]: https://github.com/JHK0826/RunQuest/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/JHK0826/RunQuest/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/JHK0826/RunQuest/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/JHK0826/RunQuest/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/JHK0826/RunQuest/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/JHK0826/RunQuest/compare/v0.4.0...v0.5.0
