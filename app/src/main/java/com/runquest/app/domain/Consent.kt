@@ -48,7 +48,7 @@ data class ConsentRecord(
 
 object ConsentPolicy {
     /** 동의 내용 버전. 처리방침·동의 항목을 바꾸면 올린다. */
-    const val VERSION = 1
+    const val VERSION = 2
 
     /** 최소 나이(만). 출생 연도 검사에도 쓴다. */
     const val MIN_AGE = 14

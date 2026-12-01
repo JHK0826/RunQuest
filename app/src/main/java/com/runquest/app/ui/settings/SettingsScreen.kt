@@ -226,7 +226,7 @@ fun SettingsScreen(
                 HorizontalDivider()
                 SettingSwitch(
                     title = "랭킹 참여",
-                    description = "끄면 이번 주 랭킹에서 빠지고 주간 기록을 올리지 않습니다. 친구 목록에는 계속 보입니다.",
+                    description = "끄면 랭킹(거리·전투력·레벨)과 월드보스에서 빠지고 기록을 올리지 않습니다. 친구 목록에는 계속 보입니다.",
                     checked = settings.joinLeaderboard,
                     enabled = cloud,
                     onChange = { v -> viewModel.updatePrivacy { it.copy(joinLeaderboard = v) } },

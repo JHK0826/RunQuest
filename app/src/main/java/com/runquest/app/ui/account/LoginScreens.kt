@@ -59,7 +59,7 @@ fun LoginScreen(
         Text("RunQuest", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Black)
         Spacer(Modifier.height(8.dp))
         Text(
-            "달린 만큼 강해지는 러닝 RPG\n계정으로 로그인하면 기록이 클라우드에 저장되고\n친구와 주간 랭킹을 겨룰 수 있어요.",
+            "달린 만큼 강해지는 러닝 RPG\n계정으로 로그인하면 기록이 클라우드에 저장되고\n친구·다른 러너와 랭킹을 겨룰 수 있어요.",
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -135,7 +135,7 @@ fun AccountSetupScreen(
             Text("개인정보 (나중에 설정에서 바꿀 수 있어요)", fontWeight = FontWeight.Bold)
             SettingSwitch("경로를 클라우드에 저장", "끄면 러닝 경로(위치 좌표)는 이 기기에만 저장합니다.", uploadRoutes, { uploadRoutes = it })
             SettingSwitch("신체 정보를 클라우드에 저장", "끄면 키·몸무게·출생 연도·성별은 이 기기에만 둡니다.", uploadBody, { uploadBody = it })
-            SettingSwitch("랭킹 참여", "닉네임·레벨·이번 주 거리가 다른 사용자의 랭킹에 보입니다.", joinRanking, { joinRanking = it })
+            SettingSwitch("랭킹 참여", "닉네임·레벨·거리·전투력·월드보스 피해가 다른 사용자의 랭킹에 보입니다.", joinRanking, { joinRanking = it })
             TextButton(onClick = onOpenPrivacyPolicy) { Text("개인정보 처리방침 보기") }
         }
 

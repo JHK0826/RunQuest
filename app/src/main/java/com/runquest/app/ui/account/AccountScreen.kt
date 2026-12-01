@@ -189,7 +189,7 @@ internal fun FriendCodeCard(code: String?) {
                 ) { Icon(Icons.Default.Share, "공유") }
             }
         }
-        Text("친구에게 이 코드를 알려 주면 서로 주간 랭킹을 비교할 수 있어요.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("친구에게 이 코드를 알려 주면 서로 랭킹을 비교할 수 있어요.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

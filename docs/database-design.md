@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 | --- | --- |
-| 문서 버전 | 1.1 (앱 v0.4.0, DB 스키마 v7 기준, 2026-11-30) |
+| 문서 버전 | 1.2 (앱 v0.6.0, DB 스키마 v8 기준, 2026-12-01) |
 | 기기 DB | Room 2.6.1(SQLite), 파일 `runquest.db`, 스키마 내보내기 `app/schemas/` |
 | 클라우드 DB | Cloud Firestore (구조와 권한은 [API 명세서](api-spec.md)) |
 | 구현 | `app/src/main/java/com/runquest/app/data/db/` (`Entities.kt`, `Daos.kt`, `AppDatabase.kt`) |
@@ -11,7 +11,8 @@
 - **기기 DB가 원본이다.** 앱은 로그인하지 않아도 모든 기능을 기기 DB만으로 쓴다. 로그인하면 같은 내용을 Firestore에 복사(동기화)한다.
 - **기기 간 동기화 키:** 캐릭터·러닝·아이템은 기기마다 다른 자동 증가 `id` 대신 `uuid`(러닝·아이템 v4, 캐릭터 v7)를 Firestore 문서 ID로 쓴다.
 - **캐릭터 여러 개(v7):** 캐릭터마다 `heroes` 1행. 러닝·아이템은 `heroId`로 캐릭터에 속하고, 경험치·골드는 캐릭터 행에 있다. 퀘스트·업적·신체 정보는 계정 공통이다.
-- **계산값은 저장하지 않는다:** 레벨·칭호·능력치·세부 스테이터스·전투력·BMI·기초대사량은 누적 경험치·직업·장비·신체 정보에서 매번 계산한다.
+- **계산값은 저장하지 않는다:** 레벨·칭호·능력치·세부 스테이터스·전투력·BMI·기초대사량, 월드보스 피해(이번 주 거리 × 전투력)는 누적 경험치·직업·장비·신체 정보·러닝 기록에서 매번 계산한다.
+- **한 번만 주는 보상은 퀘스트 완료 행으로 기록한다:** 일일 던전 입장(`daily_dungeon`, 오늘 키)과 월드보스 순위 보상(`world_boss_reward`, 그 주 키)도 `quest_completions`에 남겨, 기본키로 중복을 막고 퀘스트와 함께 동기화한다.
 - **진행 중 러닝 체크포인트:** 강제 종료에 대비해 진행 중 상태를 `active_run`·`active_run_points`에 저장하고, 기록을 저장하는 트랜잭션 안에서 함께 비운다.
 
 ## 2. ERD (기기 DB)
@@ -39,6 +40,7 @@
 | goldEarned / itemsFound | INTEGER | NOT NULL, 기본 0 | 획득 골드·아이템 수 (v3) |
 | steps | INTEGER | NULL | 걸음 수 (걸음 센서 없음·v5 이전은 NULL) |
 | heroId | INTEGER | NULL | 달린 캐릭터 heroes.id (v7) |
+| dungeonDamage / dungeonRefPower / dungeonGates | INTEGER | NOT NULL, 기본 0 | v0.5의 일일 던전 피해·기준 전투력·돌파 관문 수 (v8). v0.6부터 던전은 입장할 때 계산하므로 쓰지 않는다 |
 
 ### 3.2 run_points — 경로 좌표
 | 컬럼 | 타입 | 제약 | 설명 |
@@ -82,6 +84,7 @@
 | gold | INTEGER | NOT NULL | 보유 골드 |
 | createdAt | INTEGER | NOT NULL | 만든 시각 |
 | lastPlayedAt | INTEGER | NOT NULL | 마지막으로 고르거나 달린 시각 |
+| stones | INTEGER | NOT NULL, 기본 0 | 보유 옵션 부여석 (v8, 일일 던전 보상) |
 
 ### 3.5 quest_completions — 퀘스트 보상 기록
 | 컬럼 | 타입 | 제약 | 설명 |
@@ -89,7 +92,9 @@
 | questId | TEXT | PK(복합) | 퀘스트 ID |
 | periodKey | TEXT | PK(복합) | 기간 키 (일일 `D2026-11-23`, 주간은 월요일 기준 주) |
 | completedAt | INTEGER | NOT NULL | 완료 시각 |
-| rewardXp | INTEGER | NOT NULL | 지급한 보상 경험치 |
+| rewardXp | INTEGER | NOT NULL | 지급한 보상 경험치. `daily_dungeon` 행은 돌파한 관문 수(경험치에 더하지 않음) |
+
+특수 questId: `daily_dungeon`(일일 던전 입장, 기간 키 = 그날), `world_boss_reward`(월드보스 순위 보상 받음, 기간 키 = 그 주).
 
 (questId, periodKey)가 기본키라 같은 기간에 보상을 두 번 줄 수 없다.
 
@@ -110,6 +115,9 @@
 | strength / endurance / agility / willpower | INTEGER | NOT NULL | 능력치 |
 | intelligence | INTEGER | NOT NULL, 기본 0 | 지력 (v7) |
 | heroId | INTEGER | NULL | 가진 캐릭터 heroes.id (v7) |
+| affix | TEXT | NULL | 수식어 ID (방어구·장신구, 15종, v8) |
+| locked | INTEGER | NOT NULL, 기본 0 | 잠금(0/1). 잠긴 아이템은 판매·일괄 판매·합성 재료에서 빠짐 (v8) |
+| extraStat / extraValue | TEXT / INTEGER | NULL / NOT NULL 기본 0 | 추가 옵션 능력치(`STRENGTH` 등 5종)와 수치 (v8) |
 | enhanceLevel | INTEGER | NOT NULL | 강화 단계(0~10) |
 | equipped | INTEGER | NOT NULL, INDEX | 장착 여부(0/1) |
 | acquiredAt | INTEGER | NOT NULL | 획득 시각 |
@@ -148,17 +156,18 @@
 | v4 → v5 | 자동 | run_splits, runs.steps, active_run, active_run_points |
 | v5 → v6 | 자동 | active_run.goal |
 | v6 → v7 | 자동 | heroes 테이블, runs.heroId, items.heroId·intelligence(기본 0), character.activeHeroId. 첫 캐릭터를 만들 때 앱이 heroId가 없는 러닝·아이템과 character의 XP·골드를 그 캐릭터로 옮긴다 |
+| v7 → v8 | 자동 | items.affix·locked·extraStat·extraValue, runs.dungeonDamage·dungeonRefPower·dungeonGates, heroes.stones (모두 기본값 0 또는 NULL). v0.6.0은 스키마 변경 없음 |
 
-`MigrationTest`(Robolectric)가 v1 DB에 데이터를 넣고 최신 버전(v7)까지 올려 보존 여부를 확인하고, v5에서 러닝 중이던 체크포인트가 v6에서도 복원되는지 확인한다.
+`MigrationTest`(Robolectric)가 v1 DB에 데이터를 넣고 최신 버전(v8)까지 올려 보존 여부를 확인하고, v5에서 러닝 중이던 체크포인트가 v6에서도 복원되는지 확인한다.
 
 ## 5. 기기 DB ↔ Firestore 대응
 | 기기 테이블 | Firestore 위치 | 문서 ID | 비고 |
 | --- | --- | --- | --- |
-| heroes | `users/{uid}/heroes/{heroUuid}` | heroes.uuid | |
+| heroes | `users/{uid}/heroes/{heroUuid}` | heroes.uuid | 부여석 `stones` 포함 |
 | runs + run_points + run_splits | `users/{uid}/runs/{runUuid}` | runs.uuid | 경로는 Encoded Polyline 문자열 배열(`route`), 경로 업로드를 끄면 빼고 올림. `heroUuid`로 캐릭터 연결 |
-| items | `users/{uid}/items/{itemUuid}` | items.uuid | `heroUuid`로 캐릭터 연결 |
+| items | `users/{uid}/items/{itemUuid}` | items.uuid | `heroUuid`로 캐릭터 연결, 수식어·잠금·추가 옵션 포함 |
 | character | `users/{uid}` 문서의 `character` 필드 | uid | 지금 캐릭터는 `activeHeroUuid`. 신체 정보 업로드를 끄면 신체 정보 4개를 빼고 올림 |
-| quest_completions | `users/{uid}/quests/{questId_periodKey}` | questId_periodKey | |
+| quest_completions | `users/{uid}/quests/{questId_periodKey}` | questId_periodKey | 던전 입장·월드보스 보상 기록 포함 |
 | achievements | `users/{uid}/achievements/{id}` | id | |
 | active_run, active_run_points | (올리지 않음) | — | 기기 전용 |
 
