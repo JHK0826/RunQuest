@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.Dp
 import com.runquest.app.R
 import com.runquest.app.domain.HeroLook
 import com.runquest.app.ui.art.CharacterArt
+import com.runquest.app.ui.art.GateArt
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -52,6 +53,15 @@ object HeroBitmaps {
         return cache.get(key) ?: Bitmap.createBitmap(
             CharacterArt.render(look, frame), CharacterArt.SIZE, CharacterArt.SIZE, Bitmap.Config.ARGB_8888,
         ).asImageBitmap().also { cache.put(key, it) }
+    }
+}
+
+/** 던전 관문 아이콘 (돌파 / 아직) */
+object GateBitmaps {
+    private val cache = HashMap<Boolean, ImageBitmap>()
+
+    fun get(cleared: Boolean): ImageBitmap = cache.getOrPut(cleared) {
+        Bitmap.createBitmap(GateArt.render(cleared), GateArt.SIZE, GateArt.SIZE, Bitmap.Config.ARGB_8888).asImageBitmap()
     }
 }
 

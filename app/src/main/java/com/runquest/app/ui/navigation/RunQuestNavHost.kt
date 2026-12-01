@@ -1,15 +1,39 @@
 package com.runquest.app.ui.navigation
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Surface
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Shield
+import com.runquest.app.ui.social.SocialScreen
+import com.runquest.app.ui.quest.CombatScreen
+import com.runquest.app.ui.history.RecordsScreen
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Backpack
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,7 +52,6 @@ import com.runquest.app.ui.character.CharacterCreationScreen
 import com.runquest.app.ui.character.CharacterScreen
 import com.runquest.app.ui.character.EditLookScreen
 import com.runquest.app.ui.character.HeroSelectScreen
-import com.runquest.app.ui.history.HistoryScreen
 import com.runquest.app.ui.history.RunDetailScreen
 import com.runquest.app.ui.inventory.InventoryScreen
 import com.runquest.app.ui.inventory.SynthesisScreen
@@ -38,16 +61,20 @@ import com.runquest.app.ui.settings.SettingsScreen
 import com.runquest.app.ui.run.RunScreen
 
 private enum class Tab(val route: String, val label: String, val icon: ImageVector) {
+    // 윗줄
     RUN("run", "러닝", Icons.AutoMirrored.Filled.DirectionsRun),
     CHARACTER("character", "캐릭터", Icons.Default.Person),
-    QUEST("quest", "퀘스트", Icons.Default.EmojiEvents),
-    HISTORY("history", "기록", Icons.AutoMirrored.Filled.List),
     INVENTORY("inventory", "인벤토리", Icons.Default.Backpack),
+    COMBAT("combat", "전투", Icons.Default.Shield),
+    // 아랫줄
+    QUEST("quest", "퀘스트", Icons.Default.EmojiEvents),
+    HISTORY("history", "기록", Icons.Default.BarChart),
+    SOCIAL("social", "소셜", Icons.Default.People),
+    SETTINGS("settings", "설정", Icons.Default.Settings),
 }
 
 private const val RUN_DETAIL = "history/{runId}"
 private const val ACCOUNT = "account"
-private const val SETTINGS = "settings"
 private const val PRIVACY = "privacy"
 private const val HEROES = "heroes"
 private const val HERO_NEW = "heroes/new"
@@ -70,18 +97,7 @@ fun RunQuestNavHost() {
 
     Scaffold(
         bottomBar = {
-            if (showBottomBar) {
-                NavigationBar {
-                    Tab.entries.forEach { tab ->
-                        NavigationBarItem(
-                            selected = currentRoute == tab.route,
-                            onClick = { navigateToTab(tab) },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) },
-                        )
-                    }
-                }
-            }
+            if (showBottomBar) TwoRowTabBar(currentRoute, onSelect = navigateToTab)
         },
     ) { padding ->
         NavHost(navController, startDestination = Tab.RUN.route, modifier = Modifier.padding(padding)) {
@@ -89,8 +105,6 @@ fun RunQuestNavHost() {
             composable(Tab.CHARACTER.route) {
                 CharacterScreen(
                     onOpenInventory = { navigateToTab(Tab.INVENTORY) },
-                    onOpenAccount = { navController.navigate(ACCOUNT) },
-                    onOpenSettings = { navController.navigate(SETTINGS) },
                     onOpenHeroes = { navController.navigate(HEROES) },
                     onEditLook = { navController.navigate(HERO_LOOK) },
                 )
@@ -106,20 +120,22 @@ fun RunQuestNavHost() {
                 )
             }
             composable(HERO_LOOK) { EditLookScreen(onDone = { navController.popBackStack() }) }
-            composable(SETTINGS) {
-                SettingsScreen(onBack = { navController.popBackStack() }, onOpenPrivacyPolicy = { navController.navigate(PRIVACY) })
+            composable(Tab.SETTINGS.route) {
+                SettingsScreen(onOpenPrivacyPolicy = { navController.navigate(PRIVACY) }, onOpenAccount = { navController.navigate(ACCOUNT) })
             }
+            composable(Tab.COMBAT.route) { CombatScreen() }
+            composable(Tab.SOCIAL.route) { SocialScreen() }
             composable(PRIVACY) { PrivacyPolicyScreen(onBack = { navController.popBackStack() }) }
             composable(ACCOUNT) {
                 AccountScreen(
                     onBack = { navController.popBackStack() },
-                    onOpenSettings = { navController.navigate(SETTINGS) },
+                    onOpenSettings = { navController.popBackStack() },
                     onOpenPrivacyPolicy = { navController.navigate(PRIVACY) },
                 )
             }
             composable(Tab.QUEST.route) { QuestScreen() }
             composable(Tab.HISTORY.route) {
-                HistoryScreen(onOpenRun = { id -> navController.navigate("history/$id") })
+                RecordsScreen(onOpenRun = { id -> navController.navigate("history/$id") })
             }
             composable(Tab.INVENTORY.route) { InventoryScreen(onOpenSynthesis = { navController.navigate(SYNTHESIS) }) }
             composable(SYNTHESIS) { SynthesisScreen(onBack = { navController.popBackStack() }) }
@@ -130,5 +146,45 @@ fun RunQuestNavHost() {
                 )
             }
         }
+    }
+}
+
+/** 하단 탭 두 줄(4칸 × 2). 기본 NavigationBar 는 한 줄이 80dp 라 두 줄이면 너무 높아서 직접 만든다. */
+@Composable
+private fun TwoRowTabBar(currentRoute: String?, onSelect: (Tab) -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 3.dp) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 4.dp)) {
+            Tab.entries.chunked(4).forEach { row ->
+                Row(Modifier.fillMaxWidth().selectableGroup()) {
+                    row.forEach { tab -> TabItem(tab, selected = currentRoute == tab.route, onClick = { onSelect(tab) }, modifier = Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabItem(tab: Tab, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        modifier
+            .height(56.dp)
+            .selectable(selected = selected, onClick = onClick, role = Role.Tab)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+        ) { Icon(tab.icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp)) }
+        Text(
+            tab.label,
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+        )
     }
 }

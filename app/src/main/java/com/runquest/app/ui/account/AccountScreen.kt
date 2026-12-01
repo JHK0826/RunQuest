@@ -95,8 +95,6 @@ fun AccountScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             ProfileCard(s, onRename = viewModel::updateNickname)
-            FriendCodeCard(s.friendCode)
-            FriendsCard(s, onAdd = viewModel::addFriend, onRemove = viewModel::removeFriend)
             SyncCard(s, onSync = viewModel::syncNow)
             SectionCard {
                 Text(
@@ -169,7 +167,7 @@ private fun ProfileCard(s: AccountUiState, onRename: (String) -> Unit) {
 }
 
 @Composable
-private fun FriendCodeCard(code: String?) {
+internal fun FriendCodeCard(code: String?) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     SectionCard {
@@ -196,7 +194,7 @@ private fun FriendCodeCard(code: String?) {
 }
 
 @Composable
-private fun FriendsCard(s: AccountUiState, onAdd: (String) -> Unit, onRemove: (String) -> Unit) {
+internal fun FriendsCard(s: AccountUiState, onAdd: (String) -> Unit, onRemove: (String) -> Unit) {
     var input by remember { mutableStateOf("") }
     var removing by remember { mutableStateOf<String?>(null) }
     SectionCard {

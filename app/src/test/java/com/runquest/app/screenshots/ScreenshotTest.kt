@@ -1,5 +1,10 @@
 package com.runquest.app.screenshots
 
+import com.runquest.app.ui.navigation.RunQuestNavHost
+import com.runquest.app.ui.social.LeaderboardScreen
+import com.runquest.app.ui.social.LeaderboardViewModel
+import com.runquest.app.ui.social.RankingSource
+import com.runquest.app.domain.social.RankingEntry
 import android.Manifest
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
@@ -298,11 +303,23 @@ class ScreenshotTest {
 
     @Test
     fun ranking() {
-        setScreen { QuestScreen() }
-        compose.onNodeWithText("랭킹").performClick()
-        compose.waitForIdle()
-        compose.onRoot().captureRoboImage(file("08_ranking"))
+        // 로그인한 상태처럼: 가짜 랭킹 (전체 직업 주간 거리, 내 순위 4위)
+        val names = listOf("새벽질주", "한강러너", "불꽃다리", "바람의러너", "달빛조깅", "초코러너", "산들바람", "거북이")
+        val classes = listOf("ROGUE", "ARCHER", "WARRIOR", "ARCHER", "PRIEST", "MAGE", "KNIGHT", "PRIEST")
+        val entries = names.mapIndexed { i, n ->
+            RankingEntry(if (n == "바람의러너") "me" else "u$i", n, listOf(21, 18, 16, 13, 12, 9, 11, 6)[i], 42_300.0 - i * 4_870, classes[i], i.toLong())
+        }
+        val source = object : RankingSource {
+            override suspend fun top(boardKey: String) = entries
+            override suspend fun friends(boardKey: String) = entries.filter { it.uid == "me" || it.nickname == "한강러너" }
+            override suspend fun me(boardKey: String) = entries[3] to 4
+        }
+        val vm = LeaderboardViewModel(auth = null, source = source)
+        shotWhenShown("08_ranking", "새벽질주") { LeaderboardScreen(viewModel = vm) }
     }
+
+    @Test
+    fun tabBar() = shotWhenShown("22_tab_bar", "인벤토리") { RunQuestNavHost() }
 
     @Test
     @Config(qualifiers = "w411dp-h1400dp-xxhdpi")
@@ -414,11 +431,11 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w411dp-h1300dp-xxhdpi")
-    fun settings() = shot("13_settings") { SettingsScreen(onBack = {}) }
+    fun settings() = shot("13_settings") { SettingsScreen(onOpenAccount = {}) }
 
     @Test
     @Config(qualifiers = "w411dp-h1300dp-xxhdpi")
-    fun settingsDark() = shot("13_settings_dark", dark = true) { SettingsScreen(onBack = {}) }
+    fun settingsDark() = shot("13_settings_dark", dark = true) { SettingsScreen(onOpenAccount = {}) }
 
     @Test
     fun privacyPolicy() = shot("14_privacy_policy") { PrivacyPolicyScreen(onBack = {}) }

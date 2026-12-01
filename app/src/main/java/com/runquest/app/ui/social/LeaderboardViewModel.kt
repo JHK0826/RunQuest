@@ -6,11 +6,11 @@ import com.runquest.app.FirebaseServices
 import com.runquest.app.data.account.AuthRepository
 import com.runquest.app.data.repository.CharacterRepository
 import com.runquest.app.data.settings.AppSettings
-import com.runquest.app.data.sync.FirestorePaths
 import com.runquest.app.domain.CharacterClass
-import com.runquest.app.domain.social.Leaderboard
-import com.runquest.app.domain.social.LeaderboardEntry
-import com.runquest.app.domain.social.RankedEntry
+import com.runquest.app.domain.social.RankedRanking
+import com.runquest.app.domain.social.RankingEntry
+import com.runquest.app.domain.social.RankingKind
+import com.runquest.app.domain.social.Rankings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,16 +21,25 @@ import java.time.ZoneId
 
 enum class LeaderboardMode(val label: String) { GLOBAL("전체"), FRIENDS("친구") }
 
+/** 랭킹을 읽는 곳 (로그인한 Firebase 빌드). 테스트에서는 가짜로 바꾼다. */
+interface RankingSource {
+    suspend fun top(boardKey: String): List<RankingEntry>
+    suspend fun friends(boardKey: String): List<RankingEntry>
+    suspend fun me(boardKey: String): Pair<RankingEntry, Int>?
+}
+
 data class LeaderboardUiState(
     val available: Boolean = true,
+    val kind: RankingKind = RankingKind.WEEKLY_DISTANCE,
+    /** null = 전체 직업 */
+    val cls: CharacterClass? = null,
     val mode: LeaderboardMode = LeaderboardMode.GLOBAL,
-    /** 직업별 랭킹 */
-    val cls: CharacterClass = CharacterClass.KNIGHT,
-    val weekKey: String = "",
+    /** 기간 표시 (예: W2026-49). 전투력·레벨은 null */
+    val period: String? = null,
     val loading: Boolean = false,
-    val entries: List<RankedEntry> = emptyList(),
+    val entries: List<RankedRanking> = emptyList(),
     /** 전체 랭킹에서 내 항목과 순위 (상위 목록 밖이어도 표시) */
-    val me: Pair<LeaderboardEntry, Int>? = null,
+    val me: Pair<RankingEntry, Int>? = null,
     val myUid: String? = null,
     val error: String? = null,
     /** 개인정보 설정에서 랭킹 참여를 끔 */
@@ -38,24 +47,39 @@ data class LeaderboardUiState(
 )
 
 class LeaderboardViewModel(
-    private val auth: AuthRepository,
-    private val firebase: FirebaseServices?,
+    private val auth: AuthRepository?,
+    private val source: RankingSource?,
     private val appSettings: AppSettings? = null,
-    private val characterRepository: CharacterRepository? = null,
+    private val clock: () -> Instant = { Instant.now() },
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(LeaderboardUiState(available = firebase != null))
+    constructor(auth: AuthRepository, firebase: FirebaseServices?, appSettings: AppSettings?, @Suppress("UNUSED_PARAMETER") characterRepository: CharacterRepository?) : this(
+        auth = auth,
+        source = firebase?.let { fb ->
+            object : RankingSource {
+                private fun uid() = auth.currentUser.value?.uid ?: error("로그인하지 않았습니다.")
+                override suspend fun top(boardKey: String) = fb.socialRepository.ranking(boardKey)
+                override suspend fun friends(boardKey: String) = fb.socialRepository.friendsRanking(uid(), boardKey)
+                override suspend fun me(boardKey: String) = fb.socialRepository.myRanking(uid(), boardKey)
+            }
+        },
+        appSettings = appSettings,
+    )
+
+    private val _state = MutableStateFlow(LeaderboardUiState(available = source != null))
     val state: StateFlow<LeaderboardUiState> = _state.asStateFlow()
 
     init {
-        // 처음에는 지금 캐릭터의 직업 랭킹을 보여 준다
-        viewModelScope.launch {
-            characterRepository?.activeHero()?.let { hero -> _state.update { it.copy(cls = hero.cls) } }
-            refresh()
-        }
+        refresh()
     }
 
-    fun setClass(cls: CharacterClass) {
+    fun setKind(kind: RankingKind) {
+        if (_state.value.kind == kind) return
+        _state.update { it.copy(kind = kind) }
+        refresh()
+    }
+
+    fun setClass(cls: CharacterClass?) {
         if (_state.value.cls == cls) return
         _state.update { it.copy(cls = cls) }
         refresh()
@@ -68,21 +92,27 @@ class LeaderboardViewModel(
     }
 
     fun refresh() {
-        val fb = firebase ?: return
-        val uid = auth.currentUser.value?.uid ?: return
-        val week = Leaderboard.weekKey(Instant.now(), ZoneId.systemDefault())
-        val board = FirestorePaths.classBoardKey(week, _state.value.cls)
+        val src = source ?: return
+        val now = clock()
+        val zone = ZoneId.systemDefault()
+        val s = _state.value
+        val board = Rankings.boardKey(s.kind, s.cls, now, zone)
         viewModelScope.launch {
-            val optedOut = appSettings?.settings?.value?.joinLeaderboard == false
-            _state.update { it.copy(loading = true, error = null, weekKey = week, myUid = uid, optedOut = optedOut) }
+            _state.update {
+                it.copy(
+                    loading = true, error = null, period = Rankings.periodKey(s.kind, now, zone),
+                    myUid = auth?.currentUser?.value?.uid, optedOut = appSettings?.settings?.value?.joinLeaderboard == false,
+                )
+            }
             runCatching {
-                val list = when (_state.value.mode) {
-                    LeaderboardMode.GLOBAL -> fb.socialRepository.globalLeaderboard(board)
-                    LeaderboardMode.FRIENDS -> fb.socialRepository.friendsLeaderboard(uid, board)
+                val list = if (s.mode == LeaderboardMode.FRIENDS) src.friends(board) else src.top(board)
+                Rankings.rank(list) to src.me(board)
+            }.onSuccess { (ranked, me) ->
+                // 고르는 사이에 바뀌었으면 버린다
+                if (_state.value.kind == s.kind && _state.value.cls == s.cls && _state.value.mode == s.mode) {
+                    _state.update { it.copy(loading = false, entries = ranked, me = me) }
                 }
-                Leaderboard.rank(list) to fb.socialRepository.myRank(uid, board)
-            }.onSuccess { (ranked, me) -> _state.update { it.copy(loading = false, entries = ranked, me = me) } }
-                .onFailure { e -> _state.update { it.copy(loading = false, error = e.message ?: "랭킹을 불러오지 못했습니다.") } }
+            }.onFailure { e -> _state.update { it.copy(loading = false, error = e.message ?: "랭킹을 불러오지 못했습니다.") } }
         }
     }
 }

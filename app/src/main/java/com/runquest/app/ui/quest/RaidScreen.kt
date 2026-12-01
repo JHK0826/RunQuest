@@ -99,16 +99,21 @@ private fun BossCard(s: RaidUiState) {
             Text(s.boss.emoji, fontSize = 72.sp, modifier = Modifier.semantics { contentDescription = s.boss.name })
             Text(s.boss.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(s.boss.description, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-            Text("체력 ∞", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = Danger, modifier = Modifier.padding(top = 4.dp))
-        }
-        if (s.online) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Stat("%,d".format(s.board.totalDamage), "모두가 준 피해")
-                Stat("${s.board.participants}명", "참여한 모험가")
-            }
+            Text("이번 주 총 피해", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+            Text(
+                "%,d".format(if (s.online) s.board.totalDamage else s.myDamage),
+                style = MaterialTheme.typography.displaySmall,
+                fontWeight = FontWeight.Black,
+                color = Danger,
+            )
+            Text(
+                if (s.online) "모험가 ${s.board.participants}명이 함께 준 피해" else "내 피해 (로그인하면 모두의 피해를 함께 봐요)",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Text(
-            "쓰러지지 않는 보스예요. 이번 주에 준 피해로 순위를 매기고, 다음 주에 순위대로 보상을 받아요.",
+            "쓰러지지 않는 보스예요. 이번 주에 준 피해로 순위를 매기고, 다음 주에 순위대로 보상을 받아요. 매주 월요일 0시에 새 보스가 나타나요.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

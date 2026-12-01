@@ -31,7 +31,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.runquest.app.domain.Formatters
-import com.runquest.app.domain.social.RankedEntry
+import com.runquest.app.domain.social.RankedRanking
+import com.runquest.app.domain.social.RankingKind
+import com.runquest.app.domain.CharacterClass
+import com.runquest.app.domain.LevelSystem
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items as rowItems
 import com.runquest.app.ui.AppViewModelFactory
 import com.runquest.app.ui.components.SectionCard
 import com.runquest.app.ui.theme.Gold
@@ -43,7 +48,7 @@ fun LeaderboardScreen(viewModel: LeaderboardViewModel = viewModel(factory = AppV
     if (!s.available) {
         Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
             Text(
-                "랭킹은 계정 기능이 켜진 빌드에서 쓸 수 있어요.\n(Firebase 설정 필요 — README 참고)",
+                "로그인하면 다른 모험가들과 거리·전투력·레벨 랭킹을 겨룰 수 있어요.",
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -54,29 +59,33 @@ fun LeaderboardScreen(viewModel: LeaderboardViewModel = viewModel(factory = AppV
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text("🏁 ${s.cls.label} 주간 거리 랭킹", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("${s.weekKey} · 매주 월요일 초기화", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.weight(1f)) {
+                    Text("🏁 ${s.cls?.label ?: "전체"} ${s.kind.label} 랭킹", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(periodText(s.kind, s.period), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = viewModel::refresh, enabled = !s.loading) { Icon(Icons.Default.Refresh, "새로고침") }
+            }
+        }
+        // 랭킹 종류
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowItems(RankingKind.entries) { k ->
+                    FilterChip(selected = s.kind == k, onClick = { viewModel.setKind(k) }, label = { Text(k.label) })
+                }
+            }
+        }
+        // 직업
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowItems(listOf<CharacterClass?>(null) + CharacterClass.entries) { c ->
+                    FilterChip(selected = s.cls == c, onClick = { viewModel.setClass(c) }, label = { Text(c?.label ?: "전체") })
+                }
             }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LeaderboardMode.entries.forEach { mode ->
                     FilterChip(selected = s.mode == mode, onClick = { viewModel.setMode(mode) }, label = { Text(mode.label) })
-                }
-            }
-        }
-        item {
-            // 직업별 랭킹: 그 직업 캐릭터로 달린 거리만 모은다
-            Column {
-                com.runquest.app.domain.CharacterClass.entries.chunked(3).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { c ->
-                            FilterChip(selected = s.cls == c, onClick = { viewModel.setClass(c) }, label = { Text(c.label) }, modifier = Modifier.weight(1f))
-                        }
-                    }
                 }
             }
         }
@@ -95,8 +104,8 @@ fun LeaderboardScreen(viewModel: LeaderboardViewModel = viewModel(factory = AppV
         s.me?.let { (me, rank) ->
             item {
                 SectionCard {
-                    Text("내 ${s.cls.label} 기록 (${rank}위)", style = MaterialTheme.typography.labelLarge, color = Gold)
-                    Text("${Formatters.km(me.distanceMeters)} km · ${me.runCount}회", fontWeight = FontWeight.Bold)
+                    Text("내 순위 ${rank}위", style = MaterialTheme.typography.labelLarge, color = Gold)
+                    Text(valueText(s.kind, me.value), fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -105,20 +114,35 @@ fun LeaderboardScreen(viewModel: LeaderboardViewModel = viewModel(factory = AppV
             s.error != null -> item { Text(s.error ?: "", color = MaterialTheme.colorScheme.error) }
             s.entries.isEmpty() -> item {
                 Text(
-                    if (s.mode == LeaderboardMode.FRIENDS) "이번 주에 달린 친구가 없어요.\n계정 화면에서 친구 코드로 친구를 추가해 보세요." else "이번 주 기록이 아직 없어요. 첫 주자가 되어 보세요!",
+                    if (s.mode == LeaderboardMode.FRIENDS) "아직 친구 기록이 없어요.\n소셜 탭에서 친구 코드로 친구를 추가해 보세요." else "아직 기록이 없어요. 첫 주자가 되어 보세요!",
                     modifier = Modifier.fillMaxWidth().padding(24.dp),
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            else -> items(s.entries, key = { it.entry.uid }) { RankRow(it, isMe = it.entry.uid == s.myUid) }
+            else -> items(s.entries, key = { it.entry.uid }) { RankRow(it, s.kind, showClass = s.cls == null, isMe = it.entry.uid == s.myUid) }
         }
     }
 }
 
+private fun periodText(kind: RankingKind, period: String?): String = when (kind) {
+    RankingKind.DAILY_DISTANCE -> "${period?.removePrefix("D") ?: ""} · 매일 0시 초기화"
+    RankingKind.WEEKLY_DISTANCE -> "${period ?: ""} · 매주 월요일 초기화"
+    RankingKind.MONTHLY_DISTANCE -> "${period?.removePrefix("M") ?: ""} · 매월 1일 초기화"
+    RankingKind.COMBAT_POWER -> "지금 장비 기준 가장 높은 캐릭터의 전투력"
+    RankingKind.LEVEL -> "가장 높은 캐릭터의 레벨"
+}
+
+private fun valueText(kind: RankingKind, value: Double): String = when {
+    kind.isDistance -> "${Formatters.km(value)} km"
+    kind == RankingKind.COMBAT_POWER -> "⚔️ ${"%,d".format(value.toLong())}"
+    else -> "Lv.${value.toInt()}"
+}
+
 @Composable
-private fun RankRow(r: RankedEntry, isMe: Boolean) {
+private fun RankRow(r: RankedRanking, kind: RankingKind, showClass: Boolean, isMe: Boolean) {
     val medal = when (r.rank) { 1 -> "🥇"; 2 -> "🥈"; 3 -> "🥉"; else -> null }
+    val cls = r.entry.characterClass?.let(CharacterClass::fromName)
     Row(
         Modifier.fillMaxWidth()
             .background(
@@ -131,8 +155,12 @@ private fun RankRow(r: RankedEntry, isMe: Boolean) {
         Text(medal ?: "${r.rank}", modifier = Modifier.width(40.dp), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
         Column(Modifier.weight(1f)) {
             Text(r.entry.nickname + if (isMe) " (나)" else "", fontWeight = FontWeight.Bold)
-            Text("Lv.${r.entry.level} · ${r.entry.runCount}회", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "Lv.${r.entry.level}" + if (showClass && cls != null) " · ${cls.label}" else "",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        Text("${Formatters.km(r.entry.distanceMeters)} km", fontWeight = FontWeight.Bold)
+        Text(valueText(kind, r.entry.value), fontWeight = FontWeight.Bold)
     }
 }

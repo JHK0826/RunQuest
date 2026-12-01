@@ -1,5 +1,13 @@
 package com.runquest.app.ui.quest
 
+import com.runquest.app.ui.components.PixelBitmap
+import com.runquest.app.ui.components.GateBitmaps
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -110,7 +118,7 @@ fun DungeonScreen(viewModel: DungeonViewModel = viewModel(factory = AppViewModel
                     Text("오늘의 던전", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("${remaining(st.endsAt)} 뒤 초기화", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(st.marks, fontSize = 32.sp, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "${st.gates.size}관문 중 ${st.clearedCount}관문 돌파" }, textAlign = TextAlign.Center)
+                GateTrack(st)
                 Text("${st.gates.size}관문 중 ${st.clearedCount}관문 돌파", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Stat("${Formatters.km(s.todayMeters)} km", "오늘 거리")
@@ -196,4 +204,73 @@ private fun Stat(value: String, label: String) {
 private fun remaining(end: Instant): String {
     val d = Duration.between(Instant.now(), end).coerceAtLeast(Duration.ZERO)
     return "${d.toHours()}시간 ${d.toMinutesPart()}분"
+}
+
+/**
+ * 관문 트랙: 긴 바 위에 o-o-o-x-x-x 노드(회색)와 그 위 관문 아이콘.
+ * 바는 왼쪽 끝 → 1관문 → … → 6관문 순서로, 오늘 피해만큼 진하게 채운다 (지금 관문은 깎은 만큼 일부).
+ */
+@Composable
+private fun GateTrack(st: DungeonStatus) {
+    val n = st.gates.size
+    val filledSegments = st.gates.sumOf { g -> g.progress.toDouble() }.toFloat() // 돌파한 관문 1씩 + 지금 관문 일부
+    val base = MaterialTheme.colorScheme.outlineVariant
+    val filled = MaterialTheme.colorScheme.onSurfaceVariant
+    val nodeFill = MaterialTheme.colorScheme.onSurfaceVariant
+    val nodeEmpty = MaterialTheme.colorScheme.surface
+    val onNode = MaterialTheme.colorScheme.surface
+    val current = MaterialTheme.colorScheme.primary
+    Column(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+            contentDescription = "${n}관문 중 ${st.clearedCount}관문 돌파 " + st.gates.joinToString(" ") { if (it.cleared) "O" else "X" }
+        },
+    ) {
+        Box(Modifier.fillMaxWidth()) {
+            // 바: 노드 중심(칸 가운데)을 잇는다. 왼쪽 끝에서 1관문까지가 1관문 구간
+            Canvas(Modifier.fillMaxWidth().height(76.dp)) {
+                val cell = size.width / n
+                val y = 58.dp.toPx()
+                val stroke = 6.dp.toPx()
+                val start = 0f
+                val end = cell * (n - 0.5f)
+                drawLine(base, Offset(start, y), Offset(end, y), strokeWidth = stroke, cap = StrokeCap.Round)
+                // 구간 i: i=0 은 왼쪽 끝 → 1관문 중심(cell/2), 그 뒤로는 칸 하나씩
+                fun xAt(segments: Float): Float = if (segments <= 1f) segments * (cell / 2) else cell / 2 + (segments - 1f) * cell
+                if (filledSegments > 0f) drawLine(filled, Offset(start, y), Offset(xAt(filledSegments), y), strokeWidth = stroke, cap = StrokeCap.Round)
+            }
+            Row(Modifier.fillMaxWidth()) {
+                st.gates.forEach { g ->
+                    val isCurrent = st.current == g
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        PixelBitmap(GateBitmaps.get(g.cleared), contentDescription = null, size = 32.dp)
+                        Spacer(Modifier.height(6.dp))
+                        Box(
+                            Modifier.size(26.dp)
+                                .background(if (g.cleared) nodeFill else nodeEmpty, CircleShape)
+                                .border(2.dp, if (isCurrent) current else nodeFill, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                if (g.cleared) "O" else "X",
+                                color = if (g.cleared) onNode else nodeFill,
+                                fontWeight = FontWeight.Black,
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+            st.gates.forEach { g ->
+                Text(
+                    "${g.gate.number}관문",
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }

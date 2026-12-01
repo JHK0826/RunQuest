@@ -55,6 +55,20 @@ service cloud.firestore {
       allow delete: if isOwner(uid);
     }
 
+    // 랭킹 (월간·주간·일간 거리, 전투력, 레벨 × 전체·직업별): 누구나 읽고, 본인 항목만 쓴다 (값 범위 검사)
+    match /rankings/{board}/entries/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isOwner(uid)
+        && request.resource.data.nickname is string
+        && request.resource.data.nickname.size() <= 12
+        && request.resource.data.value is number
+        && request.resource.data.value >= 0
+        && request.resource.data.value < 1000000000000
+        && request.resource.data.level is int
+        && request.resource.data.level >= 1;
+      allow delete: if isOwner(uid);
+    }
+
     // 주간 월드보스 피해 랭킹: 누구나 읽고, 본인 항목만 쓴다 (값 범위 검사)
     match /world_boss/{week}/entries/{uid} {
       allow read: if signedIn();

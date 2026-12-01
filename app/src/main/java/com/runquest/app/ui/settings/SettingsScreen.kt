@@ -1,5 +1,6 @@
 package com.runquest.app.ui.settings
 
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.TextButton
@@ -57,8 +58,9 @@ import com.runquest.app.ui.theme.Danger
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     onOpenPrivacyPolicy: () -> Unit = {},
+    onOpenAccount: (() -> Unit)? = null,
     viewModel: SettingsViewModel = viewModel(factory = AppViewModelFactory.instance),
 ) {
     val message by viewModel.message.collectAsStateWithLifecycle()
@@ -83,7 +85,7 @@ fun SettingsScreen(
         topBar = {
             TopAppBar(
                 title = { Text("설정") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "뒤로") } },
+                navigationIcon = { onBack?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "뒤로") } } },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -92,6 +94,21 @@ fun SettingsScreen(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            onOpenAccount?.let { open ->
+                SectionCard {
+                    Row(
+                        Modifier.fillMaxWidth().clickable(onClick = open).padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Default.AccountCircle, null)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text("계정", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("닉네임, 동기화, 로그아웃, 계정 삭제", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
             SectionCard {
                 Text("화면", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text("테마", fontWeight = FontWeight.Medium)
