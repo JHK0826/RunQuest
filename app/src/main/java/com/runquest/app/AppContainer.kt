@@ -8,6 +8,7 @@ import com.runquest.app.data.account.AuthRepository
 import com.runquest.app.data.db.AppDatabase
 import com.runquest.app.data.location.LocationClient
 import com.runquest.app.data.repository.CharacterRepository
+import com.runquest.app.data.repository.DungeonRepository
 import com.runquest.app.data.repository.ItemRepository
 import com.runquest.app.data.repository.RaidRewardRepository
 import com.runquest.app.data.repository.RunRepository
@@ -74,6 +75,7 @@ class AppContainer(context: Context) {
     val characterRepository: CharacterRepository by lazy { CharacterRepository(database, cloudSync) }
     val itemRepository: ItemRepository by lazy { ItemRepository(database, cloudSync) }
     val raidRewardRepository: RaidRewardRepository by lazy { RaidRewardRepository(database, cloudSync) }
+    val dungeonRepository: DungeonRepository by lazy { DungeonRepository(database, cloudSync) }
 
     /** 드롭 추첨기. 스크린샷 테스트에서 결과를 고정하려고 trackingManager 를 처음 쓰기 전에 바꿀 수 있다. */
     var lootRoller: LootRoller = RandomLootRoller()

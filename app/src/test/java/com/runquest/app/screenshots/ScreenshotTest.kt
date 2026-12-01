@@ -419,6 +419,30 @@ class ScreenshotTest {
     @Config(qualifiers = "w411dp-h2600dp-xxhdpi")
     fun dungeon() = shotWhenShown("21_dungeon", "오늘의 던전") { DungeonScreen() }
 
+    /** 입장 → 전투 시작 → 연출(관문 돌파 순간) → 결과 */
+    @Test
+    fun dungeonBattle() {
+        setScreen { DungeonScreen() }
+        compose.waitUntil(30_000) { compose.onAllNodesWithText("입장하기").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("입장하기").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("⚔️ 전투 시작").fetchSemanticsNodes().isNotEmpty() }
+        compose.onRoot().captureRoboImage(file("23_dungeon_ready"))
+
+        compose.onNodeWithText("⚔️ 전투 시작").performClick()
+        compose.mainClock.autoAdvance = false
+        compose.waitUntil(10_000) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.onAllNodesWithText("건너뛰기").fetchSemanticsNodes().isNotEmpty()
+        }
+        // 1관문 돌파 뒤 2관문 공격 중: 1관문 문이 열려 있고 피해 숫자가 떠오른다
+        compose.mainClock.advanceTimeBy(BATTLE_FRAME_MS)
+        compose.onRoot().captureRoboImage(file("24_dungeon_battle"))
+
+        compose.mainClock.autoAdvance = true
+        compose.waitUntil(30_000) { compose.onAllNodesWithText("받은 보상").fetchSemanticsNodes().isNotEmpty() }
+        compose.onRoot().captureRoboImage(file("25_dungeon_result"))
+    }
+
     @Test
     fun bulkSell() {
         setScreen { InventoryScreen() }
@@ -454,6 +478,7 @@ class ScreenshotTest {
     companion object {
         /** 모듈(app) 폴더 기준 → 저장소의 docs/screenshots */
         const val DIR = "../docs/screenshots"
+        const val BATTLE_FRAME_MS = 3_100L
 
         /** 동의 시각 (2026-11-30) */
         const val CONSENT_AT = 1_796_007_600_000L
