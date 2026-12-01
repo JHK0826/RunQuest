@@ -2,7 +2,6 @@ package com.runquest.app.data.db
 
 import com.runquest.app.domain.StatType
 import com.runquest.app.domain.ItemOption
-import com.runquest.app.domain.DungeonRunInput
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -46,7 +45,7 @@ data class RunEntity(
     val steps: Int? = null,
     /** 달린 캐릭터 (DB v7). v6 이전 기록은 첫 캐릭터를 만들 때 그 캐릭터로 옮긴다. */
     val heroId: Long? = null,
-    /** 일일 던전 피해 = 거리(km) × 저장 시점 전투력 (DB v8) */
+    /** v0.5 의 일일 던전 피해 (DB v8). v0.6 부터는 던전 탭에서 입장할 때 계산하므로 더 쓰지 않는다 */
     @ColumnInfo(defaultValue = "0") val dungeonDamage: Int = 0,
     /** 오늘 던전 관문 체력의 기준 전투력 (DB v8, 그날 첫 러닝 때 정해짐) */
     @ColumnInfo(defaultValue = "0") val dungeonRefPower: Int = 0,
@@ -56,8 +55,6 @@ data class RunEntity(
     fun toSummary() = RunSummary(id, startedAt, endedAt, distanceMeters, activeMillis, xpEarned, caloriesKcal ?: 0.0)
 
     fun toRaidInput() = RaidRunInput(endedAt, distanceMeters)
-
-    fun toDungeonInput() = DungeonRunInput(endedAt, dungeonDamage, dungeonRefPower)
 }
 
 @Entity(

@@ -26,8 +26,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.Dp
 import com.runquest.app.R
+import com.runquest.app.domain.Boss
 import com.runquest.app.domain.HeroLook
 import com.runquest.app.ui.art.CharacterArt
+import com.runquest.app.ui.art.GateArt
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -36,11 +38,23 @@ import kotlin.math.roundToLong
  * 직접 그린 픽셀 아트.
  * - 캐릭터: [CharacterArt] 가 직업·칭호 단계·외형에 맞춰 코드로 그린다 (32×32, 달리기 4프레임)
  * - 아이콘: 상자·코인 16×16 (`tools/pixel_sprites.py` 로 생성한 `res/drawable-nodpi`), 아이템 아이콘은 [ItemIcons]
+ * - 보스: 던전 관문·월드보스 6종 48×48 (`tools/pixel_bosses.py`)
  */
 object PixelSprites {
     @DrawableRes val chest: Int = R.drawable.pixel_chest
 
     @DrawableRes val coin: Int = R.drawable.pixel_coin
+
+    /** 보스 그림 (48×48). 모르는 id 면 고블린 족장 */
+    @DrawableRes
+    fun boss(id: String): Int = when (id) {
+        "frost_wolf" -> R.drawable.pixel_boss_frost_wolf
+        "skeleton_knight" -> R.drawable.pixel_boss_skeleton_knight
+        "spider_queen" -> R.drawable.pixel_boss_spider_queen
+        "ogre_lord" -> R.drawable.pixel_boss_ogre_lord
+        "fire_dragon" -> R.drawable.pixel_boss_fire_dragon
+        else -> R.drawable.pixel_boss_goblin_chief
+    }
 }
 
 /** 캐릭터 그림 캐시. 그림 한 장은 32×32 라 작지만, 달리기 애니메이션이 같은 그림을 반복해서 쓰므로 모아 둔다. */
@@ -52,6 +66,15 @@ object HeroBitmaps {
         return cache.get(key) ?: Bitmap.createBitmap(
             CharacterArt.render(look, frame), CharacterArt.SIZE, CharacterArt.SIZE, Bitmap.Config.ARGB_8888,
         ).asImageBitmap().also { cache.put(key, it) }
+    }
+}
+
+/** 던전 관문 아이콘 (돌파 / 아직) */
+object GateBitmaps {
+    private val cache = HashMap<Boolean, ImageBitmap>()
+
+    fun get(cleared: Boolean): ImageBitmap = cache.getOrPut(cleared) {
+        Bitmap.createBitmap(GateArt.render(cleared), GateArt.SIZE, GateArt.SIZE, Bitmap.Config.ARGB_8888).asImageBitmap()
     }
 }
 
@@ -91,6 +114,17 @@ fun PixelImage(
     alpha: Float = 1f,
     colorFilter: ColorFilter? = null,
 ) = PixelBitmap(ImageBitmap.imageResource(id), contentDescription, size, modifier, alpha, colorFilter)
+
+/** 보스 (던전 관문·월드보스) */
+@Composable
+fun BossSprite(
+    boss: Boss,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    alpha: Float = 1f,
+    colorFilter: ColorFilter? = null,
+    contentDescription: String? = boss.name,
+) = PixelImage(PixelSprites.boss(boss.id), contentDescription, size, modifier, alpha, colorFilter)
 
 /** 캐릭터 (서 있는 모습) */
 @Composable

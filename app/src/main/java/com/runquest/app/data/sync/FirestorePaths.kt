@@ -18,6 +18,7 @@ object FirestorePaths {
     const val LEADERBOARDS = "leaderboards"
     const val ENTRIES = "entries"
     const val WORLD_BOSS = "world_boss"
+    const val RANKINGS = "rankings"
 
     /** 사용자 문서 아래 개인 데이터 컬렉션 */
     val USER_COLLECTIONS = listOf(RUNS, ITEMS, QUESTS, ACHIEVEMENTS, FRIENDS, HEROES)
@@ -33,6 +34,10 @@ object FirestorePaths {
     fun FirebaseFirestore.worldBossEntries(weekKey: String): CollectionReference =
         collection(WORLD_BOSS).document(weekKey).collection(ENTRIES)
 
-    /** 직업별 주간 랭킹: leaderboards/{주 키}_{직업}/entries/{uid} */
+    /** 랭킹(월간·주간·일간 거리, 전투력, 레벨 × 전체·직업별): rankings/{보드 키}/entries/{uid} */
+    fun FirebaseFirestore.rankingEntries(boardKey: String): CollectionReference =
+        collection(RANKINGS).document(boardKey).collection(ENTRIES)
+
+    /** 직업별 주간 랭킹 (v0.5 이하): leaderboards/{주 키}_{직업}/entries/{uid} */
     fun classBoardKey(weekKey: String, cls: com.runquest.app.domain.CharacterClass) = "${weekKey}_${cls.name}"
 }

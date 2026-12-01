@@ -1,5 +1,9 @@
 package com.runquest.app.data.sync
 
+import com.runquest.app.domain.social.RankingRun
+import com.runquest.app.domain.social.RankingHero
+import com.runquest.app.domain.social.Rankings
+import com.runquest.app.data.sync.FirestorePaths.rankingEntries
 import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -140,38 +144,49 @@ class FirestoreCloudSync(
      */
     private suspend fun pushStats(uid: String) {
         val now = Instant.now()
-        val week = Leaderboard.weekKey(now, zone())
         val heroes = local.heroes()
         val runs = local.runs()
+        val items = local.items()
         val nickname = prefs.nickname ?: "러너"
         val join = settings.settings.value.joinLeaderboard
-        for (cls in CharacterClass.entries) {
-            val classHeroes = heroes.filter { it.cls == cls }
-            val ids = classHeroes.map { it.id }.toSet()
-            val totals = Leaderboard.weeklyTotals(runs.filter { it.heroId in ids }.map { it.toSummary() }, now, zone())
-            val entry = firestore.leaderboardEntries(FirestorePaths.classBoardKey(week, cls)).document(uid)
-            if (!join || totals.runCount == 0) {
-                if (classHeroes.isNotEmpty()) entry.delete() // 랭킹 참여 끔 또는 이번 주 기록 없음
-            } else {
-                entry.set(
-                    mapOf(
-                        "nickname" to nickname,
-                        "level" to classHeroes.maxOf { it.level },
-                        "distanceMeters" to totals.distanceMeters,
-                        "runCount" to totals.runCount,
-                        "updatedAt" to now.toEpochMilli(),
-                    ),
-                )
+        fun powerOf(h: com.runquest.app.data.db.HeroEntity): Int {
+            val equipped = items.filter { it.heroId == h.id && it.equipped }.map { it.toItem() }
+            return Combat.compute(h.cls, h.level, ClassGrowth.baseStats(h.cls, h.level) + Equipment.totalBonus(equipped)).combatPower
+        }
+        // 랭킹: 월간·주간·일간 거리, 전투력, 레벨 × 전체·직업별 (랭킹 참여를 끄거나 기간 기록이 없으면 지운다)
+        val clsById = heroes.associate { it.id to it.cls }
+        val uploads = Rankings.uploads(
+            heroes = heroes.map { RankingHero(it.cls, it.level, powerOf(it)) },
+            runs = runs.map { RankingRun(it.heroId?.let(clsById::get), it.endedAt, it.distanceMeters) },
+            now = now,
+            zone = zone(),
+        )
+        uploads.chunked(400).forEach { chunk ->
+            val batch = firestore.batch()
+            chunk.forEach { u ->
+                val ref = firestore.rankingEntries(u.boardKey).document(uid)
+                if (!join || u.value == null) {
+                    batch.delete(ref)
+                } else {
+                    batch.set(
+                        ref,
+                        mapOf(
+                            "nickname" to nickname,
+                            "level" to u.level,
+                            "value" to u.value,
+                            "characterClass" to u.characterClass,
+                            "updatedAt" to now.toEpochMilli(),
+                        ),
+                    )
+                }
             }
+            batch.commit()
         }
         // 주간 월드보스: 이번 주 총 거리(모든 캐릭터) × 지금 캐릭터 전투력 (랭킹 참여를 끄면 지운다)
         val bossEntry = firestore.worldBossEntries(Raid.weekKey(now, zone())).document(uid)
         val raidRuns = runs.map { it.toRaidInput() }
         val active = local.activeHero()
-        val power = active?.let { h ->
-            val equipped = local.items().filter { it.heroId == h.id && it.equipped }.map { it.toItem() }
-            Combat.compute(h.cls, h.level, ClassGrowth.baseStats(h.cls, h.level) + Equipment.totalBonus(equipped)).combatPower
-        } ?: 0
+        val power = active?.let(::powerOf) ?: 0
         val damage = Raid.weekDamage(raidRuns, power, now, zone())
         if (!join || damage <= 0) {
             bossEntry.delete()

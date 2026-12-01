@@ -1,5 +1,6 @@
 package com.runquest.app.ui.run
 
+import com.runquest.app.ui.components.BossSprite
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -539,33 +540,12 @@ private fun RewardDialog(result: RunResult, onDismiss: () -> Unit) {
                     "기본 ${xp.baseXp} XP × ${xp.band.multiplier} (${xp.band.label}) = +${xp.totalXp} XP",
                     fontWeight = FontWeight.Medium,
                 )
-                outcome.dungeon?.let { d ->
-                    HorizontalDivider()
-                    Text("🏰 일일 던전  ${d.after.marks}", style = MaterialTheme.typography.labelLarge)
-                    d.after.gates.forEach { g ->
-                        val newly = g.gate in d.newlyCleared
-                        Text(
-                            "${if (g.cleared) "⭕" else "❌"} ${g.gate.number}관문 ${g.gate.boss.emoji} ${g.gate.boss.name}" + if (newly) "  NEW!" else "",
-                            fontWeight = if (newly) FontWeight.Bold else FontWeight.Normal,
-                            color = if (newly) AppTheme.colors.success else if (g.cleared) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (d.newlyCleared.isNotEmpty()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("🔮 부여석 ${d.reward.stones}개 · ")
-                            GoldIcon(); Text(" ${"%,d".format(d.reward.gold)} 골드")
-                        }
-                        d.reward.items.forEach { drop ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                RarityIcon(drop.template, drop.rarity, drop.level, 28.dp)
-                                Text("  ${drop.displayName}", color = drop.rarity.color, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
                 outcome.raid?.let { raid ->
                     HorizontalDivider()
-                    Text("${raid.boss.emoji} 월드보스 ${raid.boss.name}", style = MaterialTheme.typography.labelLarge)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BossSprite(raid.boss, 24.dp, contentDescription = null)
+                        Text("  월드보스 ${raid.boss.name}", style = MaterialTheme.typography.labelLarge)
+                    }
                     Text("⚔️ 이번 주 ${Formatters.km(raid.weekDistanceMeters)} km × 전투력 ${"%,d".format(raid.combatPower)} = ${"%,d".format(raid.weekDamage)} 피해", fontWeight = FontWeight.Medium)
                 }
                 if (outcome.newRecords.isNotEmpty()) {

@@ -70,8 +70,6 @@ data class RewardOutcome(
     val newRecords: List<NewRecord> = emptyList(),
     /** 주간 월드보스에게 준 피해 */
     val raid: RaidHit? = null,
-    /** 일일 던전 보스에게 준 피해와 클리어 보상 */
-    val dungeon: DungeonHit? = null,
 ) {
     val goldEarned: Int get() = drops.filterIsInstance<Drop.Gold>().sumOf { it.amount }
     val itemsFound: List<Drop.NewItem> get() = drops.filterIsInstance<Drop.NewItem>()

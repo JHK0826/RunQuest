@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 | --- | --- |
 | 과제명 | GPS 기반 RPG형 게이미피케이션 러닝 어플리케이션 개발 |
-| 문서 버전 | 1.1 (앱 v0.4.0 기준, 2026-11-30) |
+| 문서 버전 | 1.2 (앱 v0.6.0 기준, 2026-12-01) |
 | 근거 문서 | 프로젝트 수행 계획서(2026년 10월 21일 제출), [README](../README.md), [CHANGELOG](../CHANGELOG.md) |
 | 관련 문서 | [UI/UX 설계서](ui-ux-design.md) · [DB 설계서](database-design.md) · [API 명세서](api-spec.md) · [테스트 케이스](test-plan.md) |
 
@@ -34,7 +34,7 @@ GPS로 측정한 러닝 거리·속도를 경험치로 바꿔 가상 캐릭터�
 | FR-09 | 레벨·칭호·능력치 | 누적 경험치로 레벨(최대 99)·칭호(6단계 + 직업)를 정하고, 직업·레벨로 능력치 5종(힘·민첩·지력·의지·지구력)을, 장비를 더해 세부 스테이터스와 전투력을 계산한다. | 4 | 필수 | `domain/Experience`, `domain/Classes`, `domain/Rewards` | F-17, ExperienceTest, QuestAndRewardTest | 완료 |
 | FR-10 | 부정 사용 방지 필터 | 정확도 25m 초과 좌표, 시간 역행, 모의 위치(릴리스)를 버리고, 시속 약 23km(6.5m/s) 초과 구간은 차량·자전거로 보고 거리에서 뺀다. 3m 미만 흔들림은 더하지 않는다. | 4 | 필수 | `domain/LocationFilter` | S-01, S-02, LocationFilterTest | 완료 |
 | FR-11 | 캐릭터 화면 | 직업·칭호 단계·외형별 캐릭터 그림(픽셀 아트), 레벨·칭호·경험치 바, 스테이터스·세부 스테이터스·패시브·전투력, 장착 장비, 개인 기록을 보여 준다. | 5 | 필수 | `ui/character` | F-17, ScreenshotTest | 완료 |
-| FR-12 | 퀘스트 | 일일 4개·주간 4개 퀘스트의 진행도를 보여 주고, 완료 시 보상 경험치를 기간당 한 번만 준다. | 5 | 필수 | `domain/Quests`, `ui/quest` | F-18, QuestAndRewardTest, RunRepositoryTest | 완료 |
+| FR-12 | 퀘스트 | 일일 4개·주간 4개 퀘스트의 진행도를 보여 주고, 완료 시 보상 경험치를 기간당 한 번만 준다. 일일 던전·월드보스 보상도 같은 방식(퀘스트 완료 기록)으로 한 번만 준다. | 5 | 필수 | `domain/Quests`, `ui/quest` | F-18, QuestAndRewardTest, RunRepositoryTest | 완료 |
 | FR-13 | 업적 | 업적 18개를 조건 달성 시 해금하고 날짜를 기록한다. | 5 | 필수 | `domain/Achievements` | F-18, QuestAndRewardTest | 완료 |
 | FR-14 | 지도 경로 표시 | OpenStreetMap 지도에 현재 위치를 따라가며 경로를 그리고, 기록 상세에서 전체 경로를 보여 준다. 지도를 끌면 따라가기를 멈춘다. | 5 | 필수 | `ui/components/RouteMap` | F-05, F-15, U-03, RouteDiffTest | 완료 |
 
@@ -42,10 +42,10 @@ GPS로 측정한 러닝 거리·속도를 경험치로 바꿔 가상 캐릭터�
 | ID | 요구사항 | 상세 내용 | 우선순위 | 구현 위치 | 검증 | 상태 |
 | --- | --- | --- | --- | --- | --- | --- |
 | FR-15 | 신체 정보·칼로리 | 첫 러닝 전에 키·몸무게·출생 연도·성별을 입력받아 소모 칼로리(MET×몸무게×시간), BMI(대한비만학회 기준), 기초대사량(Mifflin-St Jeor)을 계산한다. | 권장 | `domain/Body`, `ui/components/ProfileDialog` | F-06, F-17, CaloriesTest | 완료 |
-| FR-16 | 골드·아이템 | 유효 거리 500m마다 골드·아이템을 추첨하고(골드 55%·아이템 30%·꽝 15%), 장비 6부위·22종·5등급 아이템(착용 레벨 구간마다 재질이 바뀜)을 장착·강화(+10)·판매한다. | 권장 | `domain/Loot`, `domain/Items`, `ui/inventory` | F-12, F-19, LootAndItemTest, ItemRepositoryTest | 완료 |
+| FR-16 | 골드·아이템 | 유효 거리 500m마다 골드·아이템을 추첨하고(골드 55%·아이템 30%·꽝 15%), 장비 6부위·22종·5등급 아이템(착용 레벨 구간마다 재질이 바뀜)을 장착·강화(+10)·판매한다. 방어구·장신구에는 `힘과 지력의` 같은 수식어(15종)가 붙어 추가 능력치를 준다. | 권장 | `domain/Loot`, `domain/Items`, `ui/inventory` | F-12, F-19, LootAndItemTest, ItemRepositoryTest | 완료 |
 | FR-17 | 로그인·계정 관리 | Google 계정으로 로그인(Firebase Authentication)하고, 닉네임 설정·변경, 로그아웃, 계정 삭제를 지원한다. 설정 파일이 없으면 로그인 없이 쓰는 로컬 전용 모드로 동작한다. | 권장 | `data/account`, `ui/account` | F-02, F-03, F-22, AccountDomainTest | 완료 |
 | FR-18 | 클라우드 동기화 | 러닝·아이템·캐릭터·퀘스트·업적을 Cloud Firestore에 저장하고, 오프라인 중 저장분은 연결 후 올린다. 다른 기기에서 로그인하면 복원한다. | 권장 | `data/sync` | I-01~I-05, FirestoreMappersTest, LocalDataStoreTest | 완료 |
-| FR-19 | 친구·주간 랭킹 | 6자리 친구 코드로 친구를 추가·삭제하고, 이번 주(월요일 시작) 직업별 거리 랭킹(전체 상위 50·친구, 내 순위)을 보여 준다. | 권장 | `data/social`, `ui/social` | F-21, I-03, AccountDomainTest | 완료 |
+| FR-19 | 친구 | 소셜 탭에서 6자리 친구 코드로 친구를 추가·삭제하고, 친구 목록(레벨·칭호·직업)을 보여 준다. 랭킹은 FR-37. | 권장 | `data/social`, `ui/social` | F-21, AccountDomainTest | 완료 |
 | FR-20 | 강제 종료 복구 | 러닝 중 상태를 계속 저장하고, 앱이 종료된 뒤 다시 열면 일시정지 상태로 복원한다. 기록 저장에 실패해도 러닝을 되돌려 다시 저장할 수 있다. | 권장 | `service/TrackingManager`, `data/tracking/ActiveRunStore` | R-02, RecoveryTest | 완료 |
 | FR-21 | 1km 구간 기록 | 1km 경계를 지난 시각을 보간해 구간 시간을 기록하고, 상세 화면에 구간 표·속도 막대(최고 구간 강조)를 보여 준다. | 권장 | `TrackingSession`, `ui/history/SplitsCard` | F-10, TrackingFeaturesTest | 완료 |
 | FR-22 | 자동 일시정지 | 10초 동안 움직임이 없으면 자동 일시정지하고 다시 움직이면 재개한다. 기다린 시간은 운동 시간에서 뺀다. | 권장 | `TrackingSession` | F-11, TrackingFeaturesTest | 완료 |
@@ -57,6 +57,14 @@ GPS로 측정한 러닝 거리·속도를 경험치로 바꿔 가상 캐릭터�
 | FR-28 | 화면 테마 | 시스템 설정·라이트·다크 테마를 고르고, 다크 모드에서는 지도도 어둡게 그린다. | 권장 | `ui/theme/Theme` | F-20, U-02, ThemeContrastTest, AppSettingsTest | 완료 |
 | FR-29 | 캐릭터 만들기·직업 | 처음 시작할 때 신체 정보(성별·키·몸무게)와 이름을 입력하고, 직업 6종(기사·전사·궁수·마법사·도적·사제)과 외형(피부·얼굴·머리 모양·머리 색·복장 색)을 고른다. 직업마다 주/부 능력치와 패시브 스킬이 다르고, 직업은 바꿀 수 없으며 외형은 바꿀 수 있다. | 권장 | `domain/Classes`, `domain/Hero`, `ui/character/HeroScreens`, `ui/art/CharacterArt` | F-06, F-23, F-25, CharacterArtTest, QuestAndRewardTest, ScreenshotTest | 완료 |
 | FR-30 | 캐릭터 여러 개 | 캐릭터를 최대 6개 만들어 바꿔 가며 키운다. 레벨·골드·아이템·러닝 기록은 캐릭터별, 퀘스트·업적·친구는 계정 공통이며 클라우드에 함께 동기화한다. | 권장 | `data/repository/CharacterRepository`, `data/sync`, Room v7 | F-24, I-08, RunRepositoryTest, LocalDataStoreTest, FirestoreMappersTest | 완료 |
+| FR-31 | 시작 동의 | 처음 실행할 때(로그인보다 먼저) `[필수] 개인정보 처리방침`·`[필수] 위치정보 수집·이용`·`[필수] 만 14세 이상`, `[선택] 신체 정보 수집·이용` 동의를 받고, 동의 날짜·버전을 기기와 계정 설정에 저장한다. 동의 내용 버전이 오르면 다시 묻고, 신체 정보 동의는 설정에서 철회(기기·클라우드 삭제)할 수 있다. | 권장 | `domain/Consent`, `ui/account/ConsentScreen` | F-26, ConsentTest, PrivacyTest, AppSettingsTest | 완료 |
+| FR-32 | 인벤토리 관리 | 아이템 잠금(판매 불가), 등급을 골라 일괄 판매(장착·잠금 제외, 개수·골드 미리 보기), 정렬(등급순·전투력 상승순·최신순)과 전투력 표시를 제공한다. | 권장 | `domain/Inventory`, `ui/inventory` | F-27, AffixAndInventoryTest, ItemRepositoryTest | 완료 |
+| FR-33 | 장비 합성 | 같은 등급·같은 착용 레벨 장비 9개로 다음 등급 장비 1개를 만든다(전설 제외). 재료를 직접 넣거나 `자동 넣기`하고, 만들 장비의 부위·종류를 고른다. 장착·잠금 장비는 재료에서 뺀다. | 권장 | `domain/Inventory`(Synthesis), `ui/inventory/SynthesisScreen` | F-28, AffixAndInventoryTest, ItemRepositoryTest | 완료 |
+| FR-34 | 추가 옵션 | 옵션 부여석 1개 + 골드로 능력치 5종 중 하나를 무작위로 붙이고(수치 = [1~4] × 등급 배율 × 레벨 보정), 붙은 옵션은 `옵션 변경`(능력치만)·`수치 변경`(수치만)으로 다시 뽑는다. | 권장 | `domain/ItemOptions`, `ui/inventory` | F-29, DungeonAndOptionTest, ItemRepositoryTest | 완료 |
+| FR-35 | 일일 던전 | 하루 한 번 던전에 입장해 `전투 시작`을 누르면 오늘 달린 거리(모든 캐릭터) × 지금 전투력으로 1~6관문을 순서대로 돌파하는 연출을 보여 주고, 결과(`o-o-o-x-x-x`)와 돌파한 관문의 보상(옵션 부여석·골드·6관문 장비)을 준다. 보상은 전투 시작 순간 저장한다. | 권장 | `domain/Dungeon`, `data/repository/DungeonRepository`, `ui/quest/DungeonScreen` | F-30, I-10, DungeonAndOptionTest, DungeonRepositoryTest, ScreenshotTest | 완료 |
+| FR-36 | 주간 월드보스 | 모든 사용자가 함께 때리는 체력 무한대 보스(매주 6종 순환). 이번 주 피해 = 이번 주 총 거리 × 지금 전투력으로 순위를 매기고, 이번 주 총 피해·참여 인원·피해 순위 Top 10·내 순위를 보여 주며, 다음 주에 순위 보상을 한 번 받는다. | 권장 | `domain/Raid`, `data/repository/RaidRewardRepository`, `ui/quest/RaidScreen` | F-31, I-09, RaidTest, RaidRewardRepositoryTest, RunRepositoryTest | 완료 |
+| FR-37 | 랭킹 5종 × 직업별 | 기록 탭에서 월간·주간·일간 거리, 전투력, 레벨 랭킹을 전체 또는 직업별로, 전체(상위 50)·친구로 보고 내 순위를 보여 준다. 랭킹 참여를 끄면 내 항목을 지운다. | 권장 | `domain/social/Rankings`, `ui/social/LeaderboardScreen` | F-32, I-03, RankingsTest | 완료 |
+| FR-38 | 화면 구성·보스 그림 | 하단 탭 두 줄 8칸(러닝·캐릭터·인벤토리·전투 / 퀘스트·기록·소셜·설정)과 탭 안의 위쪽 탭(전투: 던전·월드보스, 기록: 내 기록·랭킹)으로 화면을 나누고, 던전·월드보스 보스 6종을 캐릭터와 같은 그림체의 픽셀 아트로 보여 준다. | 권장 | `ui/navigation`, `tools/pixel_bosses.py` | U-01, ScreenshotTest | 완료 |
 
 ## 3. 비기능 요구사항
 | ID | 구분 | 요구사항 | 기준 | 검증 | 상태 |
@@ -67,9 +75,9 @@ GPS로 측정한 러닝 거리·속도를 경험치로 바꿔 가상 캐릭터�
 | NFR-04 | 배터리 | 러닝 중 배터리 소모가 과하지 않아야 한다. | 1시간 러닝에 15% 이하 | P-03 | 실기기 확인 |
 | NFR-05 | 호환성 | 다양한 Android 버전에서 동작해야 한다. | Android 8.0~15, Android 13+ 알림 권한, 14+ 위치 서비스 유형 | C-01~C-05 | 실기기 확인 |
 | NFR-06 | 보안 | 본인 데이터만 읽고 쓸 수 있어야 하고, 부정 기록을 막아야 한다. | Firestore 보안 규칙, 모의 위치 차단, 정식 서명 APK | S-01~S-07 | 구현 완료 |
-| NFR-07 | 개인정보 | 위치·신체 정보의 수집 목적과 범위를 알리고 사용자가 선택할 수 있어야 한다. | 처리방침(PRIVACY.md·앱 안), 선택 업로드, 백업 범위 제한 | I-06, PrivacyTest | 구현 완료 |
+| NFR-07 | 개인정보 | 위치·신체 정보의 수집 목적과 범위를 알리고 사용자가 선택할 수 있어야 한다. | 처리방침(PRIVACY.md·앱 안), 시작 동의(필수·선택), 선택 업로드, 백업 범위 제한 | F-26, I-06, PrivacyTest, ConsentTest | 구현 완료 |
 | NFR-08 | 안정성 | 비정상 종료·저장 실패에도 기록이 사라지지 않아야 한다. | 강제 종료 후 복원, 저장 실패 시 재시도 | R-02, RecoveryTest | 구현 완료 |
-| NFR-09 | 유지보수성 | 구조가 명확하고 변경을 자동으로 검증해야 한다. | MVVM, 순수 Kotlin 도메인, 자동 테스트 146개, CI | CI 전 커밋 통과 | 구현 완료 |
+| NFR-09 | 유지보수성 | 구조가 명확하고 변경을 자동으로 검증해야 한다. | MVVM, 순수 Kotlin 도메인, 자동 테스트 193개, CI | CI 전 커밋 통과 | 구현 완료 |
 | NFR-10 | 접근성 | 누구나 읽기 쉬운 화면이어야 한다. | 글자 대비 4.5:1·그래픽 3:1(WCAG), 색만으로 구분하지 않기, 다크 모드 | ThemeContrastTest, U-02, U-06 | 구현 완료 |
 | NFR-11 | 비용 | 운영 비용 없이 서비스할 수 있어야 한다. | 오픈소스 지도(OSM), Firebase 무료 요금제, GitHub Actions | — | 구현 완료 |
 
@@ -78,7 +86,7 @@ GPS로 측정한 러닝 거리·속도를 경험치로 바꿔 가상 캐릭터�
 | --- | --- | --- |
 | 관리자 웹 | 개인 운동 앱으로 일상적인 관리 업무가 없고 수행계획서 범위 밖. Firebase 콘솔로 운영 | 랭킹 부정 기록 관리용 관리자 웹 |
 | 서버 푸시 알림(FCM) | 수행계획서 범위 밖 | 공지·퀘스트 리마인더 알림 |
-| 랭킹 서버 검증 | Cloud Functions가 유료 요금제 필요 | Cloud Functions로 주간 거리 검증 |
+| 랭킹 서버 검증 | Cloud Functions가 유료 요금제 필요 | Cloud Functions로 랭킹·월드보스 값 검증 |
 | 플레이스토어 출시 | 개인 개발자 계정은 12명 이상 비공개 테스트를 14일 연속 진행해야 출시 신청 가능 | 비공개 테스트 후 정식 출시 |
 | iOS | Android 네이티브로 개발 | 수요에 따라 검토 |
 
@@ -86,5 +94,5 @@ GPS로 측정한 러닝 거리·속도를 경험치로 바꿔 가상 캐릭터�
 | 구분 | 개수 | 구현 | 구현률 |
 | --- | --- | --- | --- |
 | 계획 기능 요구사항 (FR-01~FR-14) | 14 | 14 | 100% |
-| 추가 기능 요구사항 (FR-15~FR-30) | 16 | 16 | 100% |
+| 추가 기능 요구사항 (FR-15~FR-38) | 24 | 24 | 100% |
 | 비기능 요구사항 (NFR-01~NFR-11) | 11 | 구현 7, 실기기 확인 4 | — |

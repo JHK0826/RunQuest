@@ -53,7 +53,7 @@ object AppViewModelFactory {
             SettingsViewModel(app, c.appSettings, c.stepCounter, c.firebase, c.authRepository, c.characterRepository)
         }
         initializer { QuestViewModel(container().characterRepository, container().runRepository) }
-        initializer { DungeonViewModel(container().characterRepository, container().runRepository, container().itemRepository) }
+        initializer { DungeonViewModel(container().characterRepository, container().runRepository, container().itemRepository, container().dungeonRepository) }
         initializer {
             val c = container()
             val fb = c.firebase

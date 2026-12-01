@@ -22,6 +22,9 @@ erDiagram
         INTEGER itemsFound
         INTEGER steps "nullable"
         INTEGER heroId "nullable, v7"
+        INTEGER dungeonDamage "v8, v0.6부터 미사용"
+        INTEGER dungeonRefPower "v8, v0.6부터 미사용"
+        INTEGER dungeonGates "v8, v0.6부터 미사용"
     }
     run_points {
         INTEGER id PK
@@ -54,6 +57,10 @@ erDiagram
         INTEGER sourceRunId "nullable"
         TEXT sourceRunUuid "nullable"
         INTEGER heroId "nullable, v7"
+        TEXT affix "nullable, v8 수식어"
+        INTEGER locked "v8 잠금"
+        TEXT extraStat "nullable, v8 추가 옵션"
+        INTEGER extraValue "v8"
     }
     character {
         INTEGER id PK "항상 1"
@@ -81,12 +88,13 @@ erDiagram
         INTEGER gold
         INTEGER createdAt
         INTEGER lastPlayedAt
+        INTEGER stones "v8 옵션 부여석"
     }
     quest_completions {
         TEXT questId PK
         TEXT periodKey PK
         INTEGER completedAt
-        INTEGER rewardXp
+        INTEGER rewardXp "던전은 돌파 관문 수"
     }
     achievements {
         TEXT id PK

@@ -1,16 +1,18 @@
 flowchart LR
-    root[(Cloud Firestore)] --> users["users/{uid}<br/>nickname · friendCode<br/>character(activeHeroUuid) · privacy · updatedAt"]
-    users --> heroes["heroes/{heroUuid}<br/>이름 · 직업 · 외형 · XP · 골드"]
+    root[(Cloud Firestore)] --> users["users/{uid}<br/>nickname · friendCode<br/>character(activeHeroUuid) · privacy(동의 기록) · updatedAt"]
+    users --> heroes["heroes/{heroUuid}<br/>이름 · 직업 · 외형 · XP · 골드 · 부여석"]
     users --> runs["runs/{runUuid}<br/>기록 · 구간 · 경로(선택) · heroUuid"]
-    users --> items["items/{itemUuid}<br/>heroUuid"]
-    users --> quests["quests/{questId_periodKey}"]
+    users --> items["items/{itemUuid}<br/>heroUuid · 수식어 · 잠금 · 추가 옵션"]
+    users --> quests["quests/{questId_periodKey}<br/>퀘스트 · 던전 입장 · 월드보스 보상"]
     users --> ach["achievements/{id}"]
     users --> friends["friends/{friendUid}"]
     root --> pp["public_profiles/{uid}<br/>nickname · level · title · characterClass · friendCode"]
     root --> fc["friend_codes/{code}<br/>uid"]
-    root --> lb["leaderboards/{weekKey}_{CLASS}<br/>직업별"]
-    lb --> en["entries/{uid}<br/>nickname · level · distanceMeters · runCount"]
+    root --> rk["rankings/{board}<br/>dist_기간_직업 · power_직업 · level_직업"]
+    rk --> rke["entries/{uid}<br/>nickname · level · value · characterClass"]
+    root --> wb["world_boss/{weekKey}"]
+    wb --> wbe["entries/{uid}<br/>nickname · level · damage · runCount"]
     classDef own fill:#E8DEFF,stroke:#5B3FC4,color:#1C1B22
     classDef pub fill:#FFF3D6,stroke:#8A5D00,color:#1C1B22
     class users,heroes,runs,items,quests,ach,friends own
-    class pp,fc,lb,en pub
+    class pp,fc,rk,rke,wb,wbe pub

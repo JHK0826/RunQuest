@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 RunQuest 픽셀 아트 생성기: 상자·코인(16x16),
-아이템 아이콘(16x16, 모양 11종 × 착용 레벨 구간별 재질 5단계 = 55장, 임시).
+아이템 아이콘(16x16, 모양 11종 × 착용 레벨 구간별 재질 5단계 = 55장, 임시),
+던전·월드보스 보스 6종(48x48, pixel_bosses.py).
 캐릭터는 직업·외형 조합이 많아 이미지 파일 대신 앱 코드(ui/art/CharacterArt.kt)가 그린다.
 
 외부 에셋 없이 모든 픽셀을 이 코드로 찍는다(프로젝트 자체 제작, 출처 표기 불필요).
@@ -9,7 +10,7 @@ RunQuest 픽셀 아트 생성기: 상자·코인(16x16),
 앱은 최근접 보간(FilterQuality.None)·정수 배율로 크게 그려 픽셀이 흐려지지 않게 한다.
 
 사용법:
-    python3 tools/pixel_sprites.py                 # 앱 리소스 + docs/images/pixel_items.png
+    python3 tools/pixel_sprites.py                 # 앱 리소스 + docs/images/pixel_items.png, pixel_bosses.png
 
 필요: Pillow
 """
@@ -21,6 +22,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 RES_DIR = ROOT / "app" / "src" / "main" / "res" / "drawable-nodpi"
 DOC_ITEMS = ROOT / "docs" / "images" / "pixel_items.png"
+DOC_BOSSES = ROOT / "docs" / "images" / "pixel_bosses.png"
 
 
 # ── 팔레트 ──
@@ -495,6 +497,9 @@ def write_resources():
             old.unlink()
     for name, shape, tier in items:
         files.append(save(item_icon(shape, tier).image(), RES_DIR / f"{name}.png"))
+    from pixel_bosses import BOSSES
+    for boss_id, draw in BOSSES.items():
+        files.append(save(draw().image(), RES_DIR / f"pixel_boss_{boss_id}.png"))
     return files
 
 
@@ -504,6 +509,8 @@ def main():
     for p in write_resources():
         print(p.relative_to(ROOT))
     print(save(item_sheet(scale=5).convert("RGB"), DOC_ITEMS).relative_to(ROOT))
+    from pixel_bosses import boss_sheet
+    print(save(boss_sheet(scale=5).convert("RGB"), DOC_BOSSES).relative_to(ROOT))
 
 
 if __name__ == "__main__":

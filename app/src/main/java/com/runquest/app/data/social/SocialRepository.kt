@@ -1,5 +1,10 @@
 package com.runquest.app.data.social
 
+import java.time.ZoneId
+import java.time.Instant
+import com.runquest.app.domain.social.Rankings
+import com.runquest.app.domain.social.RankingEntry
+import com.runquest.app.data.sync.FirestorePaths.rankingEntries
 import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
@@ -16,7 +21,6 @@ import com.runquest.app.data.sync.FirestorePaths.worldBossEntries
 import com.runquest.app.domain.WorldBossEntry
 import com.google.firebase.firestore.AggregateField
 import com.runquest.app.domain.social.FriendCode
-import com.runquest.app.domain.social.LeaderboardEntry
 import kotlinx.coroutines.tasks.await
 
 data class PublicProfile(
@@ -85,6 +89,9 @@ class SocialRepository(
             runCatching { firestore.leaderboardEntries(key).document(uid).update("nickname", nickname).await() }
         }
         runCatching { firestore.worldBossEntries(weekKey).document(uid).update("nickname", nickname).await() }
+        for (key in Rankings.allBoardKeys(Instant.now(), ZoneId.systemDefault())) {
+            runCatching { firestore.rankingEntries(key).document(uid).update("nickname", nickname).await() }
+        }
         prefs.nickname = nickname
     }
 
@@ -122,31 +129,39 @@ class SocialRepository(
         }.sortedBy { it.nickname }
     }
 
-    /** 이번 주 랭킹 상위 [limit] 명. [weekKey] 는 직업별 랭킹 키 ([FirestorePaths.classBoardKey]) */
-    suspend fun globalLeaderboard(weekKey: String, limit: Long = 50): List<LeaderboardEntry> =
-        firestore.leaderboardEntries(weekKey)
-            .orderBy("distanceMeters", Query.Direction.DESCENDING)
+    /** 랭킹 상위 [limit] 명. [boardKey] 는 [Rankings.boardKey] */
+    suspend fun ranking(boardKey: String, limit: Long = 50): List<RankingEntry> =
+        firestore.rankingEntries(boardKey)
+            .orderBy("value", Query.Direction.DESCENDING)
             .limit(limit)
-            .get().await().documents.map { it.toEntry() }
+            .get().await().documents.map { it.toRankingEntry() }
 
-    /** 이번 주 나와 친구들의 랭킹 */
-    suspend fun friendsLeaderboard(uid: String, weekKey: String): List<LeaderboardEntry> {
+    /** 나와 친구들의 랭킹 */
+    suspend fun friendsRanking(uid: String, boardKey: String): List<RankingEntry> {
         val ids = (friendUids(uid) + uid).distinct()
         return ids.chunked(WHERE_IN_LIMIT).flatMap { chunk ->
-            firestore.leaderboardEntries(weekKey).whereIn(FieldPath.documentId(), chunk).get().await().documents.map { it.toEntry() }
+            firestore.rankingEntries(boardKey).whereIn(FieldPath.documentId(), chunk).get().await().documents.map { it.toRankingEntry() }
         }
     }
 
-    /** 내 이번 주 항목과 전체 순위 (나보다 많이 달린 사람 수 + 1). 기록이 없으면 null. */
-    suspend fun myRank(uid: String, weekKey: String): Pair<LeaderboardEntry, Int>? {
-        val doc = firestore.leaderboardEntries(weekKey).document(uid).get().await()
+    /** 내 항목과 전체 순위 (나보다 값이 큰 사람 수 + 1). 없으면 null. */
+    suspend fun myRanking(uid: String, boardKey: String): Pair<RankingEntry, Int>? {
+        val doc = firestore.rankingEntries(boardKey).document(uid).get().await()
         if (!doc.exists()) return null
-        val me = doc.toEntry()
-        val ahead = firestore.leaderboardEntries(weekKey)
-            .whereGreaterThan("distanceMeters", me.distanceMeters)
+        val me = doc.toRankingEntry()
+        val ahead = firestore.rankingEntries(boardKey).whereGreaterThan("value", me.value)
             .count().get(AggregateSource.SERVER).await().count
         return me to (ahead.toInt() + 1)
     }
+
+    private fun com.google.firebase.firestore.DocumentSnapshot.toRankingEntry() = RankingEntry(
+        uid = id,
+        nickname = getString("nickname") ?: "?",
+        level = getLong("level")?.toInt() ?: 1,
+        value = (get("value") as? Number)?.toDouble() ?: 0.0,
+        characterClass = getString("characterClass"),
+        updatedAt = getLong("updatedAt") ?: 0L,
+    )
 
     /** 월드보스 피해 순위 상위 [limit] 명 */
     suspend fun worldBossTop(weekKey: String, limit: Long = 10): List<WorldBossEntry> =
@@ -188,20 +203,15 @@ class SocialRepository(
         code?.let { runCatching { firestore.friendCode(it).delete().await() } }
         for (key in boardKeys(weekKey)) runCatching { firestore.leaderboardEntries(key).document(uid).delete().await() }
         runCatching { firestore.worldBossEntries(weekKey).document(uid).delete().await() }
+        // 랭킹: 지금 기간의 모든 보드 + 기간이 없는 전투력·레벨 보드
+        for (key in Rankings.allBoardKeys(Instant.now(), ZoneId.systemDefault())) {
+            runCatching { firestore.rankingEntries(key).document(uid).delete().await() }
+        }
     }
 
     /** 이번 주의 직업별 랭킹 키 (v0.3 이하가 쓰던 통합 랭킹 키 포함) */
     private fun boardKeys(weekKey: String) =
         listOf(weekKey) + com.runquest.app.domain.CharacterClass.entries.map { FirestorePaths.classBoardKey(weekKey, it) }
-
-    private fun com.google.firebase.firestore.DocumentSnapshot.toEntry() = LeaderboardEntry(
-        uid = id,
-        nickname = getString("nickname") ?: "?",
-        level = getLong("level")?.toInt() ?: 1,
-        distanceMeters = getDouble("distanceMeters") ?: 0.0,
-        runCount = getLong("runCount")?.toInt() ?: 0,
-        updatedAt = getLong("updatedAt") ?: 0L,
-    )
 
     private companion object {
         const val WHERE_IN_LIMIT = 30

@@ -18,9 +18,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import com.runquest.app.ui.social.LeaderboardScreen
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -41,25 +38,9 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** 퀘스트 탭: 퀘스트·업적 | 주간 랭킹 */
+/** 퀘스트 탭: 일일·주간 퀘스트와 업적 */
 @Composable
-fun QuestScreen() {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    Column {
-        TabRow(selectedTabIndex = tab) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("퀘스트") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("던전") })
-            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("월드보스") })
-            Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("랭킹") })
-        }
-        when (tab) {
-            0 -> QuestList()
-            1 -> DungeonScreen()
-            2 -> RaidScreen()
-            else -> LeaderboardScreen()
-        }
-    }
-}
+fun QuestScreen() = QuestList()
 
 @Composable
 private fun QuestList(viewModel: QuestViewModel = viewModel(factory = AppViewModelFactory.instance)) {

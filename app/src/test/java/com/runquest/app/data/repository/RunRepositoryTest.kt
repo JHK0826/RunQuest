@@ -1,7 +1,5 @@
 package com.runquest.app.data.repository
 
-import com.runquest.app.domain.Dungeons
-import org.junit.Assert.assertFalse
 import com.runquest.app.domain.Raid
 import com.runquest.app.domain.Combat
 import com.runquest.app.domain.ClassGrowth
@@ -125,37 +123,6 @@ class RunRepositoryTest {
         db.addHero(name = "둘째")
         val second = repo.saveRun(completedRun().copy(startedAt = completedRun().startedAt + 3_600_000, endedAt = completedRun().endedAt + 3_600_000)).raid!!
         assertEquals(4_000.0, second.weekDistanceMeters, 0.0)
-    }
-
-    @Test
-    fun dailyDungeonPushesGatesInOrderAndRewardsNewlyClearedGatesOnce() = runBlocking {
-        val hero = db.heroDao().getAll().single()
-        val power = Combat.compute(hero.cls, 1, ClassGrowth.baseStats(hero.cls, 1)).combatPower
-        val ref = Dungeons.referencePower(1)
-
-        val first = repo.saveRun(completedRun()).dungeon!! // 2km × 전투력
-        assertEquals((2.0 * power).toInt(), first.damage)
-        assertEquals((2.0 * power).toInt() >= Dungeons.gateHp(Dungeons.gates[0], ref), first.newlyCleared.isNotEmpty())
-        val saved = db.runDao().getAll().single()
-        assertEquals(first.damage, saved.dungeonDamage)
-        assertEquals(ref, saved.dungeonRefPower)
-        assertEquals(first.after.clearedCount, saved.dungeonGates)
-
-        // 오늘 피해를 6관문 직전까지 채워 두고 한 번 더 달리면 남은 관문 돌파 → 부여석·골드·장비
-        db.runDao().update(saved.copy(dungeonDamage = Dungeons.gates.sumOf { Dungeons.gateHp(it, ref) } - 1))
-        val stonesBefore = db.heroDao().get(hero.id)!!.stones
-        val last = repo.saveRun(completedRun().copy(startedAt = completedRun().startedAt + 3_600_000, endedAt = completedRun().endedAt + 3_600_000)).dungeon!!
-        assertEquals(listOf(6), last.newlyCleared.map { it.number })
-        assertTrue(last.after.allCleared)
-        assertEquals(stonesBefore + 4, db.heroDao().get(hero.id)!!.stones)
-        val lastRun = db.runDao().getAll().maxBy { it.endedAt }
-        assertEquals(6, lastRun.dungeonGates)
-        assertEquals(2, lastRun.itemsFound) // 드롭 1 + 6관문 보상 장비 1
-
-        // 다 돌파한 날에는 관문 보상이 더 없다
-        val again = repo.saveRun(completedRun().copy(startedAt = completedRun().startedAt + 7_200_000, endedAt = completedRun().endedAt + 7_200_000)).dungeon!!
-        assertTrue(again.newlyCleared.isEmpty())
-        assertEquals(0, again.reward.stones)
     }
 
     @Test
