@@ -41,7 +41,7 @@
 | 저장소 | `git clone https://github.com/JHK0826/RunQuest.git` |
 | Firebase 설정(선택) | Firebase 콘솔에서 받은 `google-services.json`을 `app/`에 둔다 (커밋 금지). 없으면 로컬 전용 모드로 빌드 |
 | 빌드 | `./gradlew assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk` |
-| 테스트 | `./gradlew testDebugUnitTest` (자동 테스트 193개) |
+| 테스트 | `./gradlew testDebugUnitTest` (자동 테스트 196개) |
 | 화면 캡처 갱신 | `./gradlew recordRoborazziDebug` → `docs/screenshots/` |
 | 보고서 다시 만들기 | `python3 docs/report/build_report.py` (python-docx, Pillow 필요), 산출물 DOCX는 `python3 docs/report/build_deliverables.py` (pandoc 추가 필요) |
 | Firestore 보안 규칙 배포 | `bash tools/deploy_firebase.sh` (Node.js 18+, 프로젝트 ID 는 `app/google-services.json` 에서 읽음, `--check` 는 문법 검사만) |
@@ -102,7 +102,7 @@ Authentication → 사용자 → 해당 계정 메뉴 → **계정 사용 중지
 | 던전에 다시 들어가고 싶음 | 하루 한 번만 입장할 수 있다(계정 공통, 0시에 다시 열림). 그날 더 달릴 계획이면 달린 뒤 입장하도록 안내 |
 | 로그인 화면이 안 나옴 | `GOOGLE_SERVICES_JSON` 없이 빌드됨 → secret 등록 후 새 버전 릴리스 |
 | 동기화가 안 됨 | 네트워크 확인 후 계정 화면 `지금 동기화`. 콘솔 규칙이 게시되었는지 확인 |
-| 거리가 이상하게 짧음 | 정확도 25m 초과·시속 23km 초과 구간·걸음 없는 이동은 제외됨. 기록 상세의 필터 결과 확인 |
+| 거리가 이상하게 짧음 | 정확도 25m 초과·시속 23km 초과 구간·걸음 없는 이동은 제외됨. 기록 상세의 필터 결과 확인. 좌표는 칼만 필터로 다듬고 5m 이상 움직여야 더하므로, 마지막 5m 미만 이동은 거리에 들어가지 않음 |
 | 화면을 끄면 기록이 멈춤 | 일부 제조사의 배터리 최적화 → 설정 → 앱 → RunQuest → 배터리 → 제한 없음 |
 | 업데이트 설치 실패 | 서명이 다른 APK(v0.2.0 이하) 위에 설치 → 한 번 지우고 설치 |
 | CI 실패 | Actions 로그 확인. 테스트 실패면 원인 수정, 네트워크 오류면 한 번 다시 실행 |

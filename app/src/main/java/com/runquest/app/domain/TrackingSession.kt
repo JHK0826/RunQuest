@@ -272,10 +272,11 @@ class TrackingSession(
     }
 
     private fun applyAccepted(sample: LocationSample, result: FilterResult.Accepted) {
+        // 경로에는 필터가 다듬은 좌표를 넣는다 (GPS 흔들림으로 지그재그가 되지 않게)
         val segments = if (result.startsNewSegment || state.segments.isEmpty()) {
-            state.segments + listOf(listOf(sample.latLng))
+            state.segments + listOf(listOf(result.position))
         } else {
-            state.segments.dropLast(1) + listOf(state.segments.last() + sample.latLng)
+            state.segments.dropLast(1) + listOf(state.segments.last() + result.position)
         }
         val before = state.distanceMeters
         val after = before + result.distanceMeters
@@ -289,7 +290,7 @@ class TrackingSession(
             distanceMeters = after,
             drops = loot.map { it.drop },
             splits = splits.toList(),
-            lastLocation = sample.latLng,
+            lastLocation = result.position,
             lastAccuracyMeters = sample.accuracyMeters,
             weakSignal = false,
         )

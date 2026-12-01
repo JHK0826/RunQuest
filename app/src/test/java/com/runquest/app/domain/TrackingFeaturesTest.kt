@@ -26,7 +26,7 @@ class TrackingFeaturesTest {
 
     @Test
     fun `1km 구간 시간은 경계 지점을 보간해 계산하고 종료 시 부분 구간을 더한다`() {
-        val s = TrackingSession()
+        val s = TrackingSession(FilterConfig.RAW)
         s.start(0, 0)
         // 3 m/s, 10초마다 30m
         for (i in 0..84) {
@@ -48,7 +48,7 @@ class TrackingFeaturesTest {
 
     @Test
     fun `멈추면 자동 일시정지하고 기다린 시간은 운동 시간에서 뺀다`() {
-        val s = TrackingSession()
+        val s = TrackingSession(FilterConfig.RAW)
         s.start(0, 0)
         s.runFor(0, 100, mps = 4.0) // 400m
         // 30초 동안 제자리 (0.5m 흔들림)
@@ -78,7 +78,7 @@ class TrackingFeaturesTest {
 
     @Test
     fun `수동 일시정지와 설정 꺼짐에서는 자동 재개·자동 일시정지를 하지 않는다`() {
-        val s = TrackingSession()
+        val s = TrackingSession(FilterConfig.RAW)
         s.start(0, 0)
         s.runFor(0, 20, mps = 4.0)
         for (sec in 21..40) s.tick(sec * 1000L)
@@ -88,7 +88,7 @@ class TrackingFeaturesTest {
         assertEquals(TrackingStatus.PAUSED, s.snapshot().status)
         assertFalse(s.snapshot().autoPaused)
 
-        val off = TrackingSession(config = TrackingConfig(autoPause = false))
+        val off = TrackingSession(FilterConfig.RAW, config = TrackingConfig(autoPause = false))
         off.start(0, 0)
         off.runFor(0, 20, mps = 4.0)
         for (sec in 21..60) off.tick(sec * 1000L)
@@ -98,7 +98,7 @@ class TrackingFeaturesTest {
 
     @Test
     fun `걸음 없이 1분 이상 이동하면 그 거리를 제외한다`() {
-        val s = TrackingSession()
+        val s = TrackingSession(FilterConfig.RAW)
         s.start(0, 0)
         s.onSteps(10_000) // 기준점만 (센서 있음)
         s.runFor(0, 90, mps = 4.0)
@@ -112,7 +112,7 @@ class TrackingFeaturesTest {
 
     @Test
     fun `걸음이 충분하거나 센서가 없으면 제외하지 않는다`() {
-        val running = TrackingSession()
+        val running = TrackingSession(FilterConfig.RAW)
         running.start(0, 0)
         running.runFor(0, 90, mps = 4.0, stepsPerSec = 3, stepBase = 5_000) // 180 spm
         assertEquals(360.0, running.snapshot().distanceMeters, 1.0)
@@ -120,7 +120,7 @@ class TrackingFeaturesTest {
         assertEquals(270, running.snapshot().steps)
         assertEquals(180.0, running.snapshot().cadenceSpm!!, 1.0)
 
-        val noSensor = TrackingSession()
+        val noSensor = TrackingSession(FilterConfig.RAW)
         noSensor.start(0, 0)
         noSensor.runFor(0, 90, mps = 4.0)
         assertEquals(360.0, noSensor.snapshot().distanceMeters, 1.0)
@@ -129,7 +129,7 @@ class TrackingFeaturesTest {
 
     @Test
     fun `걸음은 달리는 중에만 세고 센서 값이 줄면 기준점을 다시 잡는다`() {
-        val s = TrackingSession(config = TrackingConfig(autoPause = false))
+        val s = TrackingSession(FilterConfig.RAW, config = TrackingConfig(autoPause = false))
         s.start(0, 0)
         s.onSteps(100) // 기준점
         s.onSteps(150)
@@ -162,12 +162,12 @@ class TrackingFeaturesTest {
     @Test
     fun `체크포인트로 복원하면 일시정지 상태로 이어서 달릴 수 있다`() {
         val roller = LootRoller { Drop.Gold(10) }
-        val s = TrackingSession(lootRoller = roller)
+        val s = TrackingSession(FilterConfig.RAW, lootRoller = roller)
         s.start(0, 1_000_000, level = 4)
         s.runFor(0, 300, mps = 4.0) // 1,200m: 구간 1개, 드롭 2개
         val cp = s.checkpoint(300_000)!!
 
-        val restored = TrackingSession(lootRoller = roller)
+        val restored = TrackingSession(FilterConfig.RAW, lootRoller = roller)
         restored.restore(cp)
         val st = restored.snapshot()
         assertEquals(TrackingStatus.PAUSED, st.status)
@@ -220,7 +220,7 @@ class TrackingFeaturesTest {
 
     @Test
     fun `복원 위치는 마지막 경로 좌표`() {
-        val s = TrackingSession()
+        val s = TrackingSession(FilterConfig.RAW)
         s.restore(
             SessionCheckpoint(0, 0, 0.0, listOf(listOf(LatLng(1.0, 2.0), LatLng(3.0, 4.0))), 0, 0.0, 0.0, emptyList(), emptyList(), 1, null),
         )

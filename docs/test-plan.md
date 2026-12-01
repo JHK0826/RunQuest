@@ -2,7 +2,7 @@
 
 최종 보고서 4장(앱 테스트 및 품질 검증 결과)에 쓸 실기기 테스트 목록입니다.
 구분은 보고서 양식 4.1의 7가지(기능·통합·UI·호환성·성능·보안·안정성)를 그대로 따릅니다.
-자동 테스트(JUnit·Robolectric 193개)는 [테스트 결과 요약](#자동-테스트-요약)에 따로 정리했습니다.
+자동 테스트(JUnit·Robolectric 196개)는 [테스트 결과 요약](#자동-테스트-요약)에 따로 정리했습니다.
 
 ## 준비
 - 설치: [Release v0.6.0](https://github.com/JHK0826/RunQuest/releases/tag/v0.6.0)의 `RunQuest-v0.6.0.apk` (정식 서명, Firebase 포함). v0.4.x·v0.5.x 위에 그대로 업데이트 설치하면 기록이 유지되는지도 함께 확인
@@ -161,11 +161,11 @@ Firebase 콘솔 → Firestore Database → **데이터** 탭에서 확인합니�
 ---
 
 ## 자동 테스트 요약
-`./gradlew testDebugUnitTest`로 실행하며, GitHub Actions CI가 모든 커밋에서 실행합니다. 현재 **193개 모두 통과**합니다.
+`./gradlew testDebugUnitTest`로 실행하며, GitHub Actions CI가 모든 커밋에서 실행합니다. 현재 **196개 모두 통과**합니다.
 
 | 구분 | 테스트 클래스 (개수) | 검증 내용 |
 | --- | --- | --- |
-| 기능 (도메인 로직) | LocationFilterTest(10), TrackingSessionTest(4), TrackingFeaturesTest(11), ExperienceTest(9), QuestAndRewardTest(11), LootAndItemTest(12), AffixAndInventoryTest(11), DungeonAndOptionTest(5), RaidTest(4), RankingsTest(3), ConsentTest(5), CaloriesTest(12), GoalsTest(5), StatsTest(5), AccountDomainTest(6) — 113개 | 위치 필터, 추적 상태 머신, 구간·자동 일시정지, 경험치·레벨·칭호, 퀘스트·보상, 직업별 능력치·전투력, 아이템·수식어·정렬·일괄 판매·합성, 던전 전투·추가 옵션, 월드보스, 랭킹 5종, 시작 동의, 칼로리, 목표, 통계, 친구 코드 |
+| 기능 (도메인 로직) | LocationFilterTest(13), TrackingSessionTest(4), TrackingFeaturesTest(11), ExperienceTest(9), QuestAndRewardTest(11), LootAndItemTest(12), AffixAndInventoryTest(11), DungeonAndOptionTest(5), RaidTest(4), RankingsTest(3), ConsentTest(5), CaloriesTest(12), GoalsTest(5), StatsTest(5), AccountDomainTest(6) — 116개 | 위치 필터·좌표 다듬기, 추적 상태 머신, 구간·자동 일시정지, 경험치·레벨·칭호, 퀘스트·보상, 직업별 능력치·전투력, 아이템·수식어·정렬·일괄 판매·합성, 던전 전투·추가 옵션, 월드보스, 랭킹 5종, 시작 동의, 칼로리, 목표, 통계, 친구 코드 |
 | 통합 (DB·동기화 변환) | RunRepositoryTest(6), ItemRepositoryTest(7), DungeonRepositoryTest(2), RaidRewardRepositoryTest(1), LocalDataStoreTest(1), FirestoreMappersTest(5), PrivacyTest(7), MigrationTest(2), AppSettingsTest(2) — 33개 | 캐릭터별 저장 트랜잭션, 일괄 판매·합성·옵션, 던전 입장(하루 한 번)·월드보스 보상, DB 마이그레이션 v1→v8, Firestore 문서 변환, 개인정보·동의 설정 |
 | 안정성 | RecoveryTest(4) | 강제 종료 복구, 저장 실패 시 되돌림·재시도, 저장 전 프로세스 사망 |
 | UI | ScreenshotTest(30), RouteDiffTest(3), PaceDeltaTest(1), ThemeContrastTest(3), PixelSpritesTest(3), CharacterArtTest(3) — 43개 | 주요 화면 렌더링(라이트·다크, 시작 동의·합성·던전 입장·전투 연출·결과·월드보스·랭킹·하단 탭), 지도 증분 그리기, 색 대비(WCAG), 픽셀 아트 리소스, 캐릭터 그림 조합 |
