@@ -8,41 +8,41 @@
     <!-- 머리 -->
     <path
         android:fillColor="#F2B33D"
-        android:pathData="M63.27,32.95 a6.30,6.30 0 1,0 12.61,0 a6.30,6.30 0 1,0 -12.61,0" />
+        android:pathData="M62.76,32.32 a6.17,6.17 0 1,0 12.35,0 a6.17,6.17 0 1,0 -12.35,0" />
     <!-- 몸통: 채운 사다리꼴 + 팔다리와 같은 두께의 둥근 테두리 (꼭짓점 = 팔다리 시작점) -->
     <path
         android:fillColor="#F2B33D"
         android:strokeColor="#F2B33D"
-        android:strokeWidth="6.30"
+        android:strokeWidth="6.17"
         android:strokeLineJoin="round"
-        android:pathData="M57.09,39.20 L64.73,43.61 L51.48,58.06 L47.93,56.77 Z" />
+        android:pathData="M55.81,42.87 L64.46,42.87 L51.85,59.10 L48.14,59.10 Z" />
     <!-- 팔·다리 -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#F2B33D"
-        android:strokeWidth="6.30"
+        android:strokeWidth="6.17"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M57.09,39.20 L50.19,44.99" />
+        android:pathData="M55.81,42.87 L45.23,42.87 L40.88,51.05" />
     <path
         android:fillColor="#00000000"
         android:strokeColor="#F2B33D"
-        android:strokeWidth="6.30"
+        android:strokeWidth="6.17"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M64.73,43.61 L72.61,57.26 L83.31,52.50" />
+        android:pathData="M64.46,42.87 L71.70,56.50 L82.00,51.47" />
     <path
         android:fillColor="#00000000"
         android:strokeColor="#F2B33D"
-        android:strokeWidth="6.30"
+        android:strokeWidth="6.17"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M51.48,58.06 L62.67,62.81 L62.01,81.71" />
+        android:pathData="M51.85,59.10 L62.80,63.75 L62.16,82.26" />
     <path
         android:fillColor="#00000000"
         android:strokeColor="#F2B33D"
-        android:strokeWidth="6.30"
+        android:strokeWidth="6.17"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M47.93,56.77 L39.92,68.20 L25.83,62.22" />
+        android:pathData="M48.14,59.10 L40.30,70.30 L26.50,64.44" />
 </vector>
