@@ -1,5 +1,6 @@
 package com.runquest.app.ui.quest
 
+import com.runquest.app.ui.components.BossSprite
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -96,7 +97,7 @@ private fun BossCard(s: RaidUiState) {
             Text("${remaining(s.endsAt)} 뒤 교체", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(s.boss.emoji, fontSize = 72.sp, modifier = Modifier.semantics { contentDescription = s.boss.name })
+            BossSprite(s.boss, 144.dp)
             Text(s.boss.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(s.boss.description, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             Text("이번 주 총 피해", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
@@ -153,7 +154,10 @@ private fun MyAttackCard(s: RaidUiState) {
 @Composable
 private fun LastWeekCard(last: LastWeek, onClaim: () -> Unit) {
     SectionCard {
-        Text("지난주 결과 · ${last.boss.emoji} ${last.boss.name}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BossSprite(last.boss, 32.dp, contentDescription = null)
+            Text("  지난주 결과 · ${last.boss.name}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
         if (last.rank == null || last.tier == null) {
             Text("지난주에는 참여하지 않았어요.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             return@SectionCard

@@ -1,5 +1,8 @@
 package com.runquest.app.ui.quest
 
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.BlendMode
+import com.runquest.app.ui.components.BossSprite
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -216,7 +219,7 @@ private fun Lobby(s: DungeonUiState, onEnter: () -> Unit) {
                 SectionCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         PixelBitmap(GateBitmaps.get(cleared), contentDescription = null, size = 32.dp)
-                        Text(g.boss.emoji, fontSize = 28.sp, modifier = Modifier.padding(start = 8.dp).semantics { contentDescription = g.boss.name })
+                        BossSprite(g.boss, 48.dp, Modifier.padding(start = 4.dp))
                         Column(Modifier.weight(1f).padding(start = 8.dp)) {
                             Text("${g.number}관문 · ${g.boss.name}", fontWeight = FontWeight.Bold)
                             Text(
@@ -254,7 +257,7 @@ private fun Ready(s: DungeonUiState, busy: Boolean, onStart: () -> Unit, onLeave
             GateTrack(s.preview.map { it.copy(damage = 0) }, filled = 0f, highlight = 0)
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 val first = Dungeons.gates.first()
-                Text(first.boss.emoji, fontSize = 72.sp)
+                BossSprite(first.boss, 144.dp)
                 Text("1관문 · ${first.boss.name}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(first.boss.description, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
@@ -293,6 +296,7 @@ private fun BattleView(battle: DungeonBattle, onDone: () -> Unit) {
     val flash = remember { Animatable(0f) }
     val burst = remember { Animatable(1f) }
     val pop = remember { Animatable(1f) }
+    val hitFlash = remember { Animatable(0f) }
     var current by remember { mutableIntStateOf(0) }
     var opened by remember { mutableIntStateOf(0) }
     var banner by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
@@ -311,6 +315,7 @@ private fun BattleView(battle: DungeonBattle, onDone: () -> Unit) {
                 val per = (g.damage / 3).coerceAtLeast(1)
                 repeat(3) { n ->
                     hits.add(FloatingHit(hitId++, "-${"%,d".format(if (n == 2) g.damage - per * 2 else per)}", listOf(-40f, 30f, -10f)[n]))
+                    launch { hitFlash.snapTo(0.85f); hitFlash.animateTo(0f, tween(220)) }
                     shake.animateTo(1f, tween(60)); shake.animateTo(-1f, tween(80)); shake.animateTo(0f, tween(60))
                     delay((duration / 3L - 200).coerceAtLeast(60))
                 }
@@ -351,10 +356,13 @@ private fun BattleView(battle: DungeonBattle, onDone: () -> Unit) {
             }
             // 보스
             Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    g.gate.boss.emoji,
-                    fontSize = 110.sp,
-                    modifier = Modifier.offset(x = (shake.value * 10).dp).alpha(if (current < opened) 0.25f else 1f),
+                BossSprite(
+                    g.gate.boss,
+                    192.dp,
+                    modifier = Modifier.offset(x = (shake.value * 10).dp),
+                    alpha = if (current < opened) 0.25f else 1f,
+                    // 맞을 때 하얗게 번쩍
+                    colorFilter = if (hitFlash.value > 0f) ColorFilter.tint(Color.White.copy(alpha = hitFlash.value), BlendMode.SrcAtop) else null,
                 )
                 hits.forEach { h -> FloatingDamage(h, onGone = { hits.remove(h) }) }
             }
@@ -427,12 +435,15 @@ private fun ResultView(battle: DungeonBattle, level: Int, onClose: () -> Unit) {
         item {
             SectionCard {
                 battle.gates.forEach { st ->
-                    Text(
-                        "${if (st.cleared) "⭕" else "❌"} ${st.gate.number}관문 ${st.gate.boss.emoji} ${st.gate.boss.name}" +
-                            if (st.cleared) "  🔮${st.gate.stones} · ${"%,d".format(Dungeons.rewardGold(st.gate, level))}G" else "",
-                        fontWeight = if (st.cleared) FontWeight.Medium else FontWeight.Normal,
-                        color = if (st.cleared) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${if (st.cleared) "⭕" else "❌"} ${st.gate.number}관문 ")
+                        BossSprite(st.gate.boss, 24.dp, alpha = if (st.cleared) 1f else 0.5f, contentDescription = null)
+                        Text(
+                            " ${st.gate.boss.name}" + if (st.cleared) "  🔮${st.gate.stones} · ${"%,d".format(Dungeons.rewardGold(st.gate, level))}G" else "",
+                            fontWeight = if (st.cleared) FontWeight.Medium else FontWeight.Normal,
+                            color = if (st.cleared) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }

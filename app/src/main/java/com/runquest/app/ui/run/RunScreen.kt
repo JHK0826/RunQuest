@@ -1,5 +1,6 @@
 package com.runquest.app.ui.run
 
+import com.runquest.app.ui.components.BossSprite
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -541,7 +542,10 @@ private fun RewardDialog(result: RunResult, onDismiss: () -> Unit) {
                 )
                 outcome.raid?.let { raid ->
                     HorizontalDivider()
-                    Text("${raid.boss.emoji} 월드보스 ${raid.boss.name}", style = MaterialTheme.typography.labelLarge)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BossSprite(raid.boss, 24.dp, contentDescription = null)
+                        Text("  월드보스 ${raid.boss.name}", style = MaterialTheme.typography.labelLarge)
+                    }
                     Text("⚔️ 이번 주 ${Formatters.km(raid.weekDistanceMeters)} km × 전투력 ${"%,d".format(raid.combatPower)} = ${"%,d".format(raid.weekDamage)} 피해", fontWeight = FontWeight.Medium)
                 }
                 if (outcome.newRecords.isNotEmpty()) {
