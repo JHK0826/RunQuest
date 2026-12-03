@@ -7,10 +7,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -126,6 +126,17 @@ class VirtualItemUiTest {
         compose.onAllNodes(hasText(text) and hasClickAction()).onLast().performScrollTo()
 
     /**
+     * 바텀 시트 버튼이 화면에서 [enabled] 상태가 될 때까지 기다린다. DB 가 바뀐 뒤 화면이 다시 그려지기까지
+     * 시간차가 있어서, DB 만 확인하고 바로 화면을 검사하면 바뀌기 전 화면을 볼 때가 있다.
+     */
+    private fun awaitButton(text: String, enabled: Boolean = true) {
+        awaitTrue("화면의 「$text」 버튼이 ${if (enabled) "눌리는" else "안 눌리는"} 상태") {
+            compose.onAllNodes(hasText(text) and hasClickAction()).fetchSemanticsNodes().lastOrNull()
+                ?.let { (SemanticsProperties.Disabled in it.config) != enabled } ?: false
+        }
+    }
+
+    /**
      * 바텀 시트(별도 창) 안의 버튼을 누른다. Robolectric 에서는 바텀 시트 창으로 터치 좌표가 전달되지 않아,
      * 화면 낭독기가 버튼을 누를 때와 같은 클릭 동작(OnClick)을 실행한다.
      */
@@ -139,10 +150,11 @@ class VirtualItemUiTest {
 
         button("장착하기").tap()
         awaitTrue("장착") { item(sword)!!.equipped }
-        button("판매").assertIsNotEnabled()
+        awaitButton("판매", enabled = false)
         compose.onNodeWithText("장착 중인 아이템은 판매할 수 없습니다.").assertExists()
         button("장착 해제").tap()
         awaitTrue("장착 해제") { !item(sword)!!.equipped }
+        awaitButton("판매")
 
         val before = item(sword)!!
         val gold = hero().gold
@@ -169,11 +181,11 @@ class VirtualItemUiTest {
 
         compose.onNode(hasContentDescription("잠그기")).tap()
         awaitTrue("잠금") { item(armor)!!.locked }
-        button("판매").assertIsNotEnabled()
+        awaitButton("판매", enabled = false)
         compose.onNodeWithText("잠긴 아이템은 판매할 수 없습니다.", substring = true).assertExists()
         compose.onNode(hasContentDescription("잠금 풀기")).tap()
         awaitTrue("잠금 풀기") { !item(armor)!!.locked }
-        button("판매").assertIsEnabled()
+        awaitButton("판매")
     }
 
     @Test
@@ -259,6 +271,7 @@ class VirtualItemUiTest {
         assertEquals(gold - cost, hero().gold)
         assertTrue(added.value in ItemOptions.range(Rarity.RARE, 15))
 
+        awaitButton("옵션 변경") // 옵션이 붙은 화면이 그려진 뒤에야 버튼이 생긴다
         button("옵션 변경").tap()
         awaitTrue("옵션 변경") { hero().stones == 1 }
         val changed = item(armor)!!.option!!
@@ -272,7 +285,7 @@ class VirtualItemUiTest {
         assertTrue(rerolled.value in ItemOptions.range(Rarity.RARE, 15))
         assertEquals(gold - cost * 3, hero().gold)
         // 부여석이 없으면 누를 수 없다
-        button("옵션 변경").assertIsNotEnabled()
+        awaitButton("옵션 변경", enabled = false)
         assertNotNull(item(armor)!!.option)
     }
 }
