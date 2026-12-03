@@ -18,6 +18,16 @@ Google 계정으로 로그인하면 기록이 클라우드(Firebase)에 저장�
 | --- | --- | --- | --- | --- |
 | <img src="docs/screenshots/04_run_active.png" width="160"> | <img src="docs/screenshots/05_reward.png" width="160"> | <img src="docs/screenshots/06_character.png" width="160"> | <img src="docs/screenshots/10_run_detail.png" width="160"> | <img src="docs/screenshots/11_inventory.png" width="160"> |
 
+실기기 캡처 (갤럭시 S26 · Android 16, 2026-12-03)
+
+| 러닝 중 | 보상 창 | 기록 상세 | 1km 구간 |
+| --- | --- | --- | --- |
+| <img src="docs/screenshots/device/01_run_active.jpg" width="160"> | <img src="docs/screenshots/device/02_reward.jpg" width="160"> | <img src="docs/screenshots/device/03_run_detail.jpg" width="160"> | <img src="docs/screenshots/device/04_run_splits.jpg" width="160"> |
+| **기록·최고 기록** | **캐릭터** | **인벤토리** | **일일 퀘스트** |
+| <img src="docs/screenshots/device/05_history.jpg" width="160"> | <img src="docs/screenshots/device/06_character.jpg" width="160"> | <img src="docs/screenshots/device/07_inventory.jpg" width="160"> | <img src="docs/screenshots/device/08_quests.jpg" width="160"> |
+
+> 이 기록의 2km 구간 2'03"은 GPS 신호가 끊긴 동안 자동 일시정지되어 시간은 빠지고 거리만 더해진 결함으로 생긴 값입니다([테스트 결과 보고서 4장 11번](docs/test-report.md#4-결함-및-조치), 다음 버전에서 수정).
+
 ### 프로젝트 문서
 | 문서 | 내용 |
 | --- | --- |
