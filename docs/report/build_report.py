@@ -350,7 +350,7 @@ def build():
         ["개발 언어", "Kotlin 2.0.21"],
         ["개발 프레임워크", "Jetpack Compose(BOM 2024.12.01, Material 3), Navigation Compose 2.8.5, MVVM(ViewModel·StateFlow·Coroutines 1.9.0), "
                        "Room 2.6.1(KSP), Fused Location Provider(Play services location 21.3.0), osmdroid 6.1.20(OpenStreetMap)"],
-        ["서버 환경", "Firebase(BaaS, 서버리스): Authentication(Google 로그인), Cloud Firestore(리전 {{asia-northeast3 서울}}), Firebase BoM 33.7.0"],
+        ["서버 환경", "Firebase(BaaS, 서버리스): Authentication(Google 로그인), Cloud Firestore(리전 asia-northeast3 서울), Firebase BoM 33.7.0"],
         ["데이터베이스", "기기: Room(SQLite) DB v8 · 10개 테이블 / 클라우드: Cloud Firestore(문서형 NoSQL, 랭킹·월드보스 집계 쿼리), 오프라인 캐시"],
         ["API 연동 방식", "Firebase Android SDK(Firestore·Auth), Credential Manager 1.3.0(Google ID 토큰), OpenStreetMap 타일(HTTPS), "
                        "Android 위치·걸음 센서·TextToSpeech API"],
