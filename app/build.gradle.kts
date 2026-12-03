@@ -85,6 +85,8 @@ android {
     testOptions {
         // Robolectric: 단위 테스트에서 Android 리소스·에셋을 쓴다
         unitTests.isIncludeAndroidResources = true
+        // 가상 호환성 테스트가 Android 4개 버전(API 26·30·34·35)을 한 JVM 에 올리므로 테스트 JVM 메모리를 넉넉히 준다 (기본 512MB)
+        unitTests.all { it.maxHeapSize = "1536m" }
     }
     sourceSets {
         // Room MigrationTestHelper 가 내보낸 스키마(JSON)를 에셋으로 읽는다.

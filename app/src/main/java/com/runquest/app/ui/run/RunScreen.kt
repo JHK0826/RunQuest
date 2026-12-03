@@ -94,13 +94,16 @@ import com.runquest.app.ui.theme.OnDarkOverlay
 import com.runquest.app.ui.theme.Gold
 import java.util.Locale
 
-private val requiredPermissions: Array<String> = buildList {
+/** 러닝을 시작할 때 요청하는 실행 중 권한 (Android 버전마다 다름) */
+internal fun runtimePermissions(sdk: Int = Build.VERSION.SDK_INT): List<String> = buildList {
     add(Manifest.permission.ACCESS_FINE_LOCATION)
     add(Manifest.permission.ACCESS_COARSE_LOCATION)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
+    if (sdk >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
     // 선택 권한: 걸음 수 검사·케이던스 (거부해도 러닝 가능)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) add(Manifest.permission.ACTIVITY_RECOGNITION)
-}.toTypedArray()
+    if (sdk >= Build.VERSION_CODES.Q) add(Manifest.permission.ACTIVITY_RECOGNITION)
+}
+
+private val requiredPermissions: Array<String> = runtimePermissions().toTypedArray()
 
 private fun Context.hasFineLocation() =
     ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED

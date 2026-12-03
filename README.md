@@ -25,7 +25,7 @@ Google 계정으로 로그인하면 기록이 클라우드(Firebase)에 저장�
 | [UI/UX 설계서](docs/ui-ux-design.md) | 화면 흐름도, 화면 26종 정의, 색 토큰·구성 요소·픽셀 아트, 접근성 |
 | [데이터베이스 설계서](docs/database-design.md) | ERD, Room 테이블 10개 정의, 마이그레이션 v1→v8, Firestore 대응 |
 | [API 명세서](docs/api-spec.md) | 인증 흐름, Firestore 문서·작업 명세(랭킹·월드보스 포함), 보안 규칙, 기기 API |
-| [테스트 케이스](docs/test-plan.md) · [테스트 결과 보고서](docs/test-report.md) | 실기기 73개 항목, 자동 테스트 196개 결과 |
+| [테스트 케이스](docs/test-plan.md) · [테스트 결과 보고서](docs/test-report.md) | 테스트 케이스 73개 항목(실기기 42·가상 26 정상, 미실시 5), 자동 테스트 227개·보안 규칙 테스트 21가지 결과 |
 | [배포 및 운영 매뉴얼](docs/operations-manual.md) | 설치·업데이트, 빌드·릴리스, 서명 키, Firebase 운영·관리자 작업 |
 | [최종 결과 보고서 초안](docs/report/RunQuest_최종결과보고서.docx) | 학과 양식 순서대로 작성(DOCX), 산출물 DOCX는 [docs/report/산출물](docs/report/산출물) |
 
@@ -863,7 +863,8 @@ v1 DB에 데이터를 넣고 최신 버전(v8)까지 올리는 과정과, v5에�
 
 ## 테스트
 
-`app/src/test/`에 테스트 196개가 있습니다. 모두 `./gradlew testDebugUnitTest` 한 번으로 실행되고, CI에서도 같은 명령을 씁니다.
+`app/src/test/`에 테스트 227개가 있습니다(가상 테스트 31개 포함). 모두 `./gradlew testDebugUnitTest` 한 번으로 실행되고, CI에서도 같은 명령을 씁니다.
+Firestore 보안 규칙 테스트는 `cd tools/rules-test && npm install && npm test`로 따로 실행합니다(Node.js 18 이상, Java 11 이상, Firebase 에뮬레이터를 자동으로 받음).
 
 **JVM 단위 테스트 (도메인 로직)**
 
@@ -906,6 +907,18 @@ v1 DB에 데이터를 넣고 최신 버전(v8)까지 올리는 과정과, v5에�
 | `AppSettingsTest` | 2 | 테마 모드·러닝·개인정보 설정·마지막 목표 저장과 다시 읽기, 동의 기록 저장과 시작 동의 화면 판단 |
 | `ScreenshotTest` | 30 | 주요 화면(라이트·다크)과 시작 동의·캐릭터 만들기·바꾸기·합성·일괄 판매·일일 던전(로비·입장·전투 연출·결과)·월드보스·랭킹·하단 탭 화면이 오류 없이 그려지는지. `recordRoborazziDebug` 로 실행하면 `docs/screenshots/`에 PNG 저장 |
 
+**가상 테스트 (실기기로 하기 어려운 테스트 케이스 대체, `app/src/test/.../virtual/`)**
+
+테스트 이름 앞에 [테스트 케이스](docs/test-plan.md)의 ID를 적었습니다.
+
+| 테스트 클래스 | 개수 | 검증 내용 |
+| --- | --- | --- |
+| `VirtualRunScenarioTest` | 9 | 가상 GPS(`VirtualGps`: 하늘이 트인 곳 수준의 좌표 오차)로 앱의 추적 로직을 1초씩 실행: 목표 절반·달성 안내(F-09), 1km 구간·음성 문구(F-10), 400m 트랙 5바퀴 3회 거리 오차 5% 이내(P-01), 2시간 좌표 7,200개(P-04), 모의 위치 거부·빌드 설정(S-01), 차량 구간 제외(S-02), 걸음 없는 자전거 제외(S-03), 건물 안 신호 약함·회복(R-04) |
+| `VirtualItemUiTest` | 6 | 실제 인벤토리 화면에서 장착·해제·강화·판매(F-19), 잠금·수식어·일괄 판매·정렬(F-27), 자동 넣기 합성(F-28), 옵션 부여·변경·수치 변경(F-29) |
+| `VirtualCompatibilityTest` | 12 | Android 8.0·11·14·15(API 26·30·34·35)마다 8개 탭 화면, 러닝 포그라운드 서비스·알림 채널·위치 서비스 유형, 알림 권한(13 이상)·모의 위치 표시 읽기(C-02~C-05) |
+| `VirtualSystemTest` | 4 | 위험 권한 최소화(S-07), 지난주 월드보스 보상 받기(I-09), 기록 120개 화면(P-05), 앱 전체 무작위 입력 약 200번(R-06) |
+| `tools/rules-test` (npm) | 21가지 | Firebase 에뮬레이터에서 `firestore.rules`: 다른 사용자 데이터 거부(S-05)·본인 허용(S-06), 랭킹·월드보스 값 범위, 친구 코드, 공개 프로필 |
+
 ---
 
 ## 개발 현황
@@ -925,9 +938,9 @@ v1 DB에 데이터를 넣고 최신 버전(v8)까지 올리는 과정과, v5에�
 | + | 11월 | 픽셀 아트, 캐릭터 만들기(직업 6종·외형), 캐릭터 여러 개, 능력치 5종·세부 스테이터스·전투력·패시브, 직업별 랭킹 (v0.4.0) | ✅ 구현 |
 | + | 12월 | 시작 동의, 수식어·잠금·일괄 판매·정렬, 장비 합성, 추가 옵션, 일일 던전, 주간 월드보스 (v0.5.0), Google 로그인 수정 (v0.5.1) | ✅ 구현 |
 | + | 12월 | 하단 두 줄 탭, 랭킹 5종 × 직업별, 던전 입장·전투 연출, 보스 픽셀 아트 6종 (v0.6.0) | ✅ 구현 |
-| 6 | 12월 | 실기기 테스트([테스트 케이스](docs/test-plan.md), 2026-12-01 기준 73개 중 38개 실시·모두 정상), 버그 수정, 보고서·발표 자료 | ⏳ 진행 중 |
+| 6 | 12월 | 실기기·가상 테스트([테스트 케이스](docs/test-plan.md) 73개 중 68개 정상: 실기기 42·가상 26, 미실시 5), 버그 수정(Google 로그인, GPS 경로 다듬기), 보고서·발표 자료 | ✅ 완료 (12/3) |
 
-디버그 빌드와 테스트 196개(Robolectric 화면 렌더링 포함)가 통과했습니다. GPS·센서·음성·Firebase처럼 실제 기기가 필요한 부분은 위 [실기기 확인 체크리스트](#실기기-확인-체크리스트)로 6단계에서 확인합니다.
+디버그 빌드와 테스트 227개(Robolectric 화면 렌더링·가상 테스트 포함)가 통과했습니다. GPS·센서·음성·Firebase처럼 실제 기기가 필요한 부분은 [테스트 케이스](docs/test-plan.md)로 실기기에서 확인했고, 실기기로 하기 어려운 항목은 가상 테스트로 대신했습니다. 남은 실기기 테스트 5개는 [테스트 케이스의 남은 실기기 테스트](docs/test-plan.md#남은-실기기-테스트)에 있습니다.
 
 ---
 
@@ -946,7 +959,7 @@ v0.1.0부터 [Semantic Versioning](https://semver.org/lang/ko/)(`MAJOR.MINOR.PAT
 - 변경 사항은 [`CHANGELOG.md`](CHANGELOG.md)에 기록합니다.
 
 ### CI (GitHub Actions)
-- [`ci.yml`](.github/workflows/ci.yml): `main`·`claude/**` 브랜치 push와 PR마다 `./gradlew assembleDebug testDebugUnitTest`(테스트 196개)를 실행하고 디버그 APK를 아티팩트로 올립니다.
+- [`ci.yml`](.github/workflows/ci.yml): `main`·`claude/**` 브랜치 push와 PR마다 `./gradlew assembleDebug testDebugUnitTest`(테스트 227개)를 실행하고 디버그 APK를 아티팩트로 올립니다.
 - [`release.yml`](.github/workflows/release.yml): 두 가지 방법으로 실행됩니다.
   - **수동 실행** (Actions → Release APK → Run workflow): `ref`(기본 `main`)의 `appVersionName`으로 태그 `vX.Y.Z`와 Release를 새로 만듭니다. 같은 버전의 태그나 Release가 이미 있으면 멈춥니다. `version`을 적으면 `appVersionName`과 같은지도 검사합니다.
   - **Release 발행**: GitHub에서 태그 `vX.Y.Z`로 Release를 직접 발행하면, 태그와 `appVersionName`이 같은지 검사합니다.

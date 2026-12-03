@@ -30,11 +30,12 @@ jobs:
       # Robolectric 은 테스트를 시작할 때 Android 시스템 jar(android-all-instrumented, 약 190MB)를
       # Maven Central 에서 ~/.m2 로 받는다. 이 폴더는 setup-gradle 캐시에 들어가지 않고, 브랜치에서는
       # Gradle 캐시가 읽기 전용이라 매번 다시 받다가 네트워크 오류로 Robolectric 테스트가 한꺼번에 실패할 수 있다.
+      # v2: 가상 호환성 테스트가 Android 8.0·11·14·15(API 26·30·34·35) jar 를 모두 쓰므로 새 키로 다시 저장한다.
       - name: Cache Robolectric Android jars
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ hashFiles('gradle/libs.versions.toml', 'app/build.gradle.kts') }}
+          key: robolectric-v2-${{ hashFiles('gradle/libs.versions.toml', 'app/build.gradle.kts') }}
           restore-keys: robolectric-
 
       # 단위 테스트 + Robolectric 테스트(DB 마이그레이션, 저장소, 화면 렌더링) 포함

@@ -29,3 +29,7 @@ __pycache__/
 .firebase/
 firebase-debug.log
 firestore-debug.log
+
+# Firestore 보안 규칙 테스트 (tools/rules-test) 의 npm 패키지
+tools/rules-test/node_modules/
+tools/rules-test/package-lock.json
