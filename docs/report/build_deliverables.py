@@ -6,6 +6,7 @@
 
 - GitHub 에서 보기 좋게 쓴 <img src=".." width=".."> 는 pandoc 이 DOCX 로 옮기지 못하므로 그림 문법으로 바꿔 넣는다.
 - 표에 테두리·머리글 음영을 넣고, 글꼴을 맑은 고딕으로 맞춘다.
+- 표가 쪽 끝에서 머리글이나 한두 행만 남고 넘어가지 않게 한다(table_layout.py).
 """
 import re
 import subprocess
@@ -16,6 +17,8 @@ from docx import Document
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Pt
+
+from table_layout import tidy_tables
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
@@ -150,6 +153,7 @@ def postprocess(path: Path):
                 for p in cell.paragraphs:
                     for r in p.runs:
                         set_run_font(r)
+    tidy_tables(doc)  # 표가 쪽 끝에서 머리글만 남고 넘어가지 않게 (열 너비를 정한 뒤에)
     sec = doc.sections[0]
     from docx.shared import Cm
     sec.page_width, sec.page_height = Cm(21.0), Cm(29.7)

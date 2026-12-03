@@ -19,6 +19,8 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 from PIL import Image
 
+from table_layout import tidy_tables
+
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "docs" / "report" / "RunQuest_최종결과보고서.docx"
 SHOTS = ROOT / "docs" / "screenshots"
@@ -552,6 +554,7 @@ def build():
     ], [1.2, 5.0, 2.2, 8.6], center_cols=(0, 2))
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
+    tidy_tables(doc)  # 표가 쪽 끝에서 머리글만 남고 넘어가지 않게
     doc.save(OUT)
     print(OUT)
 
