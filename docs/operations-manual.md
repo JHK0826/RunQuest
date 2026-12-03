@@ -77,6 +77,14 @@
 | 사용량 확인 | Firestore Database → 사용량, 프로젝트 개요 → 사용량 및 결제 (무료 요금제 한도 확인) |
 | 보안 규칙 시험 | Firestore → 규칙 → 규칙 플레이그라운드 (인증 uid를 바꿔 다른 사용자 문서 접근이 거부되는지 확인) |
 
+![Authentication → 로그인 방법: Google 제공업체 사용 설정됨](screenshots/console/02_auth_sign_in.png)
+
+*Authentication → 로그인 방법: Google 제공업체 사용 설정됨*
+
+![Firestore Database → 규칙: 왼쪽은 게시 기록(별표가 지금 적용 중인 규칙), 오른쪽은 게시된 규칙(저장소의 firestore.rules)](screenshots/console/04_firestore_rules.png)
+
+*Firestore Database → 규칙: 왼쪽은 게시 기록(별표가 지금 적용 중인 규칙), 오른쪽은 게시된 규칙(저장소의 firestore.rules)*
+
 ## 6. 관리자 작업 (Firebase 콘솔)
 RunQuest에는 별도 관리자 웹이 없다. 아래 작업은 Firebase 콘솔에서 프로젝트 소유자가 직접 한다.
 
@@ -85,11 +93,19 @@ RunQuest에는 별도 관리자 웹이 없다. 아래 작업은 Firebase 콘솔�
 2. `value`(거리 m·전투력·레벨) 또는 `damage`가 비정상적으로 큰 항목(예: 한 주 300km = 300,000 이상)을 찾는다.
 3. 그 문서를 삭제한다(같은 uid의 다른 보드 항목도 확인). 같은 사용자가 반복하면 6.3으로 계정을 정지한다. 앱이 다음 동기화 때 값을 다시 올리므로, 원인이 기기 데이터면 계정 정지가 필요하다.
 
+![Firestore Database → 데이터 → rankings: 랭킹 보드 목록(거리 일 D·주 W·월 M, 레벨, 전투력 × 전체 ALL·직업별). 보드를 고르면 오른쪽에 entries 컬렉션이 보인다](screenshots/console/03_firestore_data.png)
+
+*Firestore Database → 데이터 → rankings: 랭킹 보드 목록(거리 일 D·주 W·월 M, 레벨, 전투력 × 전체 ALL·직업별). 보드를 고르면 오른쪽에 entries 컬렉션이 보인다*
+
 ### 6.2 부적절한 닉네임 조치
 `public_profiles/{uid}`, `users/{uid}`, 지금 기간 `rankings/{board}/entries/{uid}`, 이번 주 `world_boss/{week}/entries/{uid}`의 `nickname` 필드를 적절한 값으로 고친다.
 
 ### 6.3 계정 정지
 Authentication → 사용자 → 해당 계정 메뉴 → **계정 사용 중지**. 정지된 계정은 다시 로그인할 수 없다.
+
+![Authentication → 사용자: 가입자 목록과 계정 메뉴(비밀번호 재설정·계정 사용 중지·계정 삭제). 이메일·사용자 UID는 가렸다](screenshots/console/01_auth_users.png)
+
+*Authentication → 사용자: 가입자 목록과 계정 메뉴(비밀번호 재설정·계정 사용 중지·계정 삭제). 이메일·사용자 UID는 가렸다*
 
 ### 6.4 데이터 삭제 요청 처리
 - 사용자는 앱의 계정 화면 → **계정 삭제**로 직접 지울 수 있다.

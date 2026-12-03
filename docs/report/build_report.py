@@ -197,6 +197,13 @@ DEVICE_SCREENS = [
     ("device/07_inventory.jpg", "인벤토리"),
     ("device/08_quests.jpg", "일일 퀘스트"),
 ]
+# Firebase 콘솔 캡처 (관리자 작업 화면). 브라우저 주소창·왼쪽 메뉴는 잘랐고, 사용자 목록의 이메일·UID는 가렸다.
+CONSOLE_SCREENS = [
+    ("console/01_auth_users.png", 14.5, "Authentication 사용자: Google 로그인 가입자 확인, 계정 메뉴의 계정 사용 중지·삭제 (이메일·사용자 UID는 가림)"),
+    ("console/02_auth_sign_in.png", 14.5, "Authentication 로그인 방법: Google 제공업체 사용 설정됨"),
+    ("console/03_firestore_data.png", 16.0, "Firestore 데이터: 컬렉션 5개와 랭킹 보드(거리 일·주·월, 레벨, 전투력 × 전체·직업별). 비정상 기록은 여기서 지운다"),
+    ("console/04_firestore_rules.png", 12.0, "Firestore 보안 규칙: 게시 기록(현재 12월 1일 게시본)과 저장소의 firestore.rules 내용"),
+]
 DEVICE_NOTE = ("※ 러닝 중 화면 아래쪽 붉은 글씨는 GPS 필터 결과다(정확도가 낮거나 튀는 좌표 3,690개를 버리고, 비정상 속도 구간 69,545m와 "
                "걸음 없는 이동 192m를 거리에서 뺐다). 이 기록의 2km 구간 2'03\"(최고 1km로 저장됨)은 사람이 달릴 수 없는 페이스로, "
                "GPS 신호가 약한 동안 자동 일시정지되어 그 시간은 운동 시간에서 빠졌는데, 신호가 돌아왔을 때 그사이 이동한 거리는 더해져서 생긴 결함이다(4.3의 11번).")
@@ -236,6 +243,24 @@ def screenshot_grid(doc, items, per_row=4, width_cm=3.6):
         cap.paragraph_format.space_after = Pt(6)
         add_text(cap, caption, 8)
     doc.add_paragraph().paragraph_format.space_after = Pt(2)
+
+
+def wide_shots(doc, items):
+    """가로로 긴 화면(콘솔 캡처)은 한 줄에 한 장씩, 원본 해상도에 옅은 테두리를 둘러 넣는다."""
+    from PIL import ImageOps
+    IMG_DIR.mkdir(parents=True, exist_ok=True)
+    for name, width_cm, caption in items:
+        out = IMG_DIR / Path(name).name
+        ImageOps.expand(Image.open(SHOTS / name).convert("RGB"), border=2, fill=(200, 200, 200)).save(out, optimize=True)
+        pic = doc.add_paragraph()
+        pic.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        pic.paragraph_format.space_after = Pt(1)
+        pic.paragraph_format.keep_with_next = True
+        pic.add_run().add_picture(str(out), width=Cm(width_cm))
+        cap = doc.add_paragraph()
+        cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        cap.paragraph_format.space_after = Pt(8)
+        add_text(cap, caption, 8)
 
 
 def code_stats():
@@ -327,7 +352,7 @@ def build():
         ["3", "사용자 관리", "닉네임·신체 정보 조회·수정, 개인정보 설정, 로그아웃, 계정 삭제", "완료", ""],
         ["4", "핵심 서비스 기능", "GPS 러닝 기록(백그라운드), 부정 사용 방지 필터, 경험치·레벨·칭호, 캐릭터 만들기(직업 6종·외형)와 직업별 능력치·전투력, 퀘스트·업적, 지도 경로, 일일 던전(입장·관문 돌파 연출)·주간 월드보스(전체 사용자 협동, 순위 보상)", "완료", "수행계획서 1~5단계 + 직업·캐릭터·전투 확장"],
         ["5", "알림 기능", "러닝 중 상태 알림(일시정지·재개 버튼), 강제 종료 복구 알림, 음성 안내(1km·목표·자동 일시정지·아이템)", "부분 완료", "서버 푸시(FCM)는 향후 과제"],
-        ["6", "관리자 기능", "사용자 및 서비스 관리", "해당 없음", "Firebase 콘솔에서 사용자·랭킹 데이터 조회·삭제"],
+        ["6", "관리자 기능", "사용자 및 서비스 관리", "해당 없음", "Firebase 콘솔에서 사용자·랭킹 데이터 조회·삭제 (3.3 콘솔 캡처)"],
         ["7", "기타 기능", "칼로리·BMI·기초대사량, 골드·아이템(6부위, 강화·판매·수식어·잠금·일괄 판매·정렬·합성·추가 옵션), 러닝 목표, 주간·월간 통계·최고 기록, 친구, 랭킹 5종(월간·주간·일간 거리·전투력·레벨) × 직업별, 캐릭터 여러 개(최대 6), 강제 종료 복구, 라이트·다크 테마", "완료", "계획 외 추가 기능"],
     ], [1.2, 2.8, 7.6, 1.8, 3.6], center_cols=(0, 3))
 
@@ -368,13 +393,15 @@ def build():
         ["마이페이지", "캐릭터 만들기·바꾸기·외형, 캐릭터(레벨·칭호·스테이터스·전투력·장비·신체 정보), 설정(테마·러닝·개인정보), 계정·친구", "완료", "캐릭터, 설정"],
         ["기록·퀘스트·인벤토리", "주간·월간 통계·최고 기록, 랭킹 5종 × 직업별, 퀘스트·업적, 장비 장착·강화·판매·잠금·일괄 판매·합성·추가 옵션", "완료", "기록, 랭킹, 퀘스트, 인벤토리, 합성"],
         ["전투 화면", "일일 던전(관문 트랙, 입장 → 전투 시작 → 관문 돌파 연출 → 결과), 주간 월드보스(총 피해·순위·보상), 보스 픽셀 아트 6종", "완료", "일일 던전, 던전 전투 연출, 월드보스"],
-        ["관리자 화면", "해당 없음 — Firebase 콘솔(Authentication 사용자, Firestore 데이터)로 운영", "해당 없음", "{{(선택) 콘솔 캡처}}"],
+        ["관리자 화면", "해당 없음 — Firebase 콘솔(Authentication 사용자·로그인 방법, Firestore 데이터·보안 규칙)로 운영", "해당 없음", "콘솔 캡처 4장"],
     ], [3.2, 8.6, 2.0, 3.2], center_cols=(2,), first_col_fill="F2F2F2")
     note(doc, "※ 실기기 캡처 (갤럭시 S26 · Android 16, 2026-12-03 러닝 기록. 위쪽 상태바와 아래쪽 시스템 버튼 줄은 잘라냈다)")
     screenshot_grid(doc, DEVICE_SCREENS)
     note(doc, DEVICE_NOTE)
     note(doc, "※ 주요 화면 (자동 테스트로 렌더링한 화면으로, 실기기 캡처에 없는 화면도 포함한다. 테스트 환경에서는 지도 타일을 받지 않아 회색으로 보인다)")
     screenshot_grid(doc, SCREENS)
+    note(doc, "※ 관리자 화면 대신 쓰는 Firebase 콘솔 (가입자 확인·계정 정지, 랭킹 데이터 조회·삭제, 보안 규칙 게시. 작업 방법은 배포 및 운영 매뉴얼 5·6장)")
+    wide_shots(doc, CONSOLE_SCREENS)
 
     # 4. 앱 테스트 및 품질 검증 결과
     heading(doc, "4. 앱 테스트 및 품질 검증 결과", 1)
@@ -521,7 +548,7 @@ def build():
         ["5", "데이터베이스 설계서", "■", "docs/database-design.md (ERD·테이블 정의)"],
         ["6", "API 명세서", "■", "docs/api-spec.md (Firestore 데이터·보안 규칙)"],
         ["7", "테스트 결과 보고서", "■", "docs/test-report.md, docs/test-plan.md (실기기·가상 테스트 결과), tools/rules-test (보안 규칙 테스트)"],
-        ["8", "앱 실행 화면 캡처", "■", "docs/screenshots/device (실기기 캡처 8장)"],
+        ["8", "앱 실행 화면 캡처", "■", "docs/screenshots/device (실기기 캡처 8장), docs/screenshots/console (Firebase 콘솔 4장)"],
         ["9", "소스코드 및 개발 산출물", "■", "GitHub 저장소(JHK0826/RunQuest), Release APK v0.6.1"],
         ["10", "배포 및 운영 매뉴얼", "■", "docs/operations-manual.md"],
     ], [1.2, 5.0, 2.2, 8.6], center_cols=(0, 2))
