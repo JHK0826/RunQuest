@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-03
+
+GPS 기록을 바로잡은 버전입니다. 실기기 테스트에서 발견한 러닝 경로 지그재그·거리 부풀림과, GPS 신호가 끊긴 뒤 구간 페이스가 사람이 낼 수 없을 만큼 빨라지던 문제(결함 11)를 고쳤습니다. v0.6.1 위에 업데이트 설치되고 기록·설정은 그대로 유지됩니다(DB 변경 없음). 이미 저장된 기록의 경로·거리는 바뀌지 않지만, 2'34"/km보다 빠른 구간은 최고 기록에서 빠집니다.
+
 ### 추가
 - **가상 테스트 (실기기 테스트 대체):** 실기기로 하기 어려운 테스트 케이스 26개를 PC에서 확인하는 자동 테스트 31개(`app/src/test/.../virtual/`). 가상 GPS로 앱의 추적 로직을 실행해 목표·1km 구간·거리 정확도(400m 트랙 5바퀴 3회 오차 +0.6~+2.9%)·2시간 러닝·모의 위치·차량·자전거·GPS 약한 곳을 확인하고, 실제 앱 화면으로 인벤토리·합성·추가 옵션·월드보스 보상·기록 120개·무작위 입력 약 200번을, Android 8.0·11·14·15에서 화면·러닝 서비스·권한을 확인. 자동 테스트 196개 → 227개
 - **Firestore 보안 규칙 테스트:** `tools/rules-test` 에서 `npm test` 로 Firebase 에뮬레이터를 띄워 `firestore.rules` 의 허용·거부 21가지(다른 사용자 데이터 거부, 본인 허용, 랭킹·월드보스 값 범위, 친구 코드, 공개 프로필)를 확인
@@ -220,7 +224,8 @@
 - 칼로리는 평균 속도로 계산하므로 인터벌 러닝·고도 변화는 반영하지 않습니다.
 - 배포 APK는 디버그 키로 서명되어 있습니다(정식 스토어 배포용 아님).
 
-[Unreleased]: https://github.com/JHK0826/RunQuest/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/JHK0826/RunQuest/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/JHK0826/RunQuest/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/JHK0826/RunQuest/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/JHK0826/RunQuest/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/JHK0826/RunQuest/compare/v0.5.0...v0.5.1

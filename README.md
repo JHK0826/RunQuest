@@ -12,7 +12,7 @@ Google 계정으로 로그인하면 기록이 클라우드(Firebase)에 저장�
 1km 구간 기록·자동 일시정지·음성 안내·걸음 수 검사를 지원하고, 러닝 중 앱이 강제 종료되어도 기록을 이어 갈 수 있습니다.
 거리·시간 목표를 정해 진행률과 음성 안내를 받고, 기록 탭에서 주간·월간 거리 그래프와 최고 기록(1km·5km·10km)을 볼 수 있습니다.
 
-> 정보통신학과 네트워크응용프로젝트 · 최신 버전 **v0.6.1** · [변경 이력](CHANGELOG.md) · [개인정보 처리방침](PRIVACY.md)
+> 정보통신학과 네트워크응용프로젝트 · 최신 버전 **v0.6.2** · [변경 이력](CHANGELOG.md) · [개인정보 처리방침](PRIVACY.md)
 
 | 러닝 중 | 보상 | 캐릭터 | 기록 상세(구간) | 인벤토리 |
 | --- | --- | --- | --- | --- |
@@ -26,7 +26,7 @@ Google 계정으로 로그인하면 기록이 클라우드(Firebase)에 저장�
 | **기록·최고 기록** | **캐릭터** | **인벤토리** | **일일 퀘스트** |
 | <img src="docs/screenshots/device/05_history.jpg" width="160"> | <img src="docs/screenshots/device/06_character.jpg" width="160"> | <img src="docs/screenshots/device/07_inventory.jpg" width="160"> | <img src="docs/screenshots/device/08_quests.jpg" width="160"> |
 
-> 이 기록의 2km 구간 2'03"은 GPS 신호가 끊긴 동안 자동 일시정지되어 시간은 빠지고 거리만 더해진 결함으로 생긴 값입니다([테스트 결과 보고서 4장 11번](docs/test-report.md#4-결함-및-조치)). 다음 버전에서 고쳤고, 이미 저장된 이 기록도 다음 버전에서는 최고 기록에서 빠지고 구간 표에 `GPS 오류`로 표시됩니다.
+> 이 기록의 2km 구간 2'03"은 GPS 신호가 끊긴 동안 자동 일시정지되어 시간은 빠지고 거리만 더해진 결함으로 생긴 값입니다([테스트 결과 보고서 4장 11번](docs/test-report.md#4-결함-및-조치)). v0.6.2에서 고쳤고, 이미 저장된 이 기록도 v0.6.2에서는 최고 기록에서 빠지고 구간 표에 `GPS 오류`로 표시됩니다.
 
 ### 프로젝트 문서
 | 문서 | 내용 |
@@ -1019,6 +1019,12 @@ keytool -genkeypair -keystore runquest-release.jks -storetype PKCS12 -alias runq
 
 | 버전 | 날짜 | 요약 |
 | --- | --- | --- |
+| [v0.6.2](https://github.com/JHK0826/RunQuest/releases/tag/v0.6.2) | 2026-12-03 | GPS 기록 수정: 경로 지그재그·거리 부풀림(칼만 필터로 좌표 다듬기), GPS 끊김 뒤 구간 페이스 오류(결함 11) |
+| [v0.6.1](https://github.com/JHK0826/RunQuest/releases/tag/v0.6.1) | 2026-12-01 | 앱 아이콘을 달리는 사람 픽토그램으로 |
+| [v0.6.0](https://github.com/JHK0826/RunQuest/releases/tag/v0.6.0) | 2026-12-01 | 하단 두 줄 탭, 일일 던전 입장·전투 연출, 보스 픽셀 아트, 랭킹 5종 × 직업별 |
+| [v0.5.1](https://github.com/JHK0826/RunQuest/releases/tag/v0.5.1) | 2026-12-01 | Google 로그인이 되지 않던 문제 수정 |
+| [v0.5.0](https://github.com/JHK0826/RunQuest/releases/tag/v0.5.0) | 2026-12-01 | 일일 던전·주간 월드보스·장비 합성·추가 옵션, 시작 동의 화면 |
+| [v0.4.0](https://github.com/JHK0826/RunQuest/releases/tag/v0.4.0) | 2026-11-30 | 캐릭터 만들기·직업 6종·캐릭터 여러 개 |
 | [v0.3.1](https://github.com/JHK0826/RunQuest/releases/tag/v0.3.1) | 2026-11-29 | 릴리스 APK에 계정 기능(Google 로그인·동기화·랭킹) 포함 |
 | [v0.3.0](https://github.com/JHK0826/RunQuest/releases/tag/v0.3.0) | 2026-11-28 | 러닝 목표, 주간·월간 통계·최고 기록, 기록 유실 방지, 지도 따라가기·저작권 표시, 백업 정책, 첫 정식 서명 APK |
 | [v0.2.0](https://github.com/JHK0826/RunQuest/releases/tag/v0.2.0) | 2026-11-24 | 계정·동기화·랭킹, 강제 종료 복구, 1km 구간, 자동 일시정지, 음성 안내, 걸음 수 검사, 개인정보 설정, 라이트·다크 테마, CI |
