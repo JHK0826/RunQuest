@@ -41,7 +41,7 @@
 | 저장소 | `git clone https://github.com/JHK0826/RunQuest.git` |
 | Firebase 설정(선택) | Firebase 콘솔에서 받은 `google-services.json`을 `app/`에 둔다 (커밋 금지). 없으면 로컬 전용 모드로 빌드 |
 | 빌드 | `./gradlew assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk` |
-| 테스트 | `./gradlew testDebugUnitTest` (자동 테스트 227개, 가상 테스트 31개 포함) |
+| 테스트 | `./gradlew testDebugUnitTest` (자동 테스트 235개, 가상 테스트 32개 포함) |
 | 보안 규칙 테스트 | `cd tools/rules-test && npm install && npm test` (Node.js 18+, Java 11+). Firebase 에뮬레이터에서 `firestore.rules`의 허용·거부 21가지를 확인, 로그인 불필요 |
 | 화면 캡처 갱신 | `./gradlew recordRoborazziDebug` → `docs/screenshots/` |
 | 보고서 다시 만들기 | `python3 docs/report/build_report.py` (python-docx, Pillow 필요), 산출물 DOCX는 `python3 docs/report/build_deliverables.py` (pandoc 추가 필요) |

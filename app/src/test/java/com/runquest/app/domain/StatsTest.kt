@@ -88,4 +88,18 @@ class StatsTest {
         assertTrue(PersonalBests.newRecords(bests, second.copy(runId = 9), hadEarlierRuns = true).none { it.record.kind == RecordKind.FASTEST_1K })
         assertTrue(PersonalBests.newRecords(emptyMap(), first, hadEarlierRuns = false).isEmpty())
     }
+
+    @Test
+    fun implausibleSplitsAreNotRecords() {
+        // 실기기 캡처(v0.6.1)의 기록: 1km 7'52", 2km 2'03"(GPS 끊김으로 운동 시간만 빠진 값), 마지막 0.8km 10'39"
+        val captured = run(1, at(2026, 12, 3), 2.8, 18, listOf(Split(0, 1000.0, 472_000), Split(1, 1000.0, 123_000), Split(2, 800.0, 511_000)))
+        assertTrue(!Split(1, 1000.0, 123_000).isPlausible)
+        assertTrue(Split(0, 1000.0, 154_000).isPlausible) // 2'34" 는 사람이 낼 수 있는 한계 안
+        assertEquals(472_000.0, PersonalBests.ofRun(captured).first { it.kind == RecordKind.FASTEST_1K }.value, 0.0)
+
+        // 5km: 비현실적인 구간이 낀 창은 빼고 그 뒤로 이어진 5개 구간으로 계산한다
+        val long = run(2, at(2026, 12, 5), 8.0, 40, splits(300, 300, 100, 290, 290, 290, 290, 290))
+        assertEquals(1_450_000.0, PersonalBests.ofRun(long).first { it.kind == RecordKind.FASTEST_5K }.value, 0.0)
+        assertEquals(290_000.0, PersonalBests.compute(listOf(captured, long)).getValue(RecordKind.FASTEST_1K).value, 0.0)
+    }
 }

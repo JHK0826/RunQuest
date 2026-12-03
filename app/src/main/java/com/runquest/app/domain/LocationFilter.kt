@@ -19,13 +19,16 @@ import com.runquest.app.domain.model.LocationSample
  */
 data class FilterConfig(
     val maxAccuracyMeters: Float = 25f,
-    val maxSpeedMps: Double = 6.5,
+    val maxSpeedMps: Double = MAX_RUN_SPEED_MPS,
     val minMovementMeters: Double = 5.0,
     val relocateAfterViolations: Int = 3,
     val allowMock: Boolean = false,
     val smoothingAccelMps2: Double = 1.0,
 ) {
     companion object {
+        /** 사람이 달릴 수 있는 최대 속도 (m/s). 속도 필터와 구간·최고 기록 검사([Split.isPlausible])가 함께 쓴다. */
+        const val MAX_RUN_SPEED_MPS = 6.5
+
         /** 좌표를 다듬지 않고 3m 문턱을 쓰는 설정 (v0.6.1 까지의 동작, 판정 규칙을 정확한 좌표로 시험할 때) */
         val RAW = FilterConfig(minMovementMeters = 3.0, smoothingAccelMps2 = 0.0)
     }

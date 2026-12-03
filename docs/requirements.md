@@ -48,7 +48,7 @@ GPS로 측정한 러닝 거리·속도를 경험치로 바꿔 가상 캐릭터�
 | FR-19 | 친구 | 소셜 탭에서 6자리 친구 코드로 친구를 추가·삭제하고, 친구 목록(레벨·칭호·직업)을 보여 준다. 랭킹은 FR-37. | 권장 | `data/social`, `ui/social` | F-21, AccountDomainTest | 완료 |
 | FR-20 | 강제 종료 복구 | 러닝 중 상태를 계속 저장하고, 앱이 종료된 뒤 다시 열면 일시정지 상태로 복원한다. 기록 저장에 실패해도 러닝을 되돌려 다시 저장할 수 있다. | 권장 | `service/TrackingManager`, `data/tracking/ActiveRunStore` | R-02, RecoveryTest | 완료 |
 | FR-21 | 1km 구간 기록 | 1km 경계를 지난 시각을 보간해 구간 시간을 기록하고, 상세 화면에 구간 표·속도 막대(최고 구간 강조)를 보여 준다. | 권장 | `TrackingSession`, `ui/history/SplitsCard` | F-10, TrackingFeaturesTest | 완료 |
-| FR-22 | 자동 일시정지 | 10초 동안 움직임이 없으면 자동 일시정지하고 다시 움직이면 재개한다. 기다린 시간은 운동 시간에서 뺀다. | 권장 | `TrackingSession` | F-11, TrackingFeaturesTest | 완료 |
+| FR-22 | 자동 일시정지 | 10초 동안 움직임이 없으면 자동 일시정지하고 다시 움직이면 재개한다. 기다린 시간은 운동 시간에서 뺀다. GPS 신호가 약한 동안은 멈췄는지 알 수 없으므로 시간을 계속 세고, 신호가 돌아오면 그사이 멈춰 있던 시간을 뺀다. | 권장 | `TrackingSession` | F-11, TrackingFeaturesTest | 완료 |
 | FR-23 | 음성 안내 | 1km 구간, 목표 절반·달성, 자동 일시정지·재개, 희귀 이상 아이템 획득을 한국어 음성으로 알린다. | 권장 | `service/VoiceCoach`, `domain/VoiceScript` | F-09, F-10, TrackingFeaturesTest, GoalsTest | 완료 |
 | FR-24 | 걸음 수 검사 | 걸음 센서로 케이던스를 기록하고, 걸음 없이 빠르게 이동한 구간(자전거 등)을 거리에서 뺀다. | 권장 | `domain/CadenceGuard`, `data/sensor` | S-03, TrackingFeaturesTest | 완료 |
 | FR-25 | 러닝 목표 | 거리(3·5·10km·하프)·시간(20~60분) 목표를 고르고, 진행률·남은 양을 표시하며 달성 여부를 보상 창에 보여 준다. | 권장 | `domain/Goals`, `RunScreen` | F-09, GoalsTest | 완료 |
@@ -77,7 +77,7 @@ GPS로 측정한 러닝 거리·속도를 경험치로 바꿔 가상 캐릭터�
 | NFR-06 | 보안 | 본인 데이터만 읽고 쓸 수 있어야 하고, 부정 기록을 막아야 한다. | Firestore 보안 규칙, 모의 위치 차단, 정식 서명 APK | S-01~S-07 | 구현 완료 |
 | NFR-07 | 개인정보 | 위치·신체 정보의 수집 목적과 범위를 알리고 사용자가 선택할 수 있어야 한다. | 처리방침(PRIVACY.md·앱 안), 시작 동의(필수·선택), 선택 업로드, 백업 범위 제한 | F-26, I-06, PrivacyTest, ConsentTest | 구현 완료 |
 | NFR-08 | 안정성 | 비정상 종료·저장 실패에도 기록이 사라지지 않아야 한다. | 강제 종료 후 복원, 저장 실패 시 재시도 | R-02, RecoveryTest | 구현 완료 |
-| NFR-09 | 유지보수성 | 구조가 명확하고 변경을 자동으로 검증해야 한다. | MVVM, 순수 Kotlin 도메인, 자동 테스트 227개, CI | CI 전 커밋 통과 | 구현 완료 |
+| NFR-09 | 유지보수성 | 구조가 명확하고 변경을 자동으로 검증해야 한다. | MVVM, 순수 Kotlin 도메인, 자동 테스트 235개, CI | CI 전 커밋 통과 | 구현 완료 |
 | NFR-10 | 접근성 | 누구나 읽기 쉬운 화면이어야 한다. | 글자 대비 4.5:1·그래픽 3:1(WCAG), 색만으로 구분하지 않기, 다크 모드 | ThemeContrastTest, U-02, U-06 | 구현 완료 |
 | NFR-11 | 비용 | 운영 비용 없이 서비스할 수 있어야 한다. | 오픈소스 지도(OSM), Firebase 무료 요금제, GitHub Actions | — | 구현 완료 |
 

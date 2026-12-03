@@ -11,6 +11,12 @@ enum class TrackingStatus { IDLE, RUNNING, PAUSED }
 /** 1km 구간 기록. 마지막(부분) 구간은 1km 보다 짧을 수 있다. [index] 는 0 부터. */
 data class Split(val index: Int, val distanceMeters: Double, val durationMillis: Long) {
     val paceSecPerKm: Double? get() = Pace.secPerKm(distanceMeters, durationMillis)
+
+    /**
+     * 사람이 달릴 수 있는 빠르기인지 (속도 필터 한계 [FilterConfig.MAX_RUN_SPEED_MPS] 이하, 1km 기준 2'34" 이상).
+     * v0.6.1 까지는 GPS 신호가 끊긴 동안 운동 시간만 빠져 이보다 빠른 구간이 생길 수 있었다. 그런 구간은 최고 기록에서 뺀다.
+     */
+    val isPlausible: Boolean get() = durationMillis > 0 && distanceMeters * 1000.0 / durationMillis <= FilterConfig.MAX_RUN_SPEED_MPS
 }
 
 /** 러닝 중 바꿀 수 있는 추적 설정 (설정 화면) */
@@ -140,7 +146,9 @@ class TrackingSession(
 
     /** 마지막으로 움직인 시각 (자동 일시정지 판단용) */
     private var lastMovementElapsed = 0L
-    private var lastSampleElapsed = 0L
+
+    /** 마지막으로 받은 정확한 좌표 (정확도 기준 통과). 신호가 약하거나 끊기면 갱신되지 않는다. */
+    private var lastGoodFix: LocationSample? = null
 
     private val cadence = CadenceGuard()
     private var stepCounterLast: Long? = null
@@ -205,7 +213,10 @@ class TrackingSession(
     /** 1초마다 호출하여 경과 시간을 갱신하고 자동 일시정지·걸음 검사를 한다. */
     fun tick(nowElapsed: Long) {
         if (state.status != TrackingStatus.RUNNING) return
-        if (config.autoPause && nowElapsed - lastMovementElapsed >= config.autoPauseAfterMillis) {
+        // 멈췄는지는 정확한 좌표가 들어와야 알 수 있다. 신호가 약하거나 끊긴 동안은 계속 달리는 것으로 보고 시간을 센다.
+        // 그사이 멈춰 있었던 것은 신호가 돌아온 뒤(이 자동 일시정지, excludeIdleGap)나 종료할 때(activeUntil) 거슬러 올라가 뺀다.
+        // (v0.6.1 까지는 끊긴 동안 일시정지되어 시간만 빠지고, 신호가 돌아오면 그사이 거리는 더해져 구간이 비현실적으로 빨라졌다)
+        if (config.autoPause && nowElapsed - lastMovementElapsed >= config.autoPauseAfterMillis && hasFreshFix(nowElapsed)) {
             autoPause()
             return
         }
@@ -222,12 +233,58 @@ class TrackingSession(
         state = state.copy(status = TrackingStatus.PAUSED, autoPaused = true, activeMillis = accumulatedMillis)
     }
 
+    /**
+     * [nowElapsed] 까지의 운동 시간. 자동 일시정지가 켜져 있고 움직임이 확인되지 않은 채 [TrackingConfig.autoPauseAfterMillis] 이상 지났으면
+     * (정확한 좌표가 없어 자동 일시정지하지 못한 채 멈춰 있었음, 예: 신호가 안 잡히는 건물 안에서 종료) 마지막으로 움직인 시각까지만 센다.
+     */
+    private fun activeUntil(nowElapsed: Long): Long {
+        val since = lastMovementElapsed.coerceAtLeast(resumedAtElapsed)
+        return if (config.autoPause && nowElapsed - since >= config.autoPauseAfterMillis) activeAt(since) else activeAt(nowElapsed)
+    }
+
+    /**
+     * 움직임이 확인되지 않은 채 [TrackingConfig.autoPauseAfterMillis] 이상 지난 뒤(정확한 좌표가 없어 자동 일시정지하지 못한 동안)
+     * 움직인 좌표가 들어오면, 그사이 움직인 거리로 보아 대부분 멈춰 있었을 때(예: 신호가 안 잡히는 건물 안에 머물다 나옴)
+     * 멈춰 있던 시간을 거슬러 올라가 운동 시간에서 뺀다. 계속 움직였다면(신호가 약한 곳을 달림) 그대로 둔다.
+     */
+    private fun excludeIdleGap(nowElapsed: Long, movedMeters: Double) {
+        if (!config.autoPause) return
+        val since = lastMovementElapsed.coerceAtLeast(resumedAtElapsed)
+        val gap = nowElapsed - since
+        if (gap < config.autoPauseAfterMillis) return
+        val idle = gap - movingMillisDuringGap(movedMeters, gap, activeAt(since))
+        if (idle < config.autoPauseAfterMillis) return
+        accumulatedMillis = activeAt(since)
+        resumedAtElapsed = since + idle
+        cadence.reset(accumulatedMillis) // 운동 시간이 줄었으므로 걸음 검사 창도 새로 연다
+    }
+
+    /**
+     * 신호가 끊긴 [gapMillis] 동안 [meters] 를 움직였을 때 운동 시간으로 인정할 시간.
+     * 끊긴 동안의 평균 속도가 움직이는 중으로 볼 만하면([TrackingConfig.movingSpeedMps] 이상) 끊긴 시간 전체를,
+     * 아니면 대부분 멈춰 있었던 것으로 보고 그 거리를 이번 러닝 평균 속도로 간 시간만 인정한다.
+     * @param activeMillis 끊기기 전까지의 운동 시간 (평균 속도 계산용)
+     */
+    private fun movingMillisDuringGap(meters: Double, gapMillis: Long, activeMillis: Long): Long {
+        if (gapMillis <= 0 || meters <= 0) return 0
+        if (meters / (gapMillis / 1000.0) >= config.movingSpeedMps) return gapMillis
+        val average = if (activeMillis >= 60_000 && state.distanceMeters >= 200) state.distanceMeters / (activeMillis / 1000.0) else DEFAULT_SPEED_MPS
+        val speed = average.coerceIn(config.movingSpeedMps, filterConfig.maxSpeedMps)
+        return (meters / speed * 1000).toLong().coerceIn(0, gapMillis)
+    }
+
+    private fun hasFreshFix(nowElapsed: Long): Boolean =
+        lastGoodFix?.let { nowElapsed - it.timestampMillis <= FRESH_FIX_MILLIS } ?: false
+
+    private fun isGoodFix(sample: LocationSample): Boolean =
+        sample.accuracyMeters <= filterConfig.maxAccuracyMeters && (!sample.isMock || filterConfig.allowMock)
+
     fun onLocation(sample: LocationSample) {
-        val previousSample = lastSampleElapsed
-        lastSampleElapsed = sample.timestampMillis
+        val previousGoodFix = lastGoodFix
+        if (isGoodFix(sample) && sample.timestampMillis >= (previousGoodFix?.timestampMillis ?: Long.MIN_VALUE)) lastGoodFix = sample
         when {
             state.status == TrackingStatus.RUNNING -> processRunning(sample)
-            state.status == TrackingStatus.PAUSED && state.autoPaused -> processAutoPaused(sample, previousSample)
+            state.status == TrackingStatus.PAUSED && state.autoPaused -> processAutoPaused(sample, previousGoodFix)
             // 대기·수동 일시정지 중에도 현재 위치 표시는 갱신한다.
             sample.accuracyMeters <= filterConfig.maxAccuracyMeters ->
                 state = state.copy(lastLocation = sample.latLng, lastAccuracyMeters = sample.accuracyMeters)
@@ -237,6 +294,7 @@ class TrackingSession(
     private fun processRunning(sample: LocationSample) {
         when (val result = filter.process(sample)) {
             is FilterResult.Accepted -> {
+                excludeIdleGap(sample.timestampMillis, result.distanceMeters)
                 lastMovementElapsed = sample.timestampMillis
                 applyAccepted(sample, result)
             }
@@ -248,7 +306,7 @@ class TrackingSession(
         }
     }
 
-    private fun processAutoPaused(sample: LocationSample, previousSample: Long) {
+    private fun processAutoPaused(sample: LocationSample, previousGoodFix: LocationSample?) {
         val result = filter.process(sample)
         val movedFar = result is FilterResult.Accepted &&
             result.distanceMeters >= max(config.resumeDistanceMeters, sample.accuracyMeters.toDouble())
@@ -258,16 +316,41 @@ class TrackingSession(
             else state = state.copy(lastAccuracyMeters = sample.accuracyMeters, weakSignal = false)
             return
         }
-        // 자동 재개: 움직이기 시작한 시점(직전 좌표 시각)부터 다시 운동 시간으로 센다.
-        val resumeAt = if (lastMovementElapsed <= sample.timestampMillis) {
-            previousSample.coerceIn(lastMovementElapsed, sample.timestampMillis)
+        val accepted = result as? FilterResult.Accepted
+        if (accepted != null && accepted.distanceMeters > 0 && previousGoodFix != null) {
+            val gapMillis = sample.timestampMillis - previousGoodFix.timestampMillis
+            val jump = GeoUtils.distanceMeters(previousGoodFix.latitude, previousGoodFix.longitude, sample.latitude, sample.longitude)
+            if (gapMillis > 0 && jump / (gapMillis / 1000.0) > filterConfig.maxSpeedMps) {
+                // 직전 좌표에서 사람이 달릴 수 없는 빠르기로 튀었다(좌표 튐). 재개하지 않고 그 이동은 거리에서 뺀다.
+                // 튄 좌표는 다음 재개 판단의 기준으로도 쓰지 않는다.
+                lastGoodFix = previousGoodFix
+                filter.startNewSegment()
+                state = state.copy(
+                    rejectedPoints = state.rejectedPoints + 1,
+                    flaggedDistanceMeters = state.flaggedDistanceMeters + accepted.distanceMeters,
+                    lastAccuracyMeters = sample.accuracyMeters,
+                    weakSignal = false,
+                )
+                return
+            }
+        }
+        // 자동 재개: 움직이기 시작한 시각부터 다시 운동 시간으로 센다. 보통은 멈춰 있던 것이 마지막으로 확인된
+        // 직전의 정확한 좌표 시각이고, 그사이 신호가 끊겼다면 끊긴 동안 움직인 거리로 어림한다.
+        val stillAt = if (previousGoodFix != null && lastMovementElapsed <= sample.timestampMillis) {
+            previousGoodFix.timestampMillis.coerceIn(lastMovementElapsed, sample.timestampMillis)
         } else {
             sample.timestampMillis
         }
+        val gap = sample.timestampMillis - stillAt
+        val moving = if (gap <= FRESH_FIX_MILLIS) gap else movingMillisDuringGap(accepted?.distanceMeters ?: 0.0, gap, accumulatedMillis)
+        resumeRunning(sample, sample.timestampMillis - moving, accepted)
+    }
+
+    private fun resumeRunning(sample: LocationSample, resumeAt: Long, accepted: FilterResult.Accepted?) {
         beginRunning(resumeAt)
         lastMovementElapsed = sample.timestampMillis
         state = state.copy(status = TrackingStatus.RUNNING, autoPaused = false)
-        if (result is FilterResult.Accepted) applyAccepted(sample, result)
+        if (accepted != null) applyAccepted(sample, accepted)
         else state = state.copy(lastAccuracyMeters = sample.accuracyMeters, weakSignal = false)
     }
 
@@ -363,7 +446,7 @@ class TrackingSession(
 
     fun checkpoint(nowElapsed: Long): SessionCheckpoint? {
         if (state.status == TrackingStatus.IDLE) return null
-        val active = if (state.status == TrackingStatus.RUNNING) activeAt(nowElapsed) else accumulatedMillis
+        val active = if (state.status == TrackingStatus.RUNNING) activeUntil(nowElapsed) else accumulatedMillis
         return SessionCheckpoint(
             startedAtWallClock = state.startedAtWallClock ?: 0L,
             activeMillis = active,
@@ -417,7 +500,7 @@ class TrackingSession(
     /** 러닝을 종료하고 결과를 반환한다. 진행 중인 러닝이 없으면 null. 호출 후 IDLE 상태로 돌아간다. */
     fun finish(nowElapsed: Long, nowWallClock: Long): CompletedRun? {
         if (state.status == TrackingStatus.IDLE) return null
-        if (state.status == TrackingStatus.RUNNING) accumulatedMillis += (nowElapsed - resumedAtElapsed).coerceAtLeast(0)
+        if (state.status == TrackingStatus.RUNNING) accumulatedMillis = activeUntil(nowElapsed)
         val remainder = state.distanceMeters - splits.size * SPLIT_METERS
         val finalSplits = if (remainder >= 1.0) {
             splits + Split(splits.size, remainder, (accumulatedMillis - splits.sumOf { it.durationMillis }).coerceAtLeast(0))
@@ -446,5 +529,11 @@ class TrackingSession(
 
     companion object {
         const val SPLIT_METERS = 1_000.0
+
+        /** 마지막 정확한 좌표가 이보다 오래되면 신호가 약하거나 끊긴 것으로 본다 (좌표는 러닝 중 1초마다 들어온다) */
+        const val FRESH_FIX_MILLIS = 5_000L
+
+        /** 기록이 짧아 이번 러닝 평균 속도를 믿기 어려울 때 쓰는 속도 (2.5 m/s ≈ 6'40"/km, 가벼운 달리기) */
+        private const val DEFAULT_SPEED_MPS = 2.5
     }
 }

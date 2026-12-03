@@ -176,4 +176,24 @@ class VirtualRunScenarioTest {
         assertEquals(run.trueMeters, result.distanceMeters, run.trueMeters * 0.10)
         assertTrue("튀는 좌표가 경로에 들어감", run.maxRouteOffset(result.segments.flatten()) < 10.0)
     }
+
+    @Test
+    fun `R-04 GPS 끊긴 곳 - 달리는 중 2분씩 3번 신호가 끊겨도 운동 시간과 구간 페이스가 실제와 같다 (결함 11)`() {
+        // 실기기 캡처 러닝(v0.6.1)의 재현: 끊긴 동안 자동 일시정지되어 시간만 빠지고 구간이 2'03"·4'35" 로 계산됐다
+        val run = VirtualRun(session())
+        repeat(3) {
+            run.move(seconds = 300, speed = 2.53) // 6'35"/km
+            run.move(seconds = 120, speed = 2.53, reportSpeed = false, accuracy = { 735f }) // 신호 끊김 (정확도 ±735m)
+        }
+        run.move(seconds = 240, speed = 2.53)
+        val result = run.finish()
+        assertEquals(run.t, result.activeMillis) // 끊긴 6분도 달린 시간
+        assertEquals(run.trueMeters, result.distanceMeters, run.trueMeters * 0.05)
+        val full = result.splits.filter { it.distanceMeters >= 999.0 }
+        assertEquals(3, full.size)
+        full.forEach {
+            assertEquals(395.0, it.durationMillis / 1000.0, 395 * 0.06)
+            assertTrue(it.isPlausible)
+        }
+    }
 }

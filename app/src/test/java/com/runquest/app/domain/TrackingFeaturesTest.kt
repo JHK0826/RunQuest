@@ -65,15 +65,148 @@ class TrackingFeaturesTest {
         s.onLocation(north(402.0, 140_000))
         assertEquals(TrackingStatus.PAUSED, s.snapshot().status)
 
-        // 12m 이동하면 자동 재개하고 그 거리도 인정한다
-        s.onLocation(north(412.0, 141_000))
-        s.tick(142_000)
+        // 2초 동안 10m 더 가서 12m 이동하면 자동 재개하고 그 거리도 인정한다
+        s.onLocation(north(412.0, 142_000))
+        s.tick(143_000)
         val resumed = s.snapshot()
         assertEquals(TrackingStatus.RUNNING, resumed.status)
         assertFalse(resumed.autoPaused)
         assertEquals(412.0, resumed.distanceMeters, 0.5)
-        assertEquals(102_000, resumed.activeMillis) // 직전 좌표(140초)부터 다시 센다
+        assertEquals(103_000, resumed.activeMillis) // 직전의 정확한 좌표(140초)부터 다시 센다
         assertEquals(1, resumed.segments.size) // 자동 일시정지는 경로를 잇는다
+    }
+
+    @Test
+    fun `GPS 신호가 끊긴 동안 계속 달리면 일시정지하지 않고 그 시간도 운동 시간으로 센다`() {
+        // 결함 11 재현: 6'35"/km 로 1,500초 달리며 2분씩 세 번 신호가 약해진다(정확도 ±735m 좌표는 버림).
+        // v0.6.1 은 끊길 때마다 자동 일시정지해 운동 시간이 1,137초로 줄고 구간이 4'35"로 계산됐다.
+        val s = TrackingSession(FilterConfig.RAW)
+        s.start(0, 0)
+        val mps = 1000.0 / 395.0
+        for (sec in 1..1500) {
+            val t = sec * 1000L
+            val outage = sec in 200..320 || sec in 600..720 || sec in 900..1020
+            s.onLocation(north(sec * mps, t, acc = if (outage) 735f else 5f, speed = if (outage) null else mps.toFloat()))
+            s.tick(t)
+        }
+        val st = s.snapshot()
+        assertEquals(TrackingStatus.RUNNING, st.status)
+        assertEquals(1_500_000, st.activeMillis)
+        // 끊긴 동안 달린 거리도 신호가 돌아오면 더한다 (3m 문턱 때문에 마지막 1초분 2.5m 는 아직 안 더해졌을 수 있다)
+        assertEquals(1499 * mps, st.distanceMeters, 3.0)
+        assertEquals(3, st.splits.size)
+        st.splits.forEach {
+            assertEquals(395_000.0, it.durationMillis.toDouble(), 2_000.0) // 6'35"
+            assertTrue(it.isPlausible)
+        }
+    }
+
+    @Test
+    fun `신호가 약한 동안 멈춰 있었으면 신호가 돌아온 뒤 자동 일시정지하고 멈춘 시간을 뺀다`() {
+        val s = TrackingSession(FilterConfig.RAW)
+        s.start(0, 0)
+        s.runFor(0, 100, mps = 4.0) // 400m
+        for (sec in 101..160) { // 1분 동안 신호 약함, 제자리
+            s.onLocation(north(400.0, sec * 1000L, acc = 735f))
+            s.tick(sec * 1000L)
+        }
+        assertEquals(TrackingStatus.RUNNING, s.snapshot().status) // 멈췄는지 알 수 없으므로 일시정지하지 않는다
+        for (sec in 161..163) { // 신호가 돌아오니 제자리
+            s.onLocation(north(400.5, sec * 1000L))
+            s.tick(sec * 1000L)
+        }
+        val st = s.snapshot()
+        assertTrue(st.autoPaused)
+        assertEquals(100_000, st.activeMillis) // 마지막으로 움직인 100초 시점으로 거슬러 올라간다
+        assertEquals(400.0, st.distanceMeters, 0.5)
+    }
+
+    @Test
+    fun `자동 일시정지 중 신호가 끊긴 동안 계속 움직였으면 그 거리와 시간을 함께 센다`() {
+        val s = TrackingSession(FilterConfig.RAW)
+        s.start(0, 0)
+        s.runFor(0, 100, mps = 4.0) // 400m
+        for (sec in 101..115) { // 제자리 → 110초에 자동 일시정지
+            s.onLocation(north(400.0, sec * 1000L))
+            s.tick(sec * 1000L)
+        }
+        assertTrue(s.snapshot().autoPaused)
+        for (sec in 116..235) { // 2분 동안 신호 끊김, 그사이 다시 달려 300m 이동 (2.5 m/s)
+            s.onLocation(north(400.0 + (sec - 115) * 2.5, sec * 1000L, acc = 735f))
+            s.tick(sec * 1000L)
+        }
+        assertTrue(s.snapshot().autoPaused) // 좌표가 없으니 움직였는지 아직 모른다
+        s.runFor(236, 360, mps = 4.0, startMeters = 700.0) // 신호가 돌아온 뒤 124초 동안 496m
+        val st = s.snapshot()
+        assertEquals(TrackingStatus.RUNNING, st.status)
+        assertEquals(1196.0, st.distanceMeters, 1.0) // 400 + 끊긴 동안 300 + 496
+        assertEquals(1, st.segments.size)
+        // 100초 + 끊긴 121초(마지막으로 멈춰 있던 115초부터, 평균 2.5 m/s 로 계속 움직였으므로 전부) + 124초
+        assertEquals(345_000, st.activeMillis)
+        assertEquals(296_000.0, st.splits.single().durationMillis.toDouble(), 1_000.0) // 1km 는 311초 지점
+        assertTrue(st.splits.single().isPlausible)
+    }
+
+    @Test
+    fun `신호가 안 잡히는 건물 안에 머물다 나와 조금 움직인 뒤 신호가 돌아오면 머문 시간은 뺀다`() {
+        val s = TrackingSession(FilterConfig.RAW)
+        s.start(0, 0)
+        s.runFor(0, 200, mps = 4.0) // 800m, 평균 4 m/s
+        for (sec in 201..2000) { // 30분 동안 건물 안 (신호 약함)
+            s.onLocation(north(800.0, sec * 1000L, acc = 735f))
+            s.tick(sec * 1000L)
+        }
+        assertEquals(TrackingStatus.RUNNING, s.snapshot().status) // 멈췄는지 알 수 없어 시간은 계속 센다
+        s.runFor(2001, 2100, mps = 4.0, startMeters = 840.0) // 나와서 40m 간 뒤 신호가 돌아오고 99초 더 달림
+        val st = s.snapshot()
+        assertEquals(TrackingStatus.RUNNING, st.status)
+        assertEquals(1236.0, st.distanceMeters, 1.0) // 800 + 40 + 396
+        // 30분 동안 40m 뿐이면 대부분 멈춰 있던 것: 40m 를 평균 속도(4 m/s)로 간 10초만 인정 → 200초 + 10초 + 99초
+        assertEquals(309_000.0, st.activeMillis.toDouble(), 50.0)
+        assertEquals(250_000.0, st.splits.single().durationMillis.toDouble(), 1_000.0) // 4'10" (달린 속도 그대로)
+    }
+
+    @Test
+    fun `신호가 안 잡히는 곳에서 멈춘 채 종료하면 마지막으로 움직인 때까지만 센다`() {
+        val s = TrackingSession(FilterConfig.RAW)
+        s.start(0, 0)
+        s.runFor(0, 100, mps = 4.0)
+        for (sec in 101..400) { // 건물에 들어가 5분 뒤에 종료 (신호 약함)
+            s.onLocation(north(400.0, sec * 1000L, acc = 735f))
+            s.tick(sec * 1000L)
+        }
+        assertEquals(400_000, s.snapshot().activeMillis) // 화면 시간은 계속 흐르지만
+        assertEquals(100_000, s.checkpoint(400_000)!!.activeMillis) // 강제 종료 대비 저장값과
+        val result = s.finish(400_000, 400_000)!!
+        assertEquals(100_000, result.activeMillis) // 기록은 마지막으로 움직인 100초까지
+        assertEquals(400.0, result.distanceMeters, 0.5)
+
+        // 자동 일시정지를 끈 사용자는 모든 시간을 센다
+        val off = TrackingSession(FilterConfig.RAW, config = TrackingConfig(autoPause = false))
+        off.start(0, 0)
+        off.runFor(0, 100, mps = 4.0)
+        for (sec in 101..400) off.onLocation(north(400.0, sec * 1000L, acc = 735f))
+        assertEquals(400_000, off.finish(400_000, 400_000)!!.activeMillis)
+    }
+
+    @Test
+    fun `자동 일시정지 중 사람이 달릴 수 없는 좌표 튐으로는 재개하지 않는다`() {
+        val s = TrackingSession(FilterConfig.RAW)
+        s.start(0, 0)
+        s.runFor(0, 100, mps = 4.0)
+        for (sec in 101..115) {
+            s.onLocation(north(400.0, sec * 1000L))
+            s.tick(sec * 1000L)
+        }
+        assertTrue(s.snapshot().autoPaused)
+        s.onLocation(north(460.0, 116_000)) // 1초 만에 60m 튐
+        val jumped = s.snapshot()
+        assertEquals(TrackingStatus.PAUSED, jumped.status)
+        assertEquals(400.0, jumped.distanceMeters, 0.5)
+        assertEquals(60.0, jumped.flaggedDistanceMeters, 0.5)
+        s.onLocation(north(400.0, 117_000)) // 제자리로 돌아온 좌표는 새 기준점일 뿐 재개하지 않는다
+        assertEquals(TrackingStatus.PAUSED, s.snapshot().status)
+        assertEquals(400.0, s.snapshot().distanceMeters, 0.5)
     }
 
     @Test
@@ -81,7 +214,10 @@ class TrackingFeaturesTest {
         val s = TrackingSession(FilterConfig.RAW)
         s.start(0, 0)
         s.runFor(0, 20, mps = 4.0)
-        for (sec in 21..40) s.tick(sec * 1000L)
+        for (sec in 21..40) { // 제자리 (정확한 좌표가 들어와야 멈춘 것을 안다)
+            s.onLocation(north(80.0, sec * 1000L))
+            s.tick(sec * 1000L)
+        }
         assertTrue(s.snapshot().autoPaused)
         s.pause(41_000) // 수동으로 전환
         s.onLocation(north(200.0, 42_000))

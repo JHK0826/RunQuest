@@ -2,7 +2,7 @@
 
 최종 보고서 4장(앱 테스트 및 품질 검증 결과)에 쓸 실기기 테스트 목록입니다.
 구분은 보고서 양식 4.1의 7가지(기능·통합·UI·호환성·성능·보안·안정성)를 그대로 따릅니다.
-자동 테스트(JUnit·Robolectric 227개, 가상 테스트 31개 포함)는 [테스트 결과 요약](#자동-테스트-요약)에 따로 정리했습니다.
+자동 테스트(JUnit·Robolectric 235개, 가상 테스트 32개 포함)는 [테스트 결과 요약](#자동-테스트-요약)에 따로 정리했습니다.
 실기기로 하기 어려운 항목은 [가상 테스트](#가상-테스트로-대신한-항목-2026-12-03)로 대신했고, 결과 칸에 `(가상: …)`로 표시했습니다.
 
 ## 준비
@@ -180,7 +180,7 @@ Firebase 콘솔 → Firestore Database → **데이터** 탭에서 확인합니�
 | R-01 | 화면 꺼짐 | 화면 끄고 30분 이상 러닝 | 경로·거리 끊김 없음 | 미실시 (실기기 필요) |
 | R-02 | 강제 종료 복구 | 러닝 중 최근 앱에서 RunQuest 밀어서 종료(또는 `adb shell am kill com.runquest.app`) → 다시 실행 | `앱이 종료되어 러닝이 일시정지되었어요`, 기록·전리품 유지, 재개 가능 | 정상 (가상: 강제 종료 복구 자동 테스트) |
 | R-03 | 전화·다른 앱 | 러닝 중 전화 받기 또는 다른 앱 사용 후 복귀 | 기록 계속됨 | 미실시 (실기기 필요) |
-| R-04 | GPS 약한 곳 | 건물·지하도에 들어갔다 나오기 | `GPS 약함` 표시 후 회복, 튀는 거리 없음 | 정상 (가상: 건물 안 45초 동안 신호 약함 표시 후 회복, 튀는 좌표 없음) |
+| R-04 | GPS 약한 곳 | 건물·지하도에 들어갔다 나오기 | `GPS 약함` 표시 후 회복, 튀는 거리 없음 | 정상 (가상: 건물 안 45초 동안 신호 약함 표시 후 회복, 튀는 좌표 없음. 달리는 중 2분씩 3번 끊겨도 운동 시간·구간 페이스 유지 — 결함 11 수정 후 추가) |
 | R-05 | 네트워크 끊김 | 데이터 끄고 러닝·저장 | 정상 저장 (I-04와 함께 확인 가능) | 정상 (가상: 저장은 기기 DB에 먼저 끝나고 업로드는 따로) |
 | R-06 | 무작위 입력 (선택) | `adb shell monkey -p com.runquest.app -v 3000` | 앱 비정상 종료 없음 | 정상 (가상: 앱 전체 화면 무작위 입력 약 200번, 비정상 종료 없음) |
 | R-07 | 재부팅 | 기기 재시작 후 앱 실행 | 기록·설정 유지 | 정상 (가상: 앱을 다시 띄워도 설정·동의·진행 중 러닝 유지, 걸음 센서 초기화 처리) |
@@ -188,13 +188,13 @@ Firebase 콘솔 → Firestore Database → **데이터** 탭에서 확인합니�
 ---
 
 ## 자동 테스트 요약
-`./gradlew testDebugUnitTest`로 실행하며, GitHub Actions CI가 모든 커밋에서 실행합니다. 현재 **227개 모두 통과**합니다(가상 테스트 31개 포함).
+`./gradlew testDebugUnitTest`로 실행하며, GitHub Actions CI가 모든 커밋에서 실행합니다. 현재 **235개 모두 통과**합니다(가상 테스트 32개 포함).
 Firestore 보안 규칙 테스트(21가지 경우)는 `cd tools/rules-test && npm install && npm test`로 따로 실행합니다(Node.js 18 이상, Java 11 이상).
 
 | 구분 | 테스트 클래스 (개수) | 검증 내용 |
 | --- | --- | --- |
-| 기능 (도메인 로직) | LocationFilterTest(13), TrackingSessionTest(4), TrackingFeaturesTest(11), ExperienceTest(9), QuestAndRewardTest(11), LootAndItemTest(12), AffixAndInventoryTest(11), DungeonAndOptionTest(5), RaidTest(4), RankingsTest(3), ConsentTest(5), CaloriesTest(12), GoalsTest(5), StatsTest(5), AccountDomainTest(6) — 116개 | 위치 필터·좌표 다듬기, 추적 상태 머신, 구간·자동 일시정지, 경험치·레벨·칭호, 퀘스트·보상, 직업별 능력치·전투력, 아이템·수식어·정렬·일괄 판매·합성, 던전 전투·추가 옵션, 월드보스, 랭킹 5종, 시작 동의, 칼로리, 목표, 통계, 친구 코드 |
+| 기능 (도메인 로직) | LocationFilterTest(13), TrackingSessionTest(4), TrackingFeaturesTest(17), ExperienceTest(9), QuestAndRewardTest(11), LootAndItemTest(12), AffixAndInventoryTest(11), DungeonAndOptionTest(5), RaidTest(4), RankingsTest(3), ConsentTest(5), CaloriesTest(12), GoalsTest(5), StatsTest(6), AccountDomainTest(6) — 123개 | 위치 필터·좌표 다듬기, 추적 상태 머신, 구간·자동 일시정지, 경험치·레벨·칭호, 퀘스트·보상, 직업별 능력치·전투력, 아이템·수식어·정렬·일괄 판매·합성, 던전 전투·추가 옵션, 월드보스, 랭킹 5종, 시작 동의, 칼로리, 목표, 통계, 친구 코드 |
 | 통합 (DB·동기화 변환) | RunRepositoryTest(6), ItemRepositoryTest(7), DungeonRepositoryTest(2), RaidRewardRepositoryTest(1), LocalDataStoreTest(1), FirestoreMappersTest(5), PrivacyTest(7), MigrationTest(2), AppSettingsTest(2) — 33개 | 캐릭터별 저장 트랜잭션, 일괄 판매·합성·옵션, 던전 입장(하루 한 번)·월드보스 보상, DB 마이그레이션 v1→v8, Firestore 문서 변환, 개인정보·동의 설정 |
 | 안정성 | RecoveryTest(4) | 강제 종료 복구, 저장 실패 시 되돌림·재시도, 저장 전 프로세스 사망 |
 | UI | ScreenshotTest(30), RouteDiffTest(3), PaceDeltaTest(1), ThemeContrastTest(3), PixelSpritesTest(3), CharacterArtTest(3) — 43개 | 주요 화면 렌더링(라이트·다크, 시작 동의·합성·던전 입장·전투 연출·결과·월드보스·랭킹·하단 탭), 지도 증분 그리기, 색 대비(WCAG), 픽셀 아트 리소스, 캐릭터 그림 조합 |
-| 가상 테스트 (실기기 대체) | VirtualRunScenarioTest(9), VirtualItemUiTest(6), VirtualCompatibilityTest(12 = 3개 × Android 4개 버전), VirtualSystemTest(4) — 31개 | 가상 GPS 러닝(목표·1km 구간·거리 정확도·2시간 러닝·모의 위치·차량·자전거·GPS 약함), 앱 화면(인벤토리·일괄 판매·정렬·합성·추가 옵션·월드보스 보상·기록 120개·무작위 입력), Android 8.0·11·14·15 화면·러닝 서비스·권한, 권한 최소화 |
+| 가상 테스트 (실기기 대체) | VirtualRunScenarioTest(10), VirtualItemUiTest(6), VirtualCompatibilityTest(12 = 3개 × Android 4개 버전), VirtualSystemTest(4) — 32개 | 가상 GPS 러닝(목표·1km 구간·거리 정확도·2시간 러닝·모의 위치·차량·자전거·GPS 약함·끊김), 앱 화면(인벤토리·일괄 판매·정렬·합성·추가 옵션·월드보스 보상·기록 120개·무작위 입력), Android 8.0·11·14·15 화면·러닝 서비스·권한, 권한 최소화 |
