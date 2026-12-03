@@ -167,19 +167,13 @@ def note(doc, text):
 
 
 # ───────────────────────── 화면 캡처 준비 ─────────────────────────
+# 자동 테스트로 렌더링한 화면 중 실기기 캡처(DEVICE_SCREENS)에 없는 것만 넣는다 (같은 화면을 두 번 넣지 않는다)
 SCREENS = [
     ("17_consent", "시작 동의"),
     ("01_login", "로그인"),
     ("15_character_creation", "캐릭터 만들기(직업·외형)"),
-    ("22_tab_bar", "러닝 대기·하단 두 줄 탭"),
-    ("04_run_active", "러닝 중"),
-    ("05_reward", "보상 창"),
-    ("10_run_detail", "기록 상세(구간)"),
-    ("09_history", "기록·통계·최고 기록"),
-    ("06_character", "캐릭터(마이페이지)"),
-    ("11_inventory", "인벤토리"),
+    ("22_tab_bar", "러닝 대기(목표 선택)"),
     ("19_synthesis", "장비 합성"),
-    ("07_quests", "퀘스트·업적"),
     ("21_dungeon", "일일 던전"),
     ("24_dungeon_battle", "던전 전투 연출"),
     ("20_raid", "주간 월드보스"),
@@ -399,8 +393,8 @@ def build():
     note(doc, "※ 실기기 캡처 (갤럭시 S26 · Android 16, 2026-12-03 러닝 기록. 위쪽 상태바와 아래쪽 시스템 버튼 줄은 잘라냈다)")
     screenshot_grid(doc, DEVICE_SCREENS)
     note(doc, DEVICE_NOTE)
-    note(doc, "※ 주요 화면 (자동 테스트로 렌더링한 화면으로, 실기기 캡처에 없는 화면도 포함한다. 테스트 환경에서는 지도 타일을 받지 않아 회색으로 보인다)")
-    screenshot_grid(doc, SCREENS)
+    note(doc, "※ 실기기 캡처에 없는 화면 (자동 테스트로 렌더링한 화면이다. 테스트 환경에서는 지도 타일을 받지 않아 지도가 회색으로 보인다)")
+    screenshot_grid(doc, SCREENS, per_row=3, width_cm=3.3)  # 9장이 한 쪽에 들어가게
     note(doc, "※ 관리자 화면 대신 쓰는 Firebase 콘솔 (가입자 확인·계정 정지, 랭킹 데이터 조회·삭제, 보안 규칙 게시. 작업 방법은 배포 및 운영 매뉴얼 5·6장)")
     wide_shots(doc, CONSOLE_SCREENS)
 
