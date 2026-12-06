@@ -38,6 +38,9 @@ class RecordingCloudSync : CloudSync {
     override fun petsChanged(petIds: List<Long>) { calls += "petsChanged:${petIds.sorted()}" }
     override fun petsDeleted(petUuids: List<String>) { calls += "petsDeleted:${petUuids.size}" }
     override fun eggsDeleted(eggUuids: List<String>) { calls += "eggsDeleted:${eggUuids.size}" }
+    override fun heroDeleted(deleted: com.runquest.app.data.sync.DeletedHero) {
+        calls += "heroDeleted:${deleted.heroUuid}:runs=${deleted.runUuids.size}:items=${deleted.itemUuids.size}:pets=${deleted.petUuids.size}:eggs=${deleted.eggUuids.size}"
+    }
 }
 
 /** nextDouble() 이 항상 [value] 인 Random */

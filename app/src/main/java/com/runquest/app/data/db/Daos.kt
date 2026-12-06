@@ -68,6 +68,19 @@ interface RunDao {
     /** v6 이전 기록(캐릭터 없음)을 [heroId] 로 옮긴다 */
     @Query("UPDATE runs SET heroId = :heroId WHERE heroId IS NULL")
     suspend fun adoptOrphans(heroId: Long)
+
+    @Query("SELECT uuid FROM runs WHERE heroId = :heroId")
+    suspend fun uuidsByHero(heroId: Long): List<String>
+
+    /** 캐릭터 초기화: 그 캐릭터의 러닝·경로·구간을 지운다 */
+    @Query("DELETE FROM run_points WHERE runId IN (SELECT id FROM runs WHERE heroId = :heroId)")
+    suspend fun deletePointsByHero(heroId: Long)
+
+    @Query("DELETE FROM run_splits WHERE runId IN (SELECT id FROM runs WHERE heroId = :heroId)")
+    suspend fun deleteSplitsByHero(heroId: Long)
+
+    @Query("DELETE FROM runs WHERE heroId = :heroId")
+    suspend fun deleteByHero(heroId: Long)
 }
 
 @Dao
@@ -92,6 +105,9 @@ interface HeroDao {
 
     @Query("DELETE FROM heroes")
     suspend fun deleteAll()
+
+    @Query("DELETE FROM heroes WHERE id = :id")
+    suspend fun delete(id: Long)
 }
 
 @Dao
@@ -189,6 +205,12 @@ interface ItemDao {
     /** v6 이전 아이템(캐릭터 없음)을 [heroId] 로 옮긴다 */
     @Query("UPDATE items SET heroId = :heroId WHERE heroId IS NULL")
     suspend fun adoptOrphans(heroId: Long)
+
+    @Query("SELECT uuid FROM items WHERE heroId = :heroId")
+    suspend fun uuidsByHero(heroId: Long): List<String>
+
+    @Query("DELETE FROM items WHERE heroId = :heroId")
+    suspend fun deleteByHero(heroId: Long)
 }
 
 @Dao
@@ -277,6 +299,18 @@ interface PetDao {
 
     @Query("DELETE FROM eggs")
     suspend fun deleteAllEggs()
+
+    @Query("SELECT uuid FROM pets WHERE heroId = :heroId")
+    suspend fun uuidsByHero(heroId: Long): List<String>
+
+    @Query("DELETE FROM pets WHERE heroId = :heroId")
+    suspend fun deleteByHero(heroId: Long)
+
+    @Query("SELECT uuid FROM eggs WHERE heroId = :heroId")
+    suspend fun eggUuidsByHero(heroId: Long): List<String>
+
+    @Query("DELETE FROM eggs WHERE heroId = :heroId")
+    suspend fun deleteEggsByHero(heroId: Long)
 }
 
 @Dao

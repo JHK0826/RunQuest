@@ -28,12 +28,24 @@ interface CloudSync {
     /** 알을 지움 (부화) */
     fun eggsDeleted(eggUuids: List<String>) = Unit
 
+    /** 캐릭터 초기화: 캐릭터와 그 러닝·아이템·펫·알을 클라우드에서도 지우고 랭킹을 다시 계산한다. */
+    fun heroDeleted(deleted: DeletedHero) = Unit
+
     /** 이번 주 랭킹 항목과 공개 프로필(레벨)을 다시 계산해 올린다. */
     fun refreshStats()
 
     /** 개인정보 설정이 바뀜: 설정을 계정에 저장하고 캐릭터(신체 정보)·랭킹에 반영한다. */
     fun privacyChanged()
 }
+
+/** 초기화로 지운 캐릭터와 그 데이터의 uuid (클라우드 문서 id) */
+data class DeletedHero(
+    val heroUuid: String,
+    val runUuids: List<String>,
+    val itemUuids: List<String>,
+    val petUuids: List<String>,
+    val eggUuids: List<String>,
+)
 
 object NoOpCloudSync : CloudSync {
     override fun runSaved(runId: Long) = Unit

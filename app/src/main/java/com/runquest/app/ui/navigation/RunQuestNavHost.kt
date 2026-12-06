@@ -51,6 +51,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.runquest.app.ui.account.AccountScreen
+import com.runquest.app.domain.CharacterClass
 import com.runquest.app.ui.character.CharacterCreationScreen
 import com.runquest.app.ui.character.CharacterScreen
 import com.runquest.app.ui.character.EditLookScreen
@@ -82,7 +83,7 @@ private const val RUN_DETAIL = "history/{runId}"
 private const val ACCOUNT = "account"
 private const val PRIVACY = "privacy"
 private const val HEROES = "heroes"
-private const val HERO_NEW = "heroes/new"
+private const val HERO_NEW = "heroes/new?cls={cls}"
 private const val HERO_LOOK = "heroes/look"
 private const val SYNTHESIS = "inventory/synthesis"
 private const val PET_SYNTHESIS = "inventory/pets/synthesis"
@@ -119,13 +120,14 @@ fun RunQuestNavHost() {
                 )
             }
             composable(HEROES) {
-                HeroSelectScreen(onBack = { navController.popBackStack() }, onCreate = { navController.navigate(HERO_NEW) })
+                HeroSelectScreen(onBack = { navController.popBackStack() }, onCreate = { cls -> navController.navigate("heroes/new?cls=${cls.name}") })
             }
-            composable(HERO_NEW) {
+            composable(HERO_NEW, arguments = listOf(navArgument("cls") { type = NavType.StringType; nullable = true; defaultValue = null })) { entry ->
                 CharacterCreationScreen(
                     first = false,
                     onDone = { navController.popBackStack(Tab.CHARACTER.route, inclusive = false) },
                     onCancel = { navController.popBackStack() },
+                    initialClass = CharacterClass.fromName(entry.arguments?.getString("cls")),
                 )
             }
             composable(HERO_LOOK) { EditLookScreen(onDone = { navController.popBackStack() }) }

@@ -165,6 +165,21 @@ class FirestoreCloudSync(
         }
     }
 
+    override fun heroDeleted(deleted: DeletedHero) = launchFor { uid ->
+        val writes = ArrayList<(WriteBatch) -> Unit>()
+        fun delete(collection: String, ids: List<String>) =
+            ids.forEach { id -> writes += { b -> b.delete(firestore.userCollection(uid, collection).document(id)) } }
+        delete(FirestorePaths.RUNS, deleted.runUuids)
+        delete(FirestorePaths.ITEMS, deleted.itemUuids)
+        delete(FirestorePaths.PETS, deleted.petUuids)
+        delete(FirestorePaths.EGGS, deleted.eggUuids)
+        delete(FirestorePaths.HEROES, listOf(deleted.heroUuid))
+        // 지금 캐릭터가 바뀌었을 수 있다 (지운 캐릭터가 지금 캐릭터였으면 다른 캐릭터로)
+        local.character()?.let { characterUpdate(it) }?.let { update -> writes += { b -> b.set(firestore.user(uid), update, SetOptions.merge()) } }
+        commitChunked(writes)
+        pushStats(uid) // 지운 캐릭터의 거리·전투력·레벨을 랭킹·월드보스에서 뺀다
+    }
+
     override fun refreshStats() = launchFor { uid -> pushStats(uid) }
 
     override fun questCompleted(questId: String, periodKey: String) = launchFor { uid ->

@@ -103,6 +103,12 @@ fun CharacterScreen(
                 Text("  캐릭터 (${s.heroCount})")
             }
         }
+        if (s.duplicateClasses.isNotEmpty()) {
+            SectionCard(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onOpenHeroes)) {
+                Text("⚠️ 같은 직업 캐릭터가 여러 명 있어요 (${s.duplicateClasses.joinToString()})", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                Text("이제 직업마다 1명만 키울 수 있어요. 캐릭터 목록에서 남길 캐릭터를 정하고 나머지는 초기화해 주세요.", style = MaterialTheme.typography.bodySmall)
+            }
+        }
         // 캐릭터 카드
         SectionCard {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {

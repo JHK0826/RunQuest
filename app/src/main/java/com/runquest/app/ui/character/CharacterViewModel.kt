@@ -47,6 +47,8 @@ data class CharacterUiState(
     val bodyConsent: Boolean = true,
     /** 동행 펫 (없으면 null) */
     val companion: Pet? = null,
+    /** 캐릭터가 2명 이상인 직업 (예전 버전에서 만든 같은 직업 캐릭터. 하나만 남기도록 안내) */
+    val duplicateClasses: List<String> = emptyList(),
 ) {
     val name: String get() = hero.name
     val totalXp: Long get() = hero.totalXp
@@ -90,6 +92,7 @@ class CharacterViewModel(
             heroCount = heroes.size,
             bodyConsent = settings?.consent?.bodyInfo ?: true,
             companion = companion,
+            duplicateClasses = heroes.groupBy { it.cls }.filterValues { it.size > 1 }.keys.sortedBy { it.ordinal }.map { it.label },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

@@ -71,13 +71,18 @@ object Rankings {
      * 내 캐릭터들과 러닝으로 올릴 값을 만든다.
      * - 거리: 그 기간에 그 직업 캐릭터로 달린 거리 합계 (전체 보드는 모든 캐릭터 합계)
      * - 전투력·레벨: 그 직업 캐릭터 중 가장 높은 값 (전체 보드는 모든 캐릭터 중)
-     * 캐릭터가 없는 직업의 보드는 건드리지 않는다.
+     * 캐릭터가 없는 직업(초기화로 지운 직업 포함)의 보드는 내 항목을 지운다(값 null). 캐릭터가 하나도 없으면 전체 보드도 지운다.
      */
     fun uploads(heroes: List<RankingHero>, runs: List<RankingRun>, now: Instant, zone: ZoneId): List<RankingUpload> {
-        if (heroes.isEmpty()) return emptyList()
+        val byClass = heroes.groupBy { it.cls }
+        val empty = (if (heroes.isEmpty()) listOf<CharacterClass?>(null) else emptyList()) + CharacterClass.entries.filter { it !in byClass }
+        val removals = empty.flatMap { cls ->
+            RankingKind.entries.map { kind -> RankingUpload(boardKey(kind, cls, now, zone), null, 1, cls?.name) }
+        }
+        if (heroes.isEmpty()) return removals
         val groups: List<Pair<CharacterClass?, List<RankingHero>>> =
-            listOf<Pair<CharacterClass?, List<RankingHero>>>(null to heroes) + heroes.groupBy { it.cls }.map { (c, list) -> c to list }
-        return groups.flatMap { (cls, hs) ->
+            listOf<Pair<CharacterClass?, List<RankingHero>>>(null to heroes) + byClass.map { (c, list) -> c to list }
+        return removals + groups.flatMap { (cls, hs) ->
             val best = hs.maxBy { it.combatPower }
             val topLevel = hs.maxOf { it.level }
             RankingKind.entries.map { kind ->

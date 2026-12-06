@@ -368,15 +368,31 @@ class ScreenshotTest {
         CharacterCreationScreen(first = true, onDone = {})
     }
 
+    /** 두 번째 캐릭터(마법사, 1레벨부터)를 만든 뒤 원래 궁수로 돌아온다 */
+    private fun addSecondHero() = runBlocking {
+        val archer = c.characterRepository.activeHero()!!.id
+        c.characterRepository.createHero("별빛", CharacterClass.MAGE, Appearance(skin = 0, face = 1, hairStyle = 3, hairColor = 5, outfit = 1))
+        c.characterRepository.switchHero(archer)
+    }
+
+    /** 캐릭터 목록: 직업 6칸 (궁수·마법사는 상태, 나머지는 "캐릭터를 만들어주세요!") */
     @Test
+    @Config(qualifiers = "w411dp-h900dp-xxhdpi")
     fun heroSelect() {
-        runBlocking {
-            // 두 번째 캐릭터(마법사, 1레벨부터)를 만든 뒤 원래 궁수로 돌아온다
-            val archer = c.characterRepository.activeHero()!!.id
-            c.characterRepository.createHero("별빛", CharacterClass.MAGE, Appearance(skin = 0, face = 1, hairStyle = 3, hairColor = 5, outfit = 1))
-            c.characterRepository.switchHero(archer)
-        }
+        addSecondHero()
         shotWhenShown("16_hero_select", "별빛") { HeroSelectScreen(onBack = {}, onCreate = {}) }
+    }
+
+    /** 캐릭터 초기화 확인 창 (마법사 '별빛') */
+    @Test
+    fun heroReset() {
+        addSecondHero()
+        setScreen { HeroSelectScreen(onBack = {}, onCreate = {}) }
+        compose.waitUntil(30_000) { compose.onAllNodesWithText("별빛").fetchSemanticsNodes().isNotEmpty() }
+        // 직업 순서(기사·전사·궁수·마법사…)에서 두 번째 초기화 버튼이 마법사
+        compose.onAllNodesWithText("초기화")[1].performClick()
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("캐릭터 초기화") and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty() }
+        captureScreenRoboImage(file("30_hero_reset"))
     }
 
     @Test
