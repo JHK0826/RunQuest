@@ -49,8 +49,14 @@ data class LocalSnapshot(
     val eggs: List<EggRecord> = emptyList(),
 )
 
-/** 동기화에 필요한 로컬 DB 읽기·쓰기 모음 */
-class LocalDataStore(private val db: AppDatabase) {
+/**
+ * 동기화에 필요한 로컬 DB 읽기·쓰기 모음
+ * @param onClearAll [clearAll] 때 DB 밖의 기기 데이터(거점 목록 캐시)도 지운다
+ */
+class LocalDataStore(
+    private val db: AppDatabase,
+    private val onClearAll: suspend () -> Unit = {},
+) {
     private val runDao = db.runDao()
     private val itemDao = db.itemDao()
     private val characterDao = db.characterDao()
@@ -143,9 +149,12 @@ class LocalDataStore(private val db: AppDatabase) {
      * 로그아웃·계정 삭제 시 이 기기의 데이터를 모두 지운다.
      * 거점 방문 기록은 클라우드에 없으므로 내려받기([replaceAll]) 때는 남겨 두고(오늘 받은 거점을 다시 받지 않게), 여기서만 지운다.
      */
-    suspend fun clearAll() = db.withTransaction {
-        clearAllInTransaction()
-        stopVisitDao.deleteAll()
+    suspend fun clearAll() {
+        db.withTransaction {
+            clearAllInTransaction()
+            stopVisitDao.deleteAll()
+        }
+        onClearAll()
     }
 
     private suspend fun clearAllInTransaction() {

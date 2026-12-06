@@ -116,7 +116,10 @@ class RunTrackingService : LifecycleService() {
 
         trackingJob = lifecycleScope.launch {
             launch {
-                container.locationClient.locationUpdates(LOCATION_INTERVAL_MS).collect { manager.onLocation(it) }
+                container.locationClient.locationUpdates(LOCATION_INTERVAL_MS).collect {
+                    manager.onLocation(it)
+                    container.stopRepository.onLocation(it) // 주변 거점 (멀리 벗어나면 다시 불러온다)
+                }
             }
             launch {
                 while (isActive) {
@@ -140,7 +143,7 @@ class RunTrackingService : LifecycleService() {
         }
     }
 
-    /** 1km 구간, 목표 절반·달성, 자동 일시정지·재개, 희귀 이상 아이템을 음성으로 알린다. */
+    /** 1km 구간, 목표 절반·달성, 자동 일시정지·재개, 희귀 이상 아이템, 거점 보상을 음성으로 알린다. */
     private suspend fun announce() {
         var prev = manager.state.value
         // 목표 안내는 러닝마다 지점별로 한 번만 (걸음 검사로 거리가 줄었다가 다시 넘어도 반복하지 않는다)
@@ -169,6 +172,9 @@ class RunTrackingService : LifecycleService() {
                 if (settings.voiceItemDrops && s.drops.size > prev.drops.size) {
                     s.drops.drop(prev.drops.size).filterIsInstance<Drop.NewItem>().filter(VoiceScript::shouldAnnounce)
                         .forEach { voice().speak(VoiceScript.itemDrop(it)) }
+                }
+                if (settings.voiceItemDrops && s.stopVisits.size > prev.stopVisits.size) {
+                    s.stopVisits.drop(prev.stopVisits.size).forEach { voice().speak(VoiceScript.stopVisit(it)) }
                 }
             }
             prev = s

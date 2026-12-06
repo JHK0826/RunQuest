@@ -14,6 +14,7 @@ class RunQuestApplication : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.startSettingsSync()
+        container.startStopsSync()
         container.startRecovery()
         configureMapTiles()
     }

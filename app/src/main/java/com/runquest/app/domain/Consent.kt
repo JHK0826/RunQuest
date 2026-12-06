@@ -19,7 +19,8 @@ enum class ConsentItem(
     LOCATION(
         "위치정보 수집·이용",
         required = true,
-        "러닝 중과 대기 화면에서만 GPS 좌표를 받아 거리·속도·경로 계산과 부정 사용 방지에 씁니다. " +
+        "러닝 중과 대기 화면에서만 GPS 좌표를 받아 거리·속도·경로 계산, 부정 사용 방지, 주변 거점 찾기에 씁니다. " +
+            "주변 거점을 찾을 때 위치 주변 약 2 km 영역을 OpenStreetMap(Overpass API)에 보냅니다(설정 > 개인정보에서 끄기). " +
             "경로는 기기에 저장하고, 로그인한 경우 설정에서 켜 두면 클라우드에도 저장합니다(설정 > 개인정보에서 끄기·지우기). " +
             "경로는 다른 사용자에게 보이지 않습니다.",
     ),
@@ -47,8 +48,8 @@ data class ConsentRecord(
 )
 
 object ConsentPolicy {
-    /** 동의 내용 버전. 처리방침·동의 항목을 바꾸면 올린다. */
-    const val VERSION = 2
+    /** 동의 내용 버전. 처리방침·동의 항목을 바꾸면 올린다. (3: 주변 거점 찾기 — 위치 주변 영역을 Overpass API 로 전송) */
+    const val VERSION = 3
 
     /** 최소 나이(만). 출생 연도 검사에도 쓴다. */
     const val MIN_AGE = 14

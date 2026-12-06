@@ -141,7 +141,7 @@ fun SettingsScreen(
                 )
                 SettingSwitch(
                     title = "아이템 획득 안내",
-                    description = "희귀 등급 이상의 아이템을 얻으면 알려 줍니다.",
+                    description = "희귀 등급 이상의 아이템이나 거점 보상을 받으면 알려 줍니다.",
                     checked = settings.voiceItemDrops,
                     enabled = settings.voiceGuidance,
                     onChange = { v -> viewModel.update { it.copy(voiceItemDrops = v) } },
@@ -203,6 +203,14 @@ fun SettingsScreen(
                         dismissButton = { TextButton(onClick = { confirmWithdraw = false }) { Text("취소") } },
                     )
                 }
+                HorizontalDivider()
+                SettingSwitch(
+                    title = "주변 거점 찾기",
+                    description = "러닝 중·대기 화면에서 내 위치 주변 약 2 km의 공원·조형물·도서관 등을 OpenStreetMap(Overpass API)에서 불러옵니다. " +
+                        "이때 위치 주변 영역이 전송됩니다. 끄면 거점 보상을 받을 수 없고, 기기에 저장된 거점 목록을 지웁니다.",
+                    checked = settings.findStops,
+                    onChange = { v -> viewModel.update { it.copy(findStops = v) } },
+                )
                 HorizontalDivider()
                 if (!cloud) Note("로컬 전용 모드이거나 로그인하지 않아 클라우드에 아무것도 올리지 않습니다.")
                 SettingSwitch(

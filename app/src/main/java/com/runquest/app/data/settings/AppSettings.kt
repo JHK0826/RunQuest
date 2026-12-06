@@ -30,6 +30,8 @@ data class Settings(
     val uploadRoutes: Boolean = true,
     val uploadBodyInfo: Boolean = true,
     val joinLeaderboard: Boolean = true,
+    /** 주변 거점(실제 장소)을 OpenStreetMap 에서 불러와 거점 보상을 받는다. 기기 설정이라 클라우드에 올리지 않는다. */
+    val findStops: Boolean = true,
     /** 시작할 때 받은 동의 기록 (기기마다 받는다) */
     val consent: ConsentRecord = ConsentRecord(),
 ) {
@@ -53,6 +55,7 @@ class AppSettings(context: Context) {
             .putBoolean(UPLOAD_ROUTES, next.uploadRoutes)
             .putBoolean(UPLOAD_BODY, next.uploadBodyInfo)
             .putBoolean(LEADERBOARD, next.joinLeaderboard)
+            .putBoolean(FIND_STOPS, next.findStops)
             .putInt(CONSENT_VERSION, next.consent.version)
             .putLong(CONSENT_AT, next.consent.agreedAt)
             .putBoolean(CONSENT_BODY, next.consent.bodyInfo)
@@ -70,6 +73,7 @@ class AppSettings(context: Context) {
         uploadRoutes = prefs.getBoolean(UPLOAD_ROUTES, true),
         uploadBodyInfo = prefs.getBoolean(UPLOAD_BODY, true),
         joinLeaderboard = prefs.getBoolean(LEADERBOARD, true),
+        findStops = prefs.getBoolean(FIND_STOPS, true),
         consent = ConsentRecord(
             version = prefs.getInt(CONSENT_VERSION, 0),
             agreedAt = prefs.getLong(CONSENT_AT, 0),
@@ -87,6 +91,7 @@ class AppSettings(context: Context) {
         const val UPLOAD_ROUTES = "upload_routes"
         const val UPLOAD_BODY = "upload_body_info"
         const val LEADERBOARD = "join_leaderboard"
+        const val FIND_STOPS = "find_stops"
         const val CONSENT_VERSION = "consent_version"
         const val CONSENT_AT = "consent_at"
         const val CONSENT_BODY = "consent_body_info"
