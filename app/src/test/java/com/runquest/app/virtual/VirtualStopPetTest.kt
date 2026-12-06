@@ -86,7 +86,10 @@ class VirtualStopPetTest {
     }
 
     @After
-    fun restoreZone() = TimeZone.setDefault(originalZone)
+    fun restoreZone() {
+        TimeZone.setDefault(originalZone)
+        c.close()
+    }
 
     private fun show(content: @Composable () -> Unit) {
         compose.setContent {

@@ -174,10 +174,18 @@ class FirestoreCloudSync(
         delete(FirestorePaths.PETS, deleted.petUuids)
         delete(FirestorePaths.EGGS, deleted.eggUuids)
         delete(FirestorePaths.HEROES, listOf(deleted.heroUuid))
+        // 랭킹: 그 직업 캐릭터가 더 없으면 그 직업 보드의 내 항목을 한 번 지운다 (마지막 캐릭터였으면 전체 보드도).
+        // 평소 랭킹 계산은 키우는 직업 보드만 올리므로 여기서 지우지 않으면 없는 캐릭터가 랭킹에 남는다.
+        val remaining = local.heroes().map { it.cls }
+        com.runquest.app.domain.CharacterClass.fromName(deleted.characterClass)?.let { cls ->
+            Rankings.clearedBoardKeys(cls, remaining, Instant.now(), zone()).forEach { key ->
+                writes += { b -> b.delete(firestore.rankingEntries(key).document(uid)) }
+            }
+        }
         // 지금 캐릭터가 바뀌었을 수 있다 (지운 캐릭터가 지금 캐릭터였으면 다른 캐릭터로)
         local.character()?.let { characterUpdate(it) }?.let { update -> writes += { b -> b.set(firestore.user(uid), update, SetOptions.merge()) } }
         commitChunked(writes)
-        pushStats(uid) // 지운 캐릭터의 거리·전투력·레벨을 랭킹·월드보스에서 뺀다
+        pushStats(uid) // 남은 캐릭터로 전체 보드·월드보스를 다시 계산한다
     }
 
     override fun refreshStats() = launchFor { uid -> pushStats(uid) }

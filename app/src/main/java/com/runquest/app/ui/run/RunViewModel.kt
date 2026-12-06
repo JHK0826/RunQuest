@@ -139,6 +139,11 @@ class RunViewModel(
         }
     }
 
+    /** 거점 안내의 "다시 시도": 기다리지 않고 지금 위치에서 다시 불러온다 */
+    fun retryStops() {
+        stopRepository?.retryNow()
+    }
+
     fun stopPreview() {
         previewJob?.cancel()
         previewJob = null

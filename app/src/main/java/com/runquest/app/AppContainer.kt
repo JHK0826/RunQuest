@@ -37,6 +37,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -58,7 +59,8 @@ class AppContainer(context: Context) {
     /** 앱 수명 동안 살아 있는 백그라운드 작업용 (클라우드 반영 등) */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    val database: AppDatabase by lazy { AppDatabase.create(appContext) }
+    private val databaseLazy = lazy { AppDatabase.create(appContext) }
+    val database: AppDatabase by databaseLazy
     val locationClient: LocationClient by lazy { LocationClient(appContext) }
     val stepCounter: StepCounterClient by lazy { StepCounterClient(appContext) }
     val appSettings: AppSettings by lazy { AppSettings(appContext) }
@@ -153,4 +155,14 @@ class AppContainer(context: Context) {
         recoveryJob?.join()
     }
     val trackingController: TrackingController by lazy { TrackingController(appContext, trackingManager) }
+
+    /**
+     * 백그라운드 작업을 멈추고 DB 를 닫는다. 앱에서는 프로세스와 수명이 같아 부르지 않는다.
+     * 테스트는 매번 새 앱(컨테이너)을 만들므로, 끝날 때 불러 이전 테스트의 작업·DB 연결이
+     * 공용 작업 스레드를 붙잡아 다음 테스트의 DB 읽기가 멈추는 일을 막는다.
+     */
+    fun close() {
+        appScope.cancel()
+        if (databaseLazy.isInitialized()) database.close()
+    }
 }

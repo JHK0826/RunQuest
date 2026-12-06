@@ -228,7 +228,11 @@ class ScreenshotTest {
     }
 
     @After
-    fun restoreZone() = TimeZone.setDefault(originalZone)
+    fun restoreZone() {
+        TimeZone.setDefault(originalZone)
+        // 이번 테스트의 백그라운드 작업·DB 연결을 정리한다 (남으면 다음 테스트의 DB 읽기가 멈출 수 있음)
+        c.close()
+    }
 
     @Test
     fun login() = shot("01_login") { LoginScreen(busy = false, error = null, onSignIn = {}) }

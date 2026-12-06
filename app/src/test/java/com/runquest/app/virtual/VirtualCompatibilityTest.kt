@@ -30,6 +30,7 @@ import com.runquest.app.ui.navigation.RunQuestNavHost
 import com.runquest.app.ui.run.runtimePermissions
 import com.runquest.app.ui.theme.RunQuestTheme
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -62,6 +63,10 @@ class VirtualCompatibilityTest {
         app.container.characterRepository.createHero("가상러너", CharacterClass.MAGE, Appearance())
         Unit
     }
+
+    /** 이번 테스트의 백그라운드 작업·DB 연결을 정리한다 (남으면 다음 테스트의 DB 읽기가 멈출 수 있음) */
+    @After
+    fun closeContainer() = app.container.close()
 
     @Test
     fun `C-02·C-03 여러 Android 버전 - 하단 8개 탭 화면이 모두 열린다`() {

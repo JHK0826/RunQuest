@@ -61,6 +61,19 @@ object Rankings {
     fun allBoardKeys(now: Instant, zone: ZoneId): List<String> =
         RankingKind.entries.flatMap { kind -> (listOf<CharacterClass?>(null) + CharacterClass.entries).map { boardKey(kind, it, now, zone) } }.distinct()
 
+    /**
+     * 캐릭터 초기화 뒤 내 항목을 한 번 지울 보드 키 (지금 기간).
+     * 지운 직업의 캐릭터가 더 없으면 그 직업 보드 5종, 캐릭터가 하나도 남지 않으면 전체 보드 5종도.
+     * 평소 랭킹 계산([uploads])은 키우는 직업 보드만 올리므로, 초기화한 직업의 항목은 여기서 지운다.
+     */
+    fun clearedBoardKeys(deleted: CharacterClass, remaining: Collection<CharacterClass>, now: Instant, zone: ZoneId): List<String> {
+        val targets = buildList<CharacterClass?> {
+            if (deleted !in remaining) add(deleted)
+            if (remaining.isEmpty()) add(null)
+        }
+        return targets.flatMap { cls -> RankingKind.entries.map { boardKey(it, cls, now, zone) } }.distinct()
+    }
+
     private fun periodStart(kind: RankingKind, now: Instant, zone: ZoneId): Instant = when (kind) {
         RankingKind.DAILY_DISTANCE -> QuestEngine.periodStart(QuestPeriod.DAILY, now, zone)
         RankingKind.WEEKLY_DISTANCE -> QuestEngine.periodStart(QuestPeriod.WEEKLY, now, zone)
@@ -71,18 +84,13 @@ object Rankings {
      * 내 캐릭터들과 러닝으로 올릴 값을 만든다.
      * - 거리: 그 기간에 그 직업 캐릭터로 달린 거리 합계 (전체 보드는 모든 캐릭터 합계)
      * - 전투력·레벨: 그 직업 캐릭터 중 가장 높은 값 (전체 보드는 모든 캐릭터 중)
-     * 캐릭터가 없는 직업(초기화로 지운 직업 포함)의 보드는 내 항목을 지운다(값 null). 캐릭터가 하나도 없으면 전체 보드도 지운다.
+     * 캐릭터가 없는 직업의 보드는 건드리지 않는다.
      */
     fun uploads(heroes: List<RankingHero>, runs: List<RankingRun>, now: Instant, zone: ZoneId): List<RankingUpload> {
-        val byClass = heroes.groupBy { it.cls }
-        val empty = (if (heroes.isEmpty()) listOf<CharacterClass?>(null) else emptyList()) + CharacterClass.entries.filter { it !in byClass }
-        val removals = empty.flatMap { cls ->
-            RankingKind.entries.map { kind -> RankingUpload(boardKey(kind, cls, now, zone), null, 1, cls?.name) }
-        }
-        if (heroes.isEmpty()) return removals
+        if (heroes.isEmpty()) return emptyList()
         val groups: List<Pair<CharacterClass?, List<RankingHero>>> =
-            listOf<Pair<CharacterClass?, List<RankingHero>>>(null to heroes) + byClass.map { (c, list) -> c to list }
-        return removals + groups.flatMap { (cls, hs) ->
+            listOf<Pair<CharacterClass?, List<RankingHero>>>(null to heroes) + heroes.groupBy { it.cls }.map { (c, list) -> c to list }
+        return groups.flatMap { (cls, hs) ->
             val best = hs.maxBy { it.combatPower }
             val topLevel = hs.maxOf { it.level }
             RankingKind.entries.map { kind ->

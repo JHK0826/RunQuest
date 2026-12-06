@@ -78,6 +78,7 @@ class VirtualSystemTest {
     @After
     fun release() {
         releaseLineBreaks()
+        c.close()
     }
 
     private fun show(content: @Composable () -> Unit) {

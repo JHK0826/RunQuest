@@ -39,6 +39,7 @@ import com.runquest.app.ui.inventory.InventoryScreen
 import com.runquest.app.ui.inventory.SynthesisScreen
 import com.runquest.app.ui.theme.RunQuestTheme
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -69,6 +70,10 @@ class VirtualItemUiTest {
         heroId = c.characterRepository.createHero("가상러너", CharacterClass.KNIGHT, Appearance())!!
         setWallet(gold = 50_000, stones = 3)
     }
+
+    /** 이번 테스트의 백그라운드 작업·DB 연결을 정리한다 (남으면 다음 테스트의 DB 읽기가 멈출 수 있음) */
+    @After
+    fun closeContainer() = c.close()
 
     private suspend fun setWallet(gold: Long, stones: Int) {
         c.database.heroDao().update(c.database.heroDao().get(heroId)!!.copy(gold = gold, stones = stones))

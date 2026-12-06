@@ -25,6 +25,8 @@ data class NearbyStops(
     /** 오늘 이미 보상을 받은 거점 ID (자정에 초기화) */
     val visitedToday: Set<String> = emptySet(),
     val status: Status = Status.IDLE,
+    /** 마지막 불러오기가 실패한 이유 (화면에 보여 줌). 성공하면 null */
+    val error: String? = null,
 ) {
     enum class Status {
         /** 설정에서 "주변 거점 찾기"를 껐다 */
@@ -61,14 +63,16 @@ class StopRepository(
 ) {
     private val enabled = MutableStateFlow(true)
     private val loaded = MutableStateFlow<StopCache.Entry?>(null)
-    private val status = MutableStateFlow(NearbyStops.Status.IDLE)
+    /** 불러오기 상태와 실패 이유 (함께 바뀌도록 한 값으로 둔다) */
+    private val load = MutableStateFlow(Load(NearbyStops.Status.IDLE))
     private val today = MutableStateFlow(dayKey())
     private val mutex = Mutex()
     private var cacheRead = false
     private var lastAttemptAt: Long? = null
     private var failures = 0
+    private var lastPosition: LatLng? = null
 
-    val state: StateFlow<NearbyStops> = combine(enabled, loaded, status, visitDao.observeAll(), today) { on, entry, st, visits, day ->
+    val state: StateFlow<NearbyStops> = combine(enabled, loaded, load, visitDao.observeAll(), today) { on, entry, (st, err), visits, day ->
         if (!on) {
             NearbyStops(status = NearbyStops.Status.OFF)
         } else {
@@ -76,6 +80,7 @@ class StopRepository(
                 stops = entry?.stops.orEmpty(),
                 visitedToday = visits.filter { it.dayKey == day }.mapTo(HashSet()) { it.stopId },
                 status = st,
+                error = err,
             )
         }
     }.stateIn(scope, SharingStarted.Eagerly, NearbyStops())
@@ -90,11 +95,26 @@ class StopRepository(
     /** 저장된 거점 목록을 지운다 (설정을 끄거나 로그아웃할 때) */
     suspend fun clear() = mutex.withLock {
         loaded.value = null
-        cache.clear()
         cacheRead = true
         lastAttemptAt = null
         failures = 0
-        status.value = NearbyStops.Status.IDLE
+        load.value = Load(NearbyStops.Status.IDLE)
+        cache.clear()
+    }
+
+    /**
+     * "다시 시도": 기다리는 시간을 무시하고 마지막 위치에서 바로 다시 불러온다.
+     * 저장된 목록이 있어도 실패한 뒤라면 새로 받는다. 위치를 아직 받지 못했으면 아무것도 하지 않는다.
+     */
+    fun retryNow() {
+        val p = lastPosition ?: return
+        scope.launch {
+            mutex.withLock {
+                lastAttemptAt = null
+                failures = 0
+            }
+            update(p, force = true)
+        }
     }
 
     /** 러닝 중·대기 화면에서 위치가 들어올 때마다 부른다. 불러오기는 백그라운드에서 한다. */
@@ -103,32 +123,36 @@ class StopRepository(
         scope.launch { update(sample.latLng) }
     }
 
-    /** [p] 기준으로 필요하면 다시 불러온다. 이미 불러오는 중이면 아무것도 하지 않는다. */
-    suspend fun update(p: LatLng) {
+    /** [p] 기준으로 필요하면([force] 면 항상) 다시 불러온다. 이미 불러오는 중이면 아무것도 하지 않는다. */
+    suspend fun update(p: LatLng, force: Boolean = false) {
         today.value = dayKey()
+        lastPosition = p
         if (!enabled.value || !mutex.tryLock()) return
         try {
             if (!cacheRead) {
                 cacheRead = true
                 cache.read()?.let {
                     loaded.value = it
-                    status.value = NearbyStops.Status.READY
+                    load.value = Load(NearbyStops.Status.READY)
                 }
             }
             val entry = loaded.value
             val now = clock()
-            if (entry != null && !needsRefresh(entry, p, now)) return
+            if (entry != null && !force && !needsRefresh(entry, p, now)) return
             val last = lastAttemptAt
             if (last != null && now - last in 0 until retryDelay()) return
             lastAttemptAt = now
-            status.value = NearbyStops.Status.LOADING
+            load.value = load.value.copy(status = NearbyStops.Status.LOADING)
             val stops = try {
                 source.fetch(p, StopConfig.FETCH_RADIUS_METERS)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 failures++
-                status.value = if (entry != null) NearbyStops.Status.READY else NearbyStops.Status.ERROR
+                load.value = Load(
+                    status = if (entry != null) NearbyStops.Status.READY else NearbyStops.Status.ERROR,
+                    error = OverpassClient.classify(e).reason,
+                )
                 return
             }
             failures = 0
@@ -136,7 +160,7 @@ class StopRepository(
             val fresh = StopCache.Entry(p, now, stops.take(StopConfig.MAX_STOPS))
             runCatching { cache.write(fresh) }
             loaded.value = fresh
-            status.value = NearbyStops.Status.READY
+            load.value = Load(NearbyStops.Status.READY)
         } finally {
             mutex.unlock()
         }
@@ -152,6 +176,8 @@ class StopRepository(
         (RETRY_INTERVAL_MILLIS shl (failures - 1).coerceIn(0, 10)).coerceAtMost(MAX_RETRY_INTERVAL_MILLIS)
 
     private fun dayKey(): String = StopDay.key(Instant.ofEpochMilli(clock()), zone())
+
+    private data class Load(val status: NearbyStops.Status, val error: String? = null)
 
     companion object {
         /** 이보다 부정확한 위치로는 불러오지 않는다 */

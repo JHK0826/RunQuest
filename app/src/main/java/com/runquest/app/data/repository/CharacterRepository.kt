@@ -115,6 +115,7 @@ class CharacterRepository(private val db: AppDatabase, private val cloudSync: Cl
             val petDao = db.petDao()
             val info = DeletedHero(
                 heroUuid = hero.uuid,
+                characterClass = hero.characterClass,
                 runUuids = runDao.uuidsByHero(id),
                 itemUuids = itemDao.uuidsByHero(id),
                 petUuids = petDao.uuidsByHero(id),
