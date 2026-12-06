@@ -13,7 +13,8 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
-    // 개인 데이터: 본인만 읽고 쓴다 (캐릭터, 러닝, 아이템, 퀘스트, 업적, 친구 목록)
+    // 개인 데이터: 본인만 읽고 쓴다 (캐릭터, 러닝, 아이템, 펫, 알, 퀘스트, 업적, 친구 목록)
+    // 거점 방문 기록·주변 거점 목록은 기기에만 두고 올리지 않는다
     match /users/{uid} {
       allow read, write: if isOwner(uid);
 
