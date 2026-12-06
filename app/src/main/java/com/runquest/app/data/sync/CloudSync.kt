@@ -19,12 +19,33 @@ interface CloudSync {
     /** 퀘스트 완료 기록이 생김 (러닝 밖에서: 월드보스 보상 받기) */
     fun questCompleted(questId: String, periodKey: String) = Unit
 
+    /** 펫이 바뀜 (동행·강화·합성). 펫과 가진 캐릭터(강화 골드)를 올린다. 러닝 저장 때의 알 적립·부화는 [runSaved] 가 올린다. */
+    fun petsChanged(petIds: List<Long>) = Unit
+
+    /** 펫을 지움 (합성 재료) */
+    fun petsDeleted(petUuids: List<String>) = Unit
+
+    /** 알을 지움 (부화) */
+    fun eggsDeleted(eggUuids: List<String>) = Unit
+
+    /** 캐릭터 초기화: 캐릭터와 그 러닝·아이템·펫·알을 클라우드에서도 지우고 랭킹을 다시 계산한다. */
+    fun heroDeleted(deleted: DeletedHero) = Unit
+
     /** 이번 주 랭킹 항목과 공개 프로필(레벨)을 다시 계산해 올린다. */
     fun refreshStats()
 
     /** 개인정보 설정이 바뀜: 설정을 계정에 저장하고 캐릭터(신체 정보)·랭킹에 반영한다. */
     fun privacyChanged()
 }
+
+/** 초기화로 지운 캐릭터와 그 데이터의 uuid (클라우드 문서 id) */
+data class DeletedHero(
+    val heroUuid: String,
+    val runUuids: List<String>,
+    val itemUuids: List<String>,
+    val petUuids: List<String>,
+    val eggUuids: List<String>,
+)
 
 object NoOpCloudSync : CloudSync {
     override fun runSaved(runId: Long) = Unit

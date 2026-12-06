@@ -61,6 +61,17 @@ class HeroViewModel(
         }
     }
 
+    /** 캐릭터 초기화: 캐릭터와 그 데이터를 모두 지운다 (러닝 중에는 안 됨) */
+    fun deleteHero(id: Long, onDone: (Boolean) -> Unit = {}) {
+        if (runInProgress.value || _busy.value) return
+        _busy.value = true
+        viewModelScope.launch {
+            val ok = characterRepository.deleteHero(id)
+            _busy.value = false
+            onDone(ok)
+        }
+    }
+
     fun switchTo(id: Long) {
         if (runInProgress.value) return
         viewModelScope.launch { characterRepository.switchHero(id) }

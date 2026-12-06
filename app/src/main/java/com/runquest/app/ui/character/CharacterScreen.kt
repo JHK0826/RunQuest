@@ -56,6 +56,11 @@ import com.runquest.app.ui.components.HeroSprite
 import com.runquest.app.ui.components.EmptySlotIcon
 import com.runquest.app.ui.components.GoldIcon
 import com.runquest.app.ui.components.ItemIcon
+import com.runquest.app.ui.components.PetIcon
+import com.runquest.app.domain.Pet
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import com.runquest.app.ui.components.ProfileDialog
 import com.runquest.app.ui.components.color
 import com.runquest.app.ui.components.SectionCard
@@ -74,6 +79,8 @@ import java.util.Locale
 @Composable
 fun CharacterScreen(
     onOpenInventory: () -> Unit = {},
+    /** 동행 펫 카드: 인벤토리의 펫 칸으로 간다 */
+    onOpenPets: () -> Unit = {},
     onOpenHeroes: () -> Unit = {},
     onEditLook: () -> Unit = {},
     viewModel: CharacterViewModel = viewModel(factory = AppViewModelFactory.instance),
@@ -94,6 +101,12 @@ fun CharacterScreen(
             TextButton(onClick = onOpenHeroes) {
                 Icon(Icons.Default.People, null, Modifier.size(20.dp))
                 Text("  캐릭터 (${s.heroCount})")
+            }
+        }
+        if (s.duplicateClasses.isNotEmpty()) {
+            SectionCard(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onOpenHeroes)) {
+                Text("⚠️ 같은 직업 캐릭터가 여러 명 있어요 (${s.duplicateClasses.joinToString()})", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                Text("이제 직업마다 1명만 키울 수 있어요. 캐릭터 목록에서 남길 캐릭터를 정하고 나머지는 초기화해 주세요.", style = MaterialTheme.typography.bodySmall)
             }
         }
         // 캐릭터 카드
@@ -125,6 +138,7 @@ fun CharacterScreen(
         StatusCard(s)
         DetailCard(s)
         EquipmentCard(s, onOpenInventory)
+        CompanionCard(s.companion, onOpenPets)
         BodyCard(s.profile, s.bodyConsent, onEdit = { editingProfile = true }, onConsent = { viewModel.consentBodyInfo(); editingProfile = true })
 
         // 개인 기록
@@ -248,10 +262,10 @@ private fun StatusCard(s: CharacterUiState) {
                 cls.secondary -> "부 스탯"
                 else -> null
             }
-            StatBar(type.label, s.stats[type], s.equipmentBonus[type], max, role)
+            StatBar(type.label, s.stats[type], s.equipmentBonus[type], s.petBonus[type], max, role)
         }
         Text(
-            "막대: 기본 능력치(보라) + 장비 보너스(초록). 레벨마다 주 스탯 +3, 부 스탯 +1, 지구력 +1.",
+            "막대: 기본 능력치(보라) + 장비 보너스(초록) + 동행 펫 보너스(금색). 레벨마다 주 스탯 +3, 부 스탯 +1, 지구력 +1.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -292,8 +306,9 @@ private fun DetailCard(s: CharacterUiState) {
 
 private fun percent(v: Double) = String.format(Locale.US, "%.1f%%", v * 100)
 
+/** 능력치 막대: 기본(보라) + 장비(초록) + 동행 펫(금색) */
 @Composable
-private fun StatBar(label: String, base: Int, bonus: Int, max: Int, role: String?) {
+private fun StatBar(label: String, base: Int, equipment: Int, pet: Int, max: Int, role: String?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.width(96.dp)) {
             Text(label, fontWeight = if (role != null) FontWeight.Bold else FontWeight.Medium)
@@ -304,16 +319,67 @@ private fun StatBar(label: String, base: Int, bonus: Int, max: Int, role: String
         ) {
             Row(Modifier.fillMaxSize()) {
                 val baseFrac = (base.toFloat() / max).coerceIn(0f, 1f)
-                val bonusFrac = (bonus.toFloat() / max).coerceIn(0f, 1f - baseFrac)
+                val equipFrac = (equipment.toFloat() / max).coerceIn(0f, 1f - baseFrac)
+                val petFrac = (pet.toFloat() / max).coerceIn(0f, 1f - baseFrac - equipFrac)
                 if (baseFrac > 0f) Box(Modifier.fillMaxHeight().weight(baseFrac).background(MaterialTheme.colorScheme.primary))
-                if (bonusFrac > 0f) Box(Modifier.fillMaxHeight().weight(bonusFrac).background(XpGreen))
-                val rest = 1f - baseFrac - bonusFrac
+                if (equipFrac > 0f) Box(Modifier.fillMaxHeight().weight(equipFrac).background(XpGreen))
+                if (petFrac > 0f) Box(Modifier.fillMaxHeight().weight(petFrac).background(Gold))
+                val rest = 1f - baseFrac - equipFrac - petFrac
                 if (rest > 0f) Spacer(Modifier.weight(rest))
             }
         }
-        Column(Modifier.width(64.dp).padding(start = 8.dp)) {
-            Text("${base + bonus}", fontWeight = FontWeight.Bold)
-            if (bonus > 0) Text("(+$bonus)", style = MaterialTheme.typography.labelSmall, color = XpGreen)
+        Column(Modifier.width(72.dp).padding(start = 8.dp)) {
+            Text("${base + equipment + pet}", fontWeight = FontWeight.Bold)
+            if (equipment > 0 || pet > 0) {
+                Text(
+                    buildAnnotatedString {
+                        append("(")
+                        if (equipment > 0) withStyle(SpanStyle(color = XpGreen)) { append("+$equipment") }
+                        if (equipment > 0 && pet > 0) append(" ")
+                        if (pet > 0) withStyle(SpanStyle(color = Gold)) { append("+$pet") }
+                        append(")")
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** 동행 펫: 누르면 인벤토리의 펫 칸으로 간다 */
+@Composable
+private fun CompanionCard(companion: Pet?, onOpenPets: () -> Unit) {
+    SectionCard(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onOpenPets)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("동행 펫", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("펫 ›", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+        }
+        if (companion == null) {
+            Text(
+                "동행 중인 펫이 없어요. 러닝 중 거점(📍)에서 얻은 알을 달려서 부화시키고, 인벤토리 > 펫에서 동행시켜 보세요.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PetIcon(companion, 56.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(companion.displayName, fontWeight = FontWeight.Bold, color = companion.rarity.color)
+                    Text(
+                        "Lv.${companion.level} · 주 능력치 ${companion.species.mainLabel}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        companion.stats.nonZero().joinToString(" · ") { (label, v) -> "$label +$v" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Gold,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
         }
     }
 }

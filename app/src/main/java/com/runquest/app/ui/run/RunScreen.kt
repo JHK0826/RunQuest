@@ -50,6 +50,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,8 +71,15 @@ import kotlinx.coroutines.delay
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import com.runquest.app.data.places.NearbyStops
 import com.runquest.app.domain.CalorieCalculator
 import com.runquest.app.domain.Drop
+import com.runquest.app.domain.StopKind
+import com.runquest.app.domain.StopPoint
+import com.runquest.app.domain.StopVisit
+import androidx.compose.ui.text.style.TextOverflow
 import com.runquest.app.domain.ExperienceCalculator
 import com.runquest.app.domain.Formatters
 import com.runquest.app.domain.RunGoal
@@ -82,6 +91,8 @@ import com.runquest.app.ui.components.PixelSprites
 import com.runquest.app.ui.components.ProfileDialog
 import com.runquest.app.ui.components.RarityIcon
 import com.runquest.app.ui.components.RunningHero
+import com.runquest.app.ui.components.RunningPet
+import com.runquest.app.ui.components.PetSprite
 import com.runquest.app.ui.components.color
 import com.runquest.app.ui.components.MapCamera
 import com.runquest.app.ui.components.RouteMap
@@ -94,13 +105,16 @@ import com.runquest.app.ui.theme.OnDarkOverlay
 import com.runquest.app.ui.theme.Gold
 import java.util.Locale
 
-private val requiredPermissions: Array<String> = buildList {
+/** 러닝을 시작할 때 요청하는 실행 중 권한 (Android 버전마다 다름) */
+internal fun runtimePermissions(sdk: Int = Build.VERSION.SDK_INT): List<String> = buildList {
     add(Manifest.permission.ACCESS_FINE_LOCATION)
     add(Manifest.permission.ACCESS_COARSE_LOCATION)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
+    if (sdk >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
     // 선택 권한: 걸음 수 검사·케이던스 (거부해도 러닝 가능)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) add(Manifest.permission.ACTIVITY_RECOGNITION)
-}.toTypedArray()
+    if (sdk >= Build.VERSION_CODES.Q) add(Manifest.permission.ACTIVITY_RECOGNITION)
+}
+
+private val requiredPermissions: Array<String> = runtimePermissions().toTypedArray()
 
 private fun Context.hasFineLocation() =
     ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -118,6 +132,9 @@ fun RunScreen(viewModel: RunViewModel = viewModel(factory = AppViewModelFactory.
     var askProfile by remember { mutableStateOf(false) }
     // 지도를 끌어 둘러보면 따라가기를 끄고, 내 위치 버튼으로 다시 켠다
     var followMap by rememberSaveable { mutableStateOf(true) }
+    // 지도에서 누른 거점 (잠깐 이름을 보여 준다)과 거점 안내 창
+    var selectedStop by remember { mutableStateOf<StopPoint?>(null) }
+    var explainStops by remember { mutableStateOf(false) }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         askedOnce = true
@@ -143,23 +160,41 @@ fun RunScreen(viewModel: RunViewModel = viewModel(factory = AppViewModelFactory.
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
+            val stopsOn = state.stops.status != NearbyStops.Status.OFF
             RouteMap(
                 segments = tracking.segments,
                 currentLocation = currentLocation,
                 modifier = Modifier.fillMaxSize(),
                 camera = if (followMap) MapCamera.FOLLOW else MapCamera.FREE,
                 onUserPan = { followMap = false },
+                stops = if (stopsOn) state.stops.stops else emptyList(),
+                visitedStops = state.stops.visitedToday + tracking.stopVisits.map { it.stopId },
+                onStopClick = { selectedStop = it },
             )
-            // 내 캐릭터: 달리는 동안 걸음 속도에 맞춰 달리고, 대기·일시정지 중에는 서 있다
-            state.look?.let { look ->
-                RunningHero(
-                    look = look,
-                    running = tracking.status == TrackingStatus.RUNNING,
-                    size = 72.dp,
-                    stepsPerMinute = tracking.cadenceSpm,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 4.dp),
-                    contentDescription = "내 캐릭터",
-                )
+            // 내 캐릭터와 동행 펫: 달리는 동안 걸음 속도에 맞춰 달리고(펫은 깡충), 대기·일시정지 중에는 서 있다
+            Row(
+                Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                val running = tracking.status == TrackingStatus.RUNNING
+                state.look?.let { look ->
+                    RunningHero(
+                        look = look,
+                        running = running,
+                        size = 72.dp,
+                        stepsPerMinute = tracking.cadenceSpm,
+                        contentDescription = "내 캐릭터",
+                    )
+                }
+                state.companion?.let { pet ->
+                    RunningPet(
+                        species = pet.species,
+                        running = running,
+                        size = 54.dp,
+                        stepsPerMinute = tracking.cadenceSpm,
+                        contentDescription = "동행 펫 ${pet.species.label}",
+                    )
+                }
             }
             if (!followMap) {
                 SmallFloatingActionButton(
@@ -174,7 +209,29 @@ fun RunScreen(viewModel: RunViewModel = viewModel(factory = AppViewModelFactory.
                 weak = tracking.weakSignal || currentLocation == null,
                 modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
             )
-            DropBanner(tracking.drops, Modifier.align(Alignment.TopCenter).padding(top = 52.dp))
+            if (stopsOn) {
+                StopsChip(
+                    stops = state.stops,
+                    visitedThisRun = tracking.stopVisits.count { it.stopId !in state.stops.visitedToday },
+                    onClick = { explainStops = true },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+                )
+            }
+            Column(
+                Modifier.align(Alignment.TopCenter).padding(top = 52.dp, start = 12.dp, end = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                StopBanner(tracking.stopVisits)
+                DropBanner(tracking.nonStopDrops)
+                selectedStop?.let { stop ->
+                    StopInfo(
+                        stop = stop,
+                        visited = stop.id in state.stops.visitedToday || tracking.stopVisits.any { it.stopId == stop.id },
+                        onDismiss = { selectedStop = null },
+                    )
+                }
+            }
         }
 
         Column(
@@ -229,6 +286,8 @@ fun RunScreen(viewModel: RunViewModel = viewModel(factory = AppViewModelFactory.
     }
 
     result?.let { RewardDialog(it, onDismiss = viewModel::dismissResult) }
+
+    if (explainStops) StopsHelpDialog(state.stops, onDismiss = { explainStops = false })
 
     message?.let {
         AlertDialog(
@@ -358,6 +417,15 @@ private fun LiveStats(state: RunUiState) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        state.nextHatch?.let { (rarity, meters) ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                PixelImage(PixelSprites.egg(rarity), contentDescription = null, size = 18.dp)
+                Text(
+                    if (meters <= 0.0) " 알 ${state.eggCount}개 · 종료하면 부화해요! 🐣" else " 알 ${state.eggCount}개 · 다음 부화까지 ${Formatters.km(meters)} km",
+                    fontWeight = FontWeight.Medium,
+                )
+            }
         }
         if (t.flaggedDistanceMeters > 0 || t.rejectedPoints > 0 || t.noStepFlaggedMeters > 0) {
             HorizontalDivider()
@@ -511,7 +579,8 @@ private fun RewardDialog(result: RunResult, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text(if (outcome.leveledUp) "🎉 레벨 업! Lv.${outcome.levelBefore} → Lv.${outcome.levelAfter}" else "⚔️ 모험 완료!") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // 거점·부화·퀘스트가 한꺼번에 나오면 작은 화면에서 넘치므로 스크롤
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("${Formatters.km(xp.distanceMeters)} km · 페이스 ${Formatters.pace(xp.paceSecPerKm)}")
                 result.goal?.let { goal ->
                     if (result.goalReached) {
@@ -525,8 +594,10 @@ private fun RewardDialog(result: RunResult, onDismiss: () -> Unit) {
                     HorizontalDivider()
                     Text("전리품", style = MaterialTheme.typography.labelLarge)
                     if (outcome.goldEarned > 0) {
+                        // 거점 골드도 합계에 들어 있다 (거점별 골드는 아래 거점 목록에)
+                        val stopGold = outcome.stopVisits.sumOf { it.gold }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            GoldIcon(); Text(" ${outcome.goldEarned} 골드")
+                            GoldIcon(); Text(" ${outcome.goldEarned} 골드" + if (stopGold > 0) " (거점 $stopGold 포함)" else "")
                         }
                     }
                     outcome.itemsFound.forEach { drop ->
@@ -535,6 +606,39 @@ private fun RewardDialog(result: RunResult, onDismiss: () -> Unit) {
                             Text("  ${drop.displayName}", color = drop.rarity.color, fontWeight = FontWeight.Medium)
                         }
                     }
+                }
+                if (outcome.stopVisits.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("📍 거점 ${outcome.stopVisits.size}곳", style = MaterialTheme.typography.labelLarge)
+                    outcome.stopVisits.forEach { v -> StopVisitRow(v) }
+                    if (outcome.eggsFound.isNotEmpty()) {
+                        Text(
+                            "알은 달린 거리만큼 자라 부화해요 (일반 2 km ~ 전설 10 km).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (outcome.hatched.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("🐣 알이 부화했어요!", style = MaterialTheme.typography.labelLarge)
+                    outcome.hatched.forEach { pet ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PetSprite(pet.species, 40.dp)
+                            Column(Modifier.padding(start = 8.dp)) {
+                                Text(pet.displayName, color = pet.rarity.color, fontWeight = FontWeight.Bold)
+                                Text(
+                                    pet.stats.nonZero().joinToString(" · ") { (label, v) -> "$label +$v" },
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        "인벤토리 > 펫에서 동행시키면 능력치와 전투력이 올라가요.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 Text(
                     "기본 ${xp.baseXp} XP × ${xp.band.multiplier} (${xp.band.label}) = +${xp.totalXp} XP",
@@ -615,10 +719,158 @@ private fun DropBanner(drops: List<Drop>, modifier: Modifier = Modifier) {
                         RarityIcon(d.template, d.rarity, d.level, 28.dp)
                         Text("  ${d.displayName} 획득!", color = d.rarity.color, fontWeight = FontWeight.Bold)
                     }
+                    is Drop.Egg -> Text("🥚 ${d.rarity.label} 알 획득!", color = d.rarity.color, fontWeight = FontWeight.Bold)
                 }
             }
         }
     }
+}
+
+/** 결과 창의 거점 한 줄: 아이콘 · 이름 · 골드 · 알 */
+@Composable
+private fun StopVisitRow(v: StopVisit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        PixelImage(PixelSprites.stop(v.kind), contentDescription = v.kind?.label, size = 20.dp)
+        Text("  ${v.name}", Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("  +${v.gold}", color = Gold, fontWeight = FontWeight.Medium)
+        v.egg?.let { egg ->
+            Text("  ")
+            PixelImage(PixelSprites.egg(egg), contentDescription = null, size = 18.dp)
+            Text(" ${egg.label} 알", color = egg.color, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+/** 지도 오른쪽 위: 주변 거점 수와 오늘 받은 수. 누르면 거점 안내 */
+@Composable
+private fun StopsChip(stops: NearbyStops, visitedThisRun: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = AppTheme.colors
+    val text = when {
+        stops.stops.isNotEmpty() -> "주변 거점 ${stops.stops.size}곳 · 오늘 ${stops.visitedCount + visitedThisRun}곳"
+        stops.status == NearbyStops.Status.ERROR -> "거점을 불러오지 못했어요"
+        stops.status == NearbyStops.Status.READY -> "주변에 거점이 없어요"
+        else -> "거점 찾는 중…"
+    }
+    Row(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(c.overlay)
+            .clickable(role = Role.Button, onClickLabel = "거점 안내 보기", onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PixelImage(PixelSprites.stop(StopKind.PARK), contentDescription = null, size = 16.dp)
+        Spacer(Modifier.size(6.dp))
+        Text(text, color = c.onOverlay, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+/** 거점을 지나 보상을 받으면 4초 동안 지도 위에 띄우는 배너 */
+@Composable
+private fun StopBanner(visits: List<StopVisit>) {
+    var shown by remember { mutableStateOf<StopVisit?>(null) }
+    var lastCount by remember { mutableStateOf(visits.size) }
+    LaunchedEffect(visits.size) {
+        if (visits.size > lastCount) {
+            shown = visits.last()
+            lastCount = visits.size
+            delay(4_000)
+            shown = null
+        } else {
+            lastCount = visits.size
+        }
+    }
+    AnimatedVisibility(visible = shown != null, enter = fadeIn() + slideInVertically(), exit = fadeOut()) {
+        val v = shown ?: return@AnimatedVisibility
+        OnDarkOverlay {
+            Row(
+                Modifier.background(AppTheme.colors.overlay, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PixelImage(PixelSprites.stop(v.kind), contentDescription = null, size = 32.dp)
+                Spacer(Modifier.size(10.dp))
+                Column {
+                    Text("거점 · ${v.name}", color = AppTheme.colors.onOverlay, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PixelImage(PixelSprites.coin, contentDescription = null, size = 16.dp)
+                        Text(" +${v.gold} 골드", color = AppTheme.colors.onOverlay)
+                        v.egg?.let { egg ->
+                            Text("  ·  ", color = AppTheme.colors.onOverlay)
+                            PixelImage(PixelSprites.egg(egg), contentDescription = null, size = 16.dp)
+                            Text(" ${egg.label} 알!", color = egg.color, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 지도에서 누른 거점: 이름·종류와 오늘 받을 수 있는지. 4초 뒤 또는 누르면 사라진다. */
+@Composable
+private fun StopInfo(stop: StopPoint, visited: Boolean, onDismiss: () -> Unit) {
+    val dismiss by rememberUpdatedState(onDismiss)
+    LaunchedEffect(stop) {
+        delay(4_000)
+        dismiss()
+    }
+    OnDarkOverlay {
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(AppTheme.colors.overlay)
+                .clickable(onClickLabel = "닫기", onClick = onDismiss)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PixelImage(PixelSprites.stop(stop.kind), contentDescription = null, size = 32.dp, alpha = if (visited) 0.5f else 1f)
+            Spacer(Modifier.size(10.dp))
+            Column {
+                Text(stop.name, color = AppTheme.colors.onOverlay, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (visited) "${stop.kind.label} · 오늘은 이미 받았어요 (자정에 다시)" else "${stop.kind.label} · 지나가면 골드와 알을 받을 수 있어요",
+                    color = AppTheme.colors.onOverlay.copy(alpha = 0.8f),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}
+
+/** 거점 안내 (거점 칩을 누르면) */
+@Composable
+private fun StopsHelpDialog(stops: NearbyStops, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { PixelImage(PixelSprites.stop(StopKind.PARK), contentDescription = null, size = 32.dp) },
+        title = { Text("거점") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("공원·조형물·도서관·전망대 같은 실제 장소예요. 달리면서 지나가면 골드를 받고, 20% 확률로 펫 알이 나와요.")
+                Text("거점마다 하루 한 번 받을 수 있어요(자정에 초기화). 오늘 받은 곳은 지도에서 흐리게 보여요.")
+                Text("알은 달린 거리만큼 자라 부화해요. 부화한 펫은 인벤토리 > 펫에서 동행시킬 수 있어요.")
+                listOf(StopKind.entries.take(4), StopKind.entries.drop(4)).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        row.forEach { kind ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                PixelImage(PixelSprites.stop(kind), contentDescription = null, size = 16.dp)
+                                Text(" ${kind.label}", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+                if (stops.status == NearbyStops.Status.ERROR) {
+                    Text("지금은 주변 거점을 불러오지 못했어요. 네트워크를 확인해 주세요. 잠시 뒤 다시 시도합니다.", color = Danger)
+                }
+                Text(
+                    "주변 약 2 km 의 장소를 OpenStreetMap(Overpass API)에서 불러와 기기에 저장합니다. 설정 > 개인정보 > 주변 거점 찾기에서 끌 수 있어요.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("확인") } },
+    )
 }
 
 /** 앱이 강제 종료된 뒤, 또는 기록 저장에 실패해 되돌린 러닝 안내 */

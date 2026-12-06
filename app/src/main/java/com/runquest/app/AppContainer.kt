@@ -7,8 +7,13 @@ import com.runquest.app.data.account.AccountPrefs
 import com.runquest.app.data.account.AuthRepository
 import com.runquest.app.data.db.AppDatabase
 import com.runquest.app.data.location.LocationClient
+import com.runquest.app.data.places.OverpassClient
+import com.runquest.app.data.places.PlacesSource
+import com.runquest.app.data.places.StopCache
+import com.runquest.app.data.places.StopRepository
 import com.runquest.app.data.repository.CharacterRepository
 import com.runquest.app.data.repository.DungeonRepository
+import com.runquest.app.data.repository.PetRepository
 import com.runquest.app.data.repository.ItemRepository
 import com.runquest.app.data.repository.RaidRewardRepository
 import com.runquest.app.data.repository.RunRepository
@@ -21,6 +26,8 @@ import com.runquest.app.data.sync.FirestoreCloudSync
 import com.runquest.app.data.sync.LocalDataStore
 import com.runquest.app.data.sync.NoOpCloudSync
 import com.runquest.app.data.tracking.ActiveRunStore
+import com.runquest.app.domain.RandomStopRewardRoller
+import com.runquest.app.domain.StopRewardRoller
 import com.runquest.app.domain.FilterConfig
 import com.runquest.app.domain.LootRoller
 import com.runquest.app.domain.RandomLootRoller
@@ -30,7 +37,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.io.File
 
 /** Firebase 가 설정된 빌드에서만 만들어지는 계정·동기화·소셜 구성 요소 */
 class FirebaseServices(
@@ -55,7 +65,8 @@ class AppContainer(context: Context) {
 
     val accountPrefs: AccountPrefs by lazy { AccountPrefs(appContext) }
     val authRepository: AuthRepository by lazy { AuthRepository(appContext) }
-    val localDataStore: LocalDataStore by lazy { LocalDataStore(database) }
+    // 로그아웃·계정 삭제 때 기기의 거점 목록 캐시도 지운다
+    val localDataStore: LocalDataStore by lazy { LocalDataStore(database) { stopRepository.clear() } }
 
     /** google-services.json 없이 빌드했으면 null ("로컬 전용 모드") */
     val firebase: FirebaseServices? by lazy {
@@ -76,22 +87,52 @@ class AppContainer(context: Context) {
     val itemRepository: ItemRepository by lazy { ItemRepository(database, cloudSync) }
     val raidRewardRepository: RaidRewardRepository by lazy { RaidRewardRepository(database, cloudSync) }
     val dungeonRepository: DungeonRepository by lazy { DungeonRepository(database, cloudSync) }
+    val petRepository: PetRepository by lazy { PetRepository(database, cloudSync) }
+
+    /** 거점 목록 출처 (OpenStreetMap Overpass API). 테스트에서 stopRepository 를 처음 쓰기 전에 바꿀 수 있다. */
+    var placesSource: PlacesSource = OverpassClient(userAgent = "${BuildConfig.APPLICATION_ID}/${BuildConfig.VERSION_NAME}")
+
+    /** 주변 거점 (캐시는 noBackupFilesDir: 기기 자동 백업 제외) */
+    val stopRepository: StopRepository by lazy {
+        StopRepository(
+            // 늦게 바인딩: placesSource 를 나중에 바꿔도 반영된다
+            source = PlacesSource { center, radius -> placesSource.fetch(center, radius) },
+            cache = StopCache(File(appContext.noBackupFilesDir, "nearby_stops.json")),
+            visitDao = database.stopVisitDao(),
+            scope = appScope,
+        )
+    }
 
     /** 드롭 추첨기. 스크린샷 테스트에서 결과를 고정하려고 trackingManager 를 처음 쓰기 전에 바꿀 수 있다. */
     var lootRoller: LootRoller = RandomLootRoller()
 
+    /** 거점 보상 추첨기 (골드 확정 + 확률로 알). lootRoller 와 마찬가지로 테스트에서 바꿀 수 있다. */
+    var stopRewardRoller: StopRewardRoller = RandomStopRewardRoller()
+
     val trackingManager: TrackingManager by lazy {
         TrackingManager(
             filterConfig = FilterConfig(allowMock = BuildConfig.ALLOW_MOCK_LOCATION),
-            // 늦게 바인딩: lootRoller 를 나중에 바꿔도 반영된다
+            // 늦게 바인딩: lootRoller·stopRewardRoller 를 나중에 바꿔도 반영된다
             lootRoller = LootRoller { level -> lootRoller.roll(level) },
             store = ActiveRunStore(database),
             scope = appScope,
+            stopRewardRoller = StopRewardRoller { level -> stopRewardRoller.roll(level) },
         )
     }
 
     private var recoveryJob: Job? = null
     private var settingsJob: Job? = null
+    private var stopsJob: Job? = null
+
+    /** 설정 "주변 거점 찾기"를 거점 저장소에 반영하고, 주변 거점·오늘 받은 거점을 진행 중인 러닝에 넣는다. */
+    fun startStopsSync() {
+        if (stopsJob == null) {
+            stopsJob = appScope.launch {
+                launch { appSettings.settings.map { it.findStops }.distinctUntilChanged().collect { stopRepository.setEnabled(it) } }
+                stopRepository.state.collect { trackingManager.updateStops(it.stops, it.visitedToday) }
+            }
+        }
+    }
 
     /** 설정(자동 일시정지·걸음 검사)이 바뀌면 진행 중인 러닝에도 바로 반영한다. */
     fun startSettingsSync() {

@@ -31,7 +31,7 @@ class RankingsTest {
     }
 
     @Test
-    fun `올릴 값 - 거리는 기간·직업별 합계, 전투력·레벨은 최고값, 캐릭터 없는 직업은 건드리지 않음`() {
+    fun `올릴 값 - 거리는 기간·직업별 합계, 전투력·레벨은 최고값, 캐릭터 없는 직업은 지움`() {
         val heroes = listOf(RankingHero(CharacterClass.ARCHER, 13, 544), RankingHero(CharacterClass.MAGE, 5, 300), RankingHero(CharacterClass.ARCHER, 20, 500))
         val runs = listOf(
             RankingRun(CharacterClass.ARCHER, at(12, 2), 5_000.0), // 오늘
@@ -49,9 +49,16 @@ class RankingsTest {
         assertEquals(20.0, up.getValue("level_ARCHER").value!!, 0.0) // 궁수 중 최고 레벨
         assertEquals(20, up.getValue("power_ALL").level)
         assertEquals("ARCHER", up.getValue("power_ALL").characterClass)
-        assertTrue(up.keys.none { it.endsWith("_KNIGHT") }) // 기사 캐릭터 없음
-        assertEquals(5 * 3, up.size) // 전체 + 궁수 + 마법사
-        assertTrue(Rankings.uploads(emptyList(), runs, now, zone).isEmpty())
+        // 기사 캐릭터 없음(초기화로 지운 직업 포함) → 기사 보드의 내 항목은 지운다
+        val knight = up.filterKeys { it.endsWith("_KNIGHT") }.values
+        assertEquals(5, knight.size)
+        assertTrue(knight.all { it.value == null })
+        assertEquals(5 * 7, up.size) // 모든 보드 (전체 + 6개 직업)
+        assertEquals(Rankings.allBoardKeys(now, zone).toSet(), up.keys)
+        // 캐릭터가 하나도 없으면 모든 보드에서 지운다
+        val none = Rankings.uploads(emptyList(), runs, now, zone)
+        assertEquals(Rankings.allBoardKeys(now, zone).toSet(), none.map { it.boardKey }.toSet())
+        assertTrue(none.all { it.value == null })
     }
 
     @Test

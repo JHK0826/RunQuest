@@ -11,10 +11,13 @@ import com.runquest.app.domain.Appearance
 import com.runquest.app.domain.BodyProfile
 import com.runquest.app.domain.CharacterClass
 import com.runquest.app.domain.CharacterStats
+import com.runquest.app.domain.Egg
 import com.runquest.app.domain.HeroLook
 import com.runquest.app.domain.Item
 import com.runquest.app.domain.ItemAffix
 import com.runquest.app.domain.LevelSystem
+import com.runquest.app.domain.Pet
+import com.runquest.app.domain.PetSpecies
 import com.runquest.app.domain.RaidRunInput
 import com.runquest.app.domain.Rarity
 import com.runquest.app.domain.Sex
@@ -281,4 +284,74 @@ data class ActiveRunPointEntity(
     val segment: Int,
     val latitude: Double,
     val longitude: Double,
+)
+
+/** [Rarity] 이름을 읽는다 (알 수 없는 값은 일반) */
+private fun rarityOf(name: String): Rarity = runCatching { Rarity.valueOf(name) }.getOrDefault(Rarity.COMMON)
+
+/** 펫 (DB v9). 거점에서 얻은 알을 부화시키거나 합성해 얻는다. 캐릭터마다 1마리가 동행한다([companion]). */
+@Entity(tableName = "pets", indices = [Index(value = ["uuid"], unique = true), Index("heroId")])
+data class PetEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** 기기 간 고유 ID. 클라우드 문서 ID 로 쓴다. */
+    val uuid: String = UUID.randomUUID().toString(),
+    /** 가진 캐릭터 */
+    val heroId: Long? = null,
+    /** [PetSpecies] 의 이름 */
+    val species: String,
+    /** [Rarity] 의 이름 */
+    val rarity: String,
+    /** 부화(합성)할 때의 캐릭터 레벨 */
+    val level: Int,
+    val enhanceLevel: Int = 0,
+    /** 지금 동행 중 (캐릭터마다 1마리) */
+    val companion: Boolean = false,
+    val acquiredAt: Long,
+) {
+    fun toPet() = Pet(
+        id = id,
+        species = PetSpecies.fromName(species) ?: PetSpecies.CLOUD_RABBIT,
+        rarity = rarityOf(rarity),
+        level = level,
+        enhanceLevel = enhanceLevel,
+        companion = companion,
+        acquiredAt = acquiredAt,
+    )
+
+    companion object {
+        fun from(pet: Pet, heroId: Long?) = PetEntity(
+            heroId = heroId, species = pet.species.name, rarity = pet.rarity.name, level = pet.level,
+            enhanceLevel = pet.enhanceLevel, companion = pet.companion, acquiredAt = pet.acquiredAt,
+        )
+    }
+}
+
+/** 펫 알 (DB v9). 가진 알에는 달린 거리가 함께 쌓이고, 등급별 거리를 채우면 러닝을 저장할 때 부화한다. */
+@Entity(tableName = "eggs", indices = [Index(value = ["uuid"], unique = true), Index("heroId")])
+data class EggEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** 기기 간 고유 ID. 클라우드 문서 ID 로 쓴다. */
+    val uuid: String = UUID.randomUUID().toString(),
+    /** 가진 캐릭터 */
+    val heroId: Long? = null,
+    /** [Rarity] 의 이름 */
+    val rarity: String,
+    /** 지금까지 쌓인 거리 (m) */
+    val progressMeters: Double = 0.0,
+    val acquiredAt: Long,
+) {
+    fun toEgg() = Egg(id = id, rarity = rarityOf(rarity), progressMeters = progressMeters, acquiredAt = acquiredAt)
+}
+
+/**
+ * 거점 방문 기록 (DB v9): 거점마다 하루 한 번만 보상을 주는 데 쓴다.
+ * 어느 장소에 갔는지가 드러나므로 기기에만 두고 클라우드에 올리지 않으며, 최근 2일 것만 남긴다.
+ */
+@Entity(tableName = "stop_visits", primaryKeys = ["stopId", "dayKey"])
+data class StopVisitEntity(
+    /** OpenStreetMap 요소 ID ("node/123") */
+    val stopId: String,
+    /** 현지 날짜 (yyyy-MM-dd, [com.runquest.app.domain.StopDay.key]) */
+    val dayKey: String,
+    val visitedAt: Long,
 )

@@ -2,6 +2,8 @@ package com.runquest.app.data.sync
 
 import com.runquest.app.data.db.AchievementEntity
 import com.runquest.app.data.db.CharacterEntity
+import com.runquest.app.data.db.EggEntity
+import com.runquest.app.data.db.PetEntity
 import com.runquest.app.data.db.HeroEntity
 import com.runquest.app.data.db.ItemEntity
 import com.runquest.app.data.db.QuestCompletionEntity
@@ -10,6 +12,7 @@ import com.runquest.app.domain.Split
 import com.runquest.app.domain.model.LatLng
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FirestoreMappersTest {
@@ -72,6 +75,22 @@ class FirestoreMappersTest {
         val hero = HeroEntity(id = 9, uuid = "hero-1", name = "바람", characterClass = "MAGE", skin = 3, face = 2, hairStyle = 4,
             hairColor = 6, outfit = 1, totalXp = 777, gold = 55, createdAt = 10, lastPlayedAt = 20, stones = 4)
         assertEquals(hero.copy(id = 0), FirestoreMappers.mapToHero(FirestoreMappers.heroToMap(hero)))
+    }
+
+    @Test
+    fun `펫·알 문서 왕복 - 캐릭터 uuid 로 연결`() {
+        val pet = PetEntity(
+            id = 4, uuid = "pet-uuid", heroId = 3, species = "MOSS_TURTLE", rarity = "LEGENDARY", level = 12,
+            enhanceLevel = 6, companion = true, acquiredAt = 77,
+        )
+        assertEquals(PetRecord(pet.copy(id = 0, heroId = null), "hero-uuid"), FirestoreMappers.mapToPet(FirestoreMappers.petToMap(pet, "hero-uuid")))
+        val egg = EggEntity(id = 5, uuid = "egg-uuid", heroId = 3, rarity = "EPIC", progressMeters = 4_321.5, acquiredAt = 78)
+        assertEquals(EggRecord(egg.copy(id = 0, heroId = null), "hero-uuid"), FirestoreMappers.mapToEgg(FirestoreMappers.eggToMap(egg, "hero-uuid")))
+        // 빠진 값은 기본값, uuid 가 없으면 새로 만든다
+        val sparse = FirestoreMappers.mapToPet(mapOf("uuid" to "p", "level" to 0L))
+        assertEquals("CLOUD_RABBIT", sparse.pet.species)
+        assertEquals(1, sparse.pet.level)
+        assertTrue(FirestoreMappers.mapToEgg(emptyMap()).egg.uuid.isNotEmpty())
     }
 
     @Test

@@ -38,6 +38,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -48,12 +51,15 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.runquest.app.ui.account.AccountScreen
+import com.runquest.app.domain.CharacterClass
 import com.runquest.app.ui.character.CharacterCreationScreen
 import com.runquest.app.ui.character.CharacterScreen
 import com.runquest.app.ui.character.EditLookScreen
 import com.runquest.app.ui.character.HeroSelectScreen
 import com.runquest.app.ui.history.RunDetailScreen
+import com.runquest.app.ui.inventory.InventoryPane
 import com.runquest.app.ui.inventory.InventoryScreen
+import com.runquest.app.ui.inventory.PetSynthesisScreen
 import com.runquest.app.ui.inventory.SynthesisScreen
 import com.runquest.app.ui.quest.QuestScreen
 import com.runquest.app.ui.settings.PrivacyPolicyScreen
@@ -77,9 +83,10 @@ private const val RUN_DETAIL = "history/{runId}"
 private const val ACCOUNT = "account"
 private const val PRIVACY = "privacy"
 private const val HEROES = "heroes"
-private const val HERO_NEW = "heroes/new"
+private const val HERO_NEW = "heroes/new?cls={cls}"
 private const val HERO_LOOK = "heroes/look"
 private const val SYNTHESIS = "inventory/synthesis"
+private const val PET_SYNTHESIS = "inventory/pets/synthesis"
 
 @Composable
 fun RunQuestNavHost() {
@@ -94,6 +101,8 @@ fun RunQuestNavHost() {
             restoreState = true
         }
     }
+    // 인벤토리의 [장비 | 펫] 칸. 캐릭터 탭의 동행 펫 카드에서 펫 칸으로 바로 열 수 있게 여기서 기억한다.
+    var inventoryPane by rememberSaveable { mutableStateOf(InventoryPane.EQUIPMENT) }
 
     Scaffold(
         bottomBar = {
@@ -104,19 +113,21 @@ fun RunQuestNavHost() {
             composable(Tab.RUN.route) { RunScreen() }
             composable(Tab.CHARACTER.route) {
                 CharacterScreen(
-                    onOpenInventory = { navigateToTab(Tab.INVENTORY) },
+                    onOpenInventory = { inventoryPane = InventoryPane.EQUIPMENT; navigateToTab(Tab.INVENTORY) },
+                    onOpenPets = { inventoryPane = InventoryPane.PETS; navigateToTab(Tab.INVENTORY) },
                     onOpenHeroes = { navController.navigate(HEROES) },
                     onEditLook = { navController.navigate(HERO_LOOK) },
                 )
             }
             composable(HEROES) {
-                HeroSelectScreen(onBack = { navController.popBackStack() }, onCreate = { navController.navigate(HERO_NEW) })
+                HeroSelectScreen(onBack = { navController.popBackStack() }, onCreate = { cls -> navController.navigate("heroes/new?cls=${cls.name}") })
             }
-            composable(HERO_NEW) {
+            composable(HERO_NEW, arguments = listOf(navArgument("cls") { type = NavType.StringType; nullable = true; defaultValue = null })) { entry ->
                 CharacterCreationScreen(
                     first = false,
                     onDone = { navController.popBackStack(Tab.CHARACTER.route, inclusive = false) },
                     onCancel = { navController.popBackStack() },
+                    initialClass = CharacterClass.fromName(entry.arguments?.getString("cls")),
                 )
             }
             composable(HERO_LOOK) { EditLookScreen(onDone = { navController.popBackStack() }) }
@@ -137,8 +148,16 @@ fun RunQuestNavHost() {
             composable(Tab.HISTORY.route) {
                 RecordsScreen(onOpenRun = { id -> navController.navigate("history/$id") })
             }
-            composable(Tab.INVENTORY.route) { InventoryScreen(onOpenSynthesis = { navController.navigate(SYNTHESIS) }) }
+            composable(Tab.INVENTORY.route) {
+                InventoryScreen(
+                    onOpenSynthesis = { navController.navigate(SYNTHESIS) },
+                    onOpenPetSynthesis = { navController.navigate(PET_SYNTHESIS) },
+                    pane = inventoryPane,
+                    onPaneChange = { inventoryPane = it },
+                )
+            }
             composable(SYNTHESIS) { SynthesisScreen(onBack = { navController.popBackStack() }) }
+            composable(PET_SYNTHESIS) { PetSynthesisScreen(onBack = { navController.popBackStack() }) }
             composable(RUN_DETAIL, arguments = listOf(navArgument("runId") { type = NavType.LongType })) { entry ->
                 RunDetailScreen(
                     runId = entry.arguments?.getLong("runId") ?: 0L,

@@ -1,7 +1,13 @@
 package com.runquest.app.ui.components
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
+import android.graphics.Point
 import android.view.MotionEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,12 +33,15 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.runquest.app.domain.StopKind
+import com.runquest.app.domain.StopPoint
 import com.runquest.app.domain.model.LatLng
 import com.runquest.app.ui.theme.AppTheme
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
+import org.osmdroid.views.Projection
 import org.osmdroid.views.overlay.Overlay
 import org.osmdroid.views.overlay.Polygon
 import org.osmdroid.views.overlay.Polyline
@@ -59,6 +68,8 @@ enum class MapCamera {
  * 러닝 중에는 경로가 1초마다 길어지므로, 이미 그린 좌표는 그대로 두고 새 좌표만 덧붙인다([RouteDiff]).
  *
  * @param onUserPan 사용자가 지도를 손가락으로 끌었을 때 (따라가기를 끄는 데 쓴다)
+ * @param stops 지도에 표시할 거점. 오늘 받은 곳([visitedStops])은 흐리게, 받을 수 있는 곳은 방문 반경을 함께 그린다.
+ * @param onStopClick 거점 아이콘을 눌렀을 때
  */
 @Composable
 fun RouteMap(
@@ -67,10 +78,14 @@ fun RouteMap(
     modifier: Modifier = Modifier,
     camera: MapCamera = MapCamera.FOLLOW,
     onUserPan: (() -> Unit)? = null,
+    stops: List<StopPoint> = emptyList(),
+    visitedStops: Set<String> = emptySet(),
+    onStopClick: ((StopPoint) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val panCallback by rememberUpdatedState(onUserPan)
+    val stopCallback by rememberUpdatedState(onStopClick)
     val mapView = remember {
         MapView(context).apply {
             setTileSource(TileSourceFactory.MAPNIK)
@@ -80,7 +95,7 @@ fun RouteMap(
             controller.setCenter(GeoPoint(37.5665, 126.9780)) // 위치를 받기 전 기본값: 서울시청
         }
     }
-    val layer = remember(mapView) { RouteLayer(mapView) { panCallback?.invoke() } }
+    val layer = remember(mapView) { RouteLayer(mapView, onUserPan = { panCallback?.invoke() }, onStopTap = { stopCallback?.invoke(it) }) }
     val colors = AppTheme.colors
     val routeColor = colors.mapRoute.toArgb()
     val locationColor = colors.mapLocation.toArgb()
@@ -106,6 +121,7 @@ fun RouteMap(
         AndroidView(factory = { mapView }, modifier = Modifier.matchParentSize()) { map ->
             // 다크 모드: 밝은 지도 타일을 어둡게 (밝기 반전 + 색상 180° 회전 → 바다는 파란색 유지)
             map.overlayManager.tilesOverlay.setColorFilter(if (darkMap) DarkMapFilter else null)
+            layer.renderStops(stops, visitedStops)
             layer.renderRoute(segments, routeColor)
             layer.renderLocation(currentLocation, locationColor, ringColor)
             when (camera) {
@@ -153,14 +169,15 @@ internal object RouteDiff {
     }
 }
 
-/** MapView 위의 경로 선·현재 위치 점·제스처 감지를 관리한다. */
-private class RouteLayer(private val map: MapView, onUserPan: () -> Unit) {
+/** MapView 위의 경로 선·거점·현재 위치 점·제스처 감지를 관리한다. 그리는 순서: 경로 선 → 거점 → 현재 위치 */
+private class RouteLayer(private val map: MapView, onUserPan: () -> Unit, onStopTap: (StopPoint) -> Unit) {
     private val lines = ArrayList<Polyline>()
     private val drawn = ArrayList<DrawnSegment>()
     private var lineColor: Int? = null
     private var marker: Polygon? = null
     private var centeredOn: LatLng? = null
     private var fitted = false
+    private val stopsOverlay = StopsOverlay(map.context, onStopTap)
 
     init {
         // 사용자가 지도를 끌면 알린다 (핀치 확대·축소는 따라가기를 유지)
@@ -170,6 +187,12 @@ private class RouteLayer(private val map: MapView, onUserPan: () -> Unit) {
                 return false
             }
         })
+        map.overlays.add(stopsOverlay)
+    }
+
+    fun renderStops(stops: List<StopPoint>, visited: Set<String>) {
+        stopsOverlay.stops = stops
+        stopsOverlay.visited = visited
     }
 
     fun renderRoute(segments: List<List<LatLng>>, color: Int) {
@@ -182,8 +205,8 @@ private class RouteLayer(private val map: MapView, onUserPan: () -> Unit) {
         segments.forEachIndexed { i, segment ->
             val line = lines.getOrNull(i) ?: newLine(color).also {
                 lines += it
-                val markerIndex = marker?.let(map.overlays::indexOf) ?: -1
-                if (markerIndex >= 0) map.overlays.add(markerIndex, it) else map.overlays.add(it)
+                // 거점·현재 위치보다 아래에 그린다
+                map.overlays.add(map.overlays.indexOf(stopsOverlay).coerceAtLeast(0), it)
             }
             val from = drawn.getOrNull(i)?.size ?: 0
             for (k in from until segment.size) line.addPoint(segment[k].toGeoPoint())
@@ -242,6 +265,137 @@ private class RouteLayer(private val map: MapView, onUserPan: () -> Unit) {
         outlinePaint.strokeWidth = 12f
         outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
         setOnClickListener { _, _, _ -> true }
+    }
+}
+
+/**
+ * 지도 위 거점: 종류 아이콘(픽셀 아트, 오늘 받은 곳은 흐리게)과 받을 수 있는 곳의 방문 반경.
+ * 많이 축소하면(줌 15 미만) 아이콘 대신 작은 점으로 그린다. 아이콘을 누르면 [onTap].
+ */
+private class StopsOverlay(private val context: Context, private val onTap: (StopPoint) -> Unit) : Overlay() {
+    var stops: List<StopPoint> = emptyList()
+        set(value) {
+            if (field == value) return
+            field = value
+            points = value.map { GeoPoint(it.latitude, it.longitude) }
+        }
+    var visited: Set<String> = emptySet()
+
+    /** [stops] 의 좌표 (그릴 때마다 만들지 않도록) */
+    private var points: List<GeoPoint> = emptyList()
+
+    private val density = context.resources.displayMetrics.density
+    private val icons = HashMap<Pair<StopKind, Boolean>, Bitmap>()
+    private val iconPaint = Paint().apply { isFilterBitmap = false }
+    private val zoneFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val zoneLine = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * density }
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val dotLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.5f * density
+        color = android.graphics.Color.WHITE
+    }
+    private val point = Point()
+
+    /** 16×16 아이콘을 정수 배로 키운 것 (약 24dp). 흐린 것은 흑백 + 반투명 */
+    private fun icon(kind: StopKind, dim: Boolean): Bitmap = icons.getOrPut(kind to dim) {
+        val src = BitmapFactory.decodeResource(context.resources, PixelSprites.stop(kind))
+        val scale = (ICON_DP * density / src.width).toInt().coerceAtLeast(1)
+        val big = Bitmap.createScaledBitmap(src, src.width * scale, src.height * scale, false)
+        if (!dim) {
+            big
+        } else {
+            Bitmap.createBitmap(big.width, big.height, Bitmap.Config.ARGB_8888).also { out ->
+                val paint = Paint().apply {
+                    colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+                    alpha = 130
+                }
+                Canvas(out).drawBitmap(big, 0f, 0f, paint)
+            }
+        }
+    }
+
+    private fun showIcons(pj: Projection) = pj.zoomLevel >= ICON_MIN_ZOOM
+
+    override fun draw(c: Canvas, pj: Projection) {
+        val list = stops
+        val geo = points
+        if (list.isEmpty() || geo.size != list.size) return
+        val margin = ICON_DP * density
+        val w = c.width + margin
+        val h = c.height + margin
+        val icons = showIcons(pj)
+        // 받을 수 있는 거점의 방문 반경 (아이콘 아래)
+        if (icons) {
+            for ((i, s) in list.withIndex()) {
+                if (s.id in visited) continue
+                pj.toPixels(geo[i], point)
+                val r = pj.metersToPixels(s.radiusMeters.toFloat(), s.latitude, pj.zoomLevel)
+                if (point.x < -r || point.y < -r || point.x > w + r || point.y > h + r || r < 6f) continue
+                val color = kindColor(s.kind)
+                zoneFill.color = (color and 0x00FFFFFF) or (0x2E shl 24)
+                zoneLine.color = (color and 0x00FFFFFF) or (0x99 shl 24)
+                c.drawCircle(point.x.toFloat(), point.y.toFloat(), r, zoneFill)
+                c.drawCircle(point.x.toFloat(), point.y.toFloat(), r, zoneLine)
+            }
+        }
+        // 오늘 받은 곳을 먼저(아래에), 받을 수 있는 곳을 위에 그린다
+        for (pass in 0..1) {
+            for ((i, s) in list.withIndex()) {
+                val done = s.id in visited
+                if (done != (pass == 0)) continue
+                pj.toPixels(geo[i], point)
+                if (point.x < -margin || point.y < -margin || point.x > w || point.y > h) continue
+                if (icons) {
+                    val b = icon(s.kind, done)
+                    c.drawBitmap(b, point.x - b.width / 2f, point.y - b.height / 2f, iconPaint)
+                } else {
+                    dotPaint.color = if (done) DIM_DOT else kindColor(s.kind)
+                    c.drawCircle(point.x.toFloat(), point.y.toFloat(), DOT_DP * density, dotPaint)
+                    c.drawCircle(point.x.toFloat(), point.y.toFloat(), DOT_DP * density, dotLine)
+                }
+            }
+        }
+    }
+
+    override fun onSingleTapConfirmed(e: MotionEvent, mapView: MapView): Boolean {
+        val pj = mapView.projection
+        val reach = (if (showIcons(pj)) ICON_DP / 2 + 8 else DOT_DP + 12) * density
+        var best: StopPoint? = null
+        var bestD = reach * reach
+        val list = stops
+        val geo = points
+        if (geo.size != list.size) return false
+        for ((i, s) in list.withIndex()) {
+            pj.toPixels(geo[i], point)
+            val dx = point.x - e.x
+            val dy = point.y - e.y
+            val d = dx * dx + dy * dy
+            if (d <= bestD) {
+                best = s
+                bestD = d
+            }
+        }
+        best?.let(onTap)
+        return best != null
+    }
+
+    private companion object {
+        const val ICON_DP = 24f
+        const val DOT_DP = 4f
+        const val ICON_MIN_ZOOM = 15.0
+        val DIM_DOT = android.graphics.Color.argb(160, 150, 150, 160)
+
+        /** 아이콘 원판과 같은 종류 색 (tools/pixel_pets.py STOP_COLORS) */
+        fun kindColor(kind: StopKind): Int = when (kind) {
+            StopKind.PARK -> android.graphics.Color.rgb(84, 156, 74)
+            StopKind.MONUMENT -> android.graphics.Color.rgb(124, 118, 146)
+            StopKind.ARTWORK -> android.graphics.Color.rgb(200, 84, 142)
+            StopKind.LIBRARY -> android.graphics.Color.rgb(68, 112, 198)
+            StopKind.VIEWPOINT -> android.graphics.Color.rgb(40, 148, 150)
+            StopKind.MUSEUM -> android.graphics.Color.rgb(186, 130, 62)
+            StopKind.FOUNTAIN -> android.graphics.Color.rgb(56, 146, 212)
+        }
     }
 }
 

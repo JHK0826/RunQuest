@@ -1,16 +1,14 @@
 package com.runquest.app.data.repository
 
+import com.runquest.app.domain.Loadout
 import androidx.room.withTransaction
 import com.runquest.app.data.db.AppDatabase
 import com.runquest.app.data.db.ItemEntity
 import com.runquest.app.data.db.QuestCompletionEntity
 import com.runquest.app.data.sync.CloudSync
 import com.runquest.app.data.sync.NoOpCloudSync
-import com.runquest.app.domain.ClassGrowth
-import com.runquest.app.domain.Combat
 import com.runquest.app.domain.DungeonBattle
 import com.runquest.app.domain.Dungeons
-import com.runquest.app.domain.Equipment
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Instant
@@ -46,7 +44,7 @@ class DungeonRepository(
             if (progressDao.getQuestCompletions().any { it.questId == Dungeons.ENTRY_QUEST_ID && it.periodKey == key }) return@withTransaction null
             val hero = active.get() ?: return@withTransaction null
             val equipped = itemDao.getEquippedByHero(hero.id).map { it.toItem() }
-            val power = Combat.compute(hero.cls, hero.level, ClassGrowth.baseStats(hero.cls, hero.level) + Equipment.totalBonus(equipped)).combatPower
+            val power = Loadout.combatPower(hero.cls, hero.level, equipped, db.petDao().getCompanion(hero.id)?.toPet())
             val meters = Dungeons.todayMeters(runDao.getAll().map { it.endedAt to it.distanceMeters }, now, zone())
             val battle = Dungeons.battle(meters, power, hero.level, random)
             progressDao.insertQuestCompletions(listOf(QuestCompletionEntity(Dungeons.ENTRY_QUEST_ID, key, now.toEpochMilli(), battle.clearedCount)))

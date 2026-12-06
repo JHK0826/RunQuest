@@ -83,14 +83,15 @@ def flip(mask):
 class Canvas:
     """부위를 뒤에서 앞으로 칠한다. 앞 부위는 뒤 부위와 닿는 가장자리에 외곽선을 그어 구분한다."""
 
-    def __init__(self):
-        self.s = Sprite(N, N)
+    def __init__(self, n=N):
+        self.n = n
+        self.s = Sprite(n, n)
 
     def filled(self, x, y):
-        return 0 <= x < N and 0 <= y < N and self.s.px[y][x][3] > 0
+        return 0 <= x < self.n and 0 <= y < self.n and self.s.px[y][x][3] > 0
 
     def part(self, mask, r, shade=2, hi=True, line=True):
-        mask = {(x, y) for x, y in mask if 0 <= x < N and 0 <= y < N}
+        mask = {(x, y) for x, y in mask if 0 <= x < self.n and 0 <= y < self.n}
         if not mask:
             return mask
         base, sh, hl = r
@@ -119,9 +120,9 @@ class Canvas:
         for x, y in mask:
             self.s.put(x, y, c)
 
-    def done(self, ground=45, shadow_rx=13):
+    def done(self, ground=45, shadow_rx=13, shadow_ry=2.2):
         self.s.outline()
-        self.s.under(ell(MID, ground, shadow_rx, 2.2), SHADOW)
+        self.s.under(ell((self.n - 1) / 2, ground, shadow_rx, shadow_ry), SHADOW)
         return self.s
 
 

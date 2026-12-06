@@ -20,22 +20,27 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +55,7 @@ import com.runquest.app.domain.AppearanceOptions
 import com.runquest.app.domain.CharacterClass
 import com.runquest.app.domain.HeroLook
 import com.runquest.app.domain.HeroRules
+import com.runquest.app.domain.LevelSystem
 import com.runquest.app.ui.AppViewModelFactory
 import com.runquest.app.ui.art.Palette
 import com.runquest.app.ui.components.GoldIcon
@@ -60,7 +66,8 @@ import com.runquest.app.ui.components.SectionCard
 import com.runquest.app.ui.theme.Gold
 
 /**
- * 캐릭터 만들기 (처음 시작할 때, 또는 캐릭터 목록의 "새 캐릭터") / 외형 바꾸기([editing]).
+ * 캐릭터 만들기 (처음 시작할 때, 또는 캐릭터 목록의 빈 직업 칸) / 외형 바꾸기([editing]).
+ * 직업마다 캐릭터는 1명이라, 이미 키우는 직업은 고를 수 없다. [initialClass] 는 캐릭터 목록에서 누른 직업.
  * 처음 시작이고 신체 정보가 없으면 만들기 전에 성별·키·몸무게·출생 연도 입력 창을 띄운다.
  */
 @Composable
@@ -69,13 +76,20 @@ fun CharacterCreationScreen(
     onDone: () -> Unit,
     onCancel: (() -> Unit)? = null,
     editing: HeroEntity? = null,
+    initialClass: CharacterClass? = null,
     viewModel: HeroViewModel = viewModel(factory = AppViewModelFactory.instance),
 ) {
     val list by viewModel.state.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val start = editing?.appearance ?: Appearance()
     var name by rememberSaveable { mutableStateOf("") }
-    var cls by rememberSaveable { mutableStateOf(editing?.cls ?: CharacterClass.KNIGHT) }
+    var cls by rememberSaveable { mutableStateOf(editing?.cls ?: initialClass ?: CharacterClass.KNIGHT) }
+    // 이미 키우는 직업 (만들기에서만). 고른 직업이 이미 있으면 남은 직업 중 첫 번째로 바꾼다.
+    val taken = if (editing == null) list?.heroes?.map { it.cls }?.toSet().orEmpty() else emptySet()
+    val available = CharacterClass.entries.filter { it !in taken }
+    LaunchedEffect(taken) {
+        if (editing == null && cls in taken) available.firstOrNull()?.let { cls = it }
+    }
     var skin by rememberSaveable { mutableStateOf(start.skin) }
     var face by rememberSaveable { mutableStateOf(start.face) }
     var hairStyle by rememberSaveable { mutableStateOf(start.hairStyle) }
@@ -102,7 +116,7 @@ fun CharacterCreationScreen(
         }
         if (first) {
             Text(
-                "함께 달릴 캐릭터를 만들어요. 직업은 바꿀 수 없지만, 다른 직업은 새 캐릭터로 1레벨부터 키울 수 있어요.",
+                "함께 달릴 캐릭터를 만들어요. 직업은 바꿀 수 없지만, 다른 직업도 직업마다 1명씩 새 캐릭터로 1레벨부터 키울 수 있어요.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -139,19 +153,24 @@ fun CharacterCreationScreen(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { c ->
                             val selected = c == cls
+                            val owned = c in taken
                             Column(
                                 Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                                     .border(if (selected) 3.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
-                                    .clickable { cls = c }
-                                    .padding(6.dp),
+                                    .clickable(enabled = !owned) { cls = c }
+                                    .alpha(if (owned) 0.4f else 1f)
+                                    .padding(6.dp)
+                                    .semantics { if (owned) contentDescription = "${c.label} (이미 있음)" },
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 HeroSprite(HeroLook(c, 0, appearance.copy(outfit = 0)), size = 48.dp)
                                 Text(c.label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                                if (owned) Text("이미 있음", style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
                 }
+                Text("직업마다 캐릭터는 1명만 키울 수 있어요.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(cls.description, fontWeight = FontWeight.SemiBold)
                 Text("주 스탯 ${cls.primary.label} · 부 스탯 ${cls.secondary.label}", style = MaterialTheme.typography.bodySmall)
                 Text("패시브 「${cls.passive.name}」 ${cls.passive.description}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
@@ -173,19 +192,24 @@ fun CharacterCreationScreen(
             Swatches(outfitNames.indices.map { Palette.outfit(cls, it).base }, outfitNames, outfit) { outfit = it }
         }
 
-        val full = (list?.heroes?.size ?: 0) >= HeroRules.MAX_HEROES && editing == null
+        // 남은 직업이 없거나(모든 직업에 캐릭터가 있음) 최대 인원이면 더 만들 수 없다
+        val full = editing == null && list != null && (available.isEmpty() || list!!.heroes.size >= HeroRules.MAX_HEROES)
         Button(
             onClick = {
+                val loaded = list
                 when {
                     editing != null -> viewModel.updateLook(appearance, onDone)
-                    list?.profile == null && list?.bodyConsent != false -> askProfile = true
+                    // 아직 불러오는 중: 신체 정보가 있는지, 수집에 동의했는지 모르니 누름을 무시한다
+                    // (동의하지 않은 사용자에게 신체 정보 입력 창을 띄우지 않도록)
+                    loaded == null -> Unit
+                    loaded.profile == null && loaded.bodyConsent -> askProfile = true
                     else -> create(null)
                 }
             },
-            enabled = !busy && !full,
+            enabled = !busy && !full && cls !in taken,
             modifier = Modifier.fillMaxWidth().height(52.dp),
         ) { Text(if (editing != null) "저장" else if (first) "모험 시작" else "캐릭터 만들기") }
-        if (full) Text("캐릭터는 최대 ${HeroRules.MAX_HEROES}명까지 만들 수 있어요.", color = MaterialTheme.colorScheme.error)
+        if (full) Text("모든 직업의 캐릭터가 있어요. 직업마다 캐릭터는 1명만 키울 수 있어요.", color = MaterialTheme.colorScheme.error)
         onCancel?.let { OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("취소") } }
     }
 
@@ -232,64 +256,164 @@ private fun Chips(names: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     }
 }
 
-/** 캐릭터 목록: 바꾸기·새로 만들기 */
+/**
+ * 캐릭터 목록: 직업마다 한 칸. 키우는 직업은 캐릭터 상태(레벨·칭호·경험치·골드)와 바꾸기·초기화,
+ * 키우지 않은 직업은 "캐릭터를 만들어주세요!" (누르면 그 직업으로 만들기).
+ * 예전 버전에서 같은 직업 캐릭터를 여러 명 만들었으면 그 칸에 모두 보이고, 하나만 남기도록 안내한다.
+ */
 @Composable
 fun HeroSelectScreen(
     onBack: () -> Unit,
-    onCreate: () -> Unit,
+    onCreate: (CharacterClass) -> Unit,
     viewModel: HeroViewModel = viewModel(factory = AppViewModelFactory.instance),
 ) {
     val list by viewModel.state.collectAsStateWithLifecycle()
     val running by viewModel.runInProgress.collectAsStateWithLifecycle()
+    val busy by viewModel.busy.collectAsStateWithLifecycle()
+    var confirmId by rememberSaveable { mutableStateOf<Long?>(null) }
     val s = list ?: run {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
+    val byClass = s.heroes.groupBy { it.cls }
+    val duplicates = CharacterClass.entries.filter { (byClass[it]?.size ?: 0) > 1 }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "뒤로") }
-            Text("캐릭터 바꾸기", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("캐릭터 목록", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("${byClass.size}/${CharacterClass.entries.size} 직업", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(
-            "캐릭터마다 레벨·골드·아이템·러닝 기록이 따로 저장돼요. 퀘스트·업적·친구는 모든 캐릭터가 함께 씁니다.",
+            "직업마다 캐릭터 1명을 키울 수 있어요. 캐릭터마다 레벨·골드·아이템·펫·러닝 기록이 따로 저장되고, 퀘스트·업적·친구는 모든 캐릭터가 함께 씁니다.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (running) Text("달리는 중에는 캐릭터를 바꿀 수 없어요.", color = MaterialTheme.colorScheme.error)
-        s.heroes.forEach { hero ->
-            val active = hero.id == s.activeId
-            SectionCard(
-                Modifier.clip(RoundedCornerShape(16.dp))
-                    .then(if (active) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)) else Modifier)
-                    .clickable(enabled = !active && !running) { viewModel.switchTo(hero.id) },
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    HeroSprite(hero.look, size = 64.dp, contentDescription = hero.title)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(hero.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                        Text("Lv.${hero.level} · ${hero.title}", color = Gold, fontWeight = FontWeight.SemiBold)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            GoldIcon(16.dp)
-                            Text(" ${"%,d".format(hero.gold)}", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    Text(
-                        if (active) "사용 중" else "바꾸기",
-                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Bold,
+        if (running) Text("달리는 중에는 캐릭터를 바꾸거나 초기화할 수 없어요.", color = MaterialTheme.colorScheme.error)
+        if (duplicates.isNotEmpty()) {
+            SectionCard {
+                Text("⚠️ 같은 직업 캐릭터가 여러 명 있어요", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                Text(
+                    duplicates.joinToString { "${it.label} ${byClass.getValue(it).size}명" } +
+                        ". 이제 직업마다 1명만 키울 수 있어요. 남길 캐릭터를 정하고 나머지는 초기화해 주세요. " +
+                        "정리하기 전에도 모든 캐릭터로 달릴 수 있어요.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        CharacterClass.entries.forEach { cls ->
+            val heroes = byClass[cls].orEmpty()
+            if (heroes.isEmpty()) {
+                EmptyClassCard(cls, enabled = !running) { onCreate(cls) }
+            } else {
+                heroes.forEach { hero ->
+                    HeroCard(
+                        hero = hero,
+                        active = hero.id == s.activeId,
+                        duplicate = heroes.size > 1,
+                        enabled = !running && !busy,
+                        onSwitch = { viewModel.switchTo(hero.id) },
+                        onReset = { confirmId = hero.id },
                     )
                 }
             }
         }
-        Button(
-            onClick = onCreate,
-            enabled = s.heroes.size < HeroRules.MAX_HEROES && !running,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-        ) { Text("새 캐릭터 만들기 (${s.heroes.size}/${HeroRules.MAX_HEROES})") }
+    }
+
+    val target = s.heroes.firstOrNull { it.id == confirmId }
+    if (target != null) {
+        val last = s.heroes.size == 1
+        AlertDialog(
+            onDismissRequest = { confirmId = null },
+            title = { Text("캐릭터 초기화") },
+            text = {
+                Text(
+                    "「${target.name}」(${target.cls.label} Lv.${target.level})을(를) 초기화할까요?\n\n" +
+                        "이 캐릭터의 레벨·골드·장비 아이템·펫·알·러닝 기록이 모두 지워지고 되돌릴 수 없어요. " +
+                        "클라우드에 저장된 이 캐릭터의 데이터와 랭킹 기록도 함께 지워져요. 퀘스트·업적·친구는 그대로예요.\n\n" +
+                        if (last) "남은 캐릭터가 없으니, 초기화한 뒤 새 캐릭터를 만들어요." else "초기화하면 ${target.cls.label} 칸이 비고, 다시 1레벨부터 만들 수 있어요.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { confirmId = null; viewModel.deleteHero(target.id) },
+                    enabled = !running && !busy,
+                ) { Text("초기화", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { confirmId = null }) { Text("취소") } },
+        )
+    }
+}
+
+/** 키우는 직업 칸: 캐릭터 상태와 바꾸기·초기화 */
+@Composable
+private fun HeroCard(
+    hero: HeroEntity,
+    active: Boolean,
+    duplicate: Boolean,
+    enabled: Boolean,
+    onSwitch: () -> Unit,
+    onReset: () -> Unit,
+) {
+    val info = LevelSystem.levelInfo(hero.totalXp)
+    SectionCard(
+        Modifier.clip(RoundedCornerShape(16.dp))
+            .then(if (active) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)) else Modifier)
+            .clickable(enabled = !active && enabled, onClick = onSwitch),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            HeroSprite(hero.look, size = 64.dp, contentDescription = hero.title)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(hero.cls.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(hero.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                Text("Lv.${info.level} · ${hero.title}", color = Gold, fontWeight = FontWeight.SemiBold)
+                LinearProgressIndicator(progress = { info.progress }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (info.isMaxLevel) "최대 레벨" else "다음 레벨까지 ${"%,d".format(info.xpForNextLevel - info.xpIntoLevel)} XP · ",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    GoldIcon(14.dp)
+                    Text(" ${"%,d".format(hero.gold)}", style = MaterialTheme.typography.bodySmall)
+                }
+                if (duplicate) Text("같은 직업 캐릭터가 또 있어요", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    if (active) "사용 중" else "바꾸기",
+                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Bold,
+                )
+                TextButton(onClick = onReset, enabled = enabled) {
+                    Text("초기화", color = if (enabled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+/** 키우지 않은 직업 칸: 누르면 그 직업으로 캐릭터 만들기 */
+@Composable
+private fun EmptyClassCard(cls: CharacterClass, enabled: Boolean, onCreate: () -> Unit) {
+    SectionCard(
+        Modifier.clip(RoundedCornerShape(16.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+            .clickable(enabled = enabled, onClick = onCreate),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.alpha(0.35f)) { HeroSprite(HeroLook(cls, 0, Appearance()), size = 64.dp) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(cls.label, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                Text("캐릭터를 만들어주세요!", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                Text(cls.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("만들기", color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+        }
     }
 }
 

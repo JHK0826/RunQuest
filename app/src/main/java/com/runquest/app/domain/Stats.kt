@@ -118,8 +118,9 @@ object PersonalBests {
     /** 러닝 한 건의 기록들 (구간이 모자라면 그 종류는 없다) */
     fun ofRun(run: RunRecordInput): List<PersonalRecord> = buildList {
         if (run.distanceMeters > 0) add(PersonalRecord(RecordKind.LONGEST, run.distanceMeters, run.runId, run.endedAt))
-        // 1km 를 다 채운 구간만, 번호 순서대로 연속인 것끼리 묶는다
-        val full = run.splits.filter { it.distanceMeters >= FULL_SPLIT_METERS && it.durationMillis > 0 }.sortedBy { it.index }
+        // 1km 를 다 채운 구간만, 번호 순서대로 연속인 것끼리 묶는다.
+        // 사람이 달릴 수 없는 빠르기의 구간(GPS 오류)은 빼므로, 그 구간이 들어간 5km·10km 창도 연속이 아니게 되어 빠진다.
+        val full = run.splits.filter { it.distanceMeters >= FULL_SPLIT_METERS && it.isPlausible }.sortedBy { it.index }
         RecordKind.entries.forEach { kind ->
             val n = kind.kilometers ?: return@forEach
             fastestWindow(full, n)?.let { add(PersonalRecord(kind, it.toDouble(), run.runId, run.endedAt)) }

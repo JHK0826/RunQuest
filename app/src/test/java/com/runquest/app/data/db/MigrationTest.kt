@@ -119,6 +119,40 @@ class MigrationTest {
         db.close()
     }
 
+    @Test
+    fun v8ToV9KeepsDataAndAddsPetTables() {
+        // v9: 펫·알·거점 방문 기록 테이블이 새로 생기고 기존 캐릭터·아이템은 그대로
+        helper.createDatabase(dbName, 8).apply {
+            execSQL(
+                "INSERT INTO heroes (id, uuid, name, characterClass, skin, face, hairStyle, hairColor, outfit, totalXp, gold, createdAt, lastPlayedAt, stones) " +
+                    "VALUES (1, 'hero-1', '테스터', 'KNIGHT', 0, 0, 0, 0, 0, 900, 120, 10, 20, 2)",
+            )
+            execSQL(
+                "INSERT INTO items (uuid, templateId, rarity, level, strength, endurance, agility, willpower, enhanceLevel, equipped, acquiredAt, heroId) " +
+                    "VALUES ('item-1', 'gloves', 'RARE', 2, 4, 0, 4, 0, 1, 1, 2000, 1)",
+            )
+            close()
+        }
+        helper.runMigrationsAndValidate(dbName, 9, true, *AppDatabase.MANUAL_MIGRATIONS).close()
+        val db = Room.databaseBuilder(TestData.context, AppDatabase::class.java, dbName)
+            .addMigrations(*AppDatabase.MANUAL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+        runBlocking {
+            assertEquals(120L, db.heroDao().get(1)!!.gold)
+            assertEquals("item-1", db.itemDao().getAll().single().uuid)
+            assertTrue(db.petDao().getAll().isEmpty())
+            assertTrue(db.petDao().getAllEggs().isEmpty())
+            db.petDao().insert(PetEntity(heroId = 1, species = "WIND_FOX", rarity = "RARE", level = 3, acquiredAt = 1))
+            db.petDao().insertEggs(listOf(EggEntity(heroId = 1, rarity = "EPIC", acquiredAt = 2)))
+            db.stopVisitDao().insertAll(listOf(StopVisitEntity("node/1", "2026-12-06", 3)))
+            assertEquals("WIND_FOX", db.petDao().getByHero(1).single().species)
+            assertEquals(0.0, db.petDao().getEggsByHero(1).single().progressMeters, 0.0)
+            assertEquals(listOf("node/1"), db.stopVisitDao().stopIdsOn("2026-12-06"))
+        }
+        db.close()
+    }
+
     private companion object {
         const val LATEST = AppDatabase.VERSION
     }

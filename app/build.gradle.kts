@@ -20,7 +20,7 @@ if (file("google-services.json").exists()) {
  * 릴리스할 때는 appVersionName 만 올린다. versionCode 는 major×10000 + minor×100 + patch 로 자동 계산된다.
  * 예) 0.1.0 → 100, 0.2.3 → 203, 1.0.0 → 10000
  */
-val appVersionName = "0.6.1"
+val appVersionName = "0.7.0"
 val appVersionCode = appVersionName.split(".").map { it.toInt() }.let { (major, minor, patch) ->
     major * 10_000 + minor * 100 + patch
 }
@@ -85,6 +85,8 @@ android {
     testOptions {
         // Robolectric: 단위 테스트에서 Android 리소스·에셋을 쓴다
         unitTests.isIncludeAndroidResources = true
+        // 가상 호환성 테스트가 Android 4개 버전(API 26·30·34·35)을 한 JVM 에 올리므로 테스트 JVM 메모리를 넉넉히 준다 (기본 512MB)
+        unitTests.all { it.maxHeapSize = "1536m" }
     }
     sourceSets {
         // Room MigrationTestHelper 가 내보낸 스키마(JSON)를 에셋으로 읽는다.

@@ -4,8 +4,10 @@ import androidx.room.withTransaction
 import com.runquest.app.data.db.AchievementEntity
 import com.runquest.app.data.db.AppDatabase
 import com.runquest.app.data.db.CharacterEntity
+import com.runquest.app.data.db.EggEntity
 import com.runquest.app.data.db.HeroEntity
 import com.runquest.app.data.db.ItemEntity
+import com.runquest.app.data.db.PetEntity
 import com.runquest.app.data.db.QuestCompletionEntity
 import com.runquest.app.data.db.RunEntity
 import com.runquest.app.data.db.toPointEntities
@@ -27,6 +29,12 @@ data class RunRecord(
 /** 아이템 + 가진 캐릭터의 uuid */
 data class ItemRecord(val item: ItemEntity, val heroUuid: String?)
 
+/** 펫 + 가진 캐릭터의 uuid */
+data class PetRecord(val pet: PetEntity, val heroUuid: String?)
+
+/** 펫 알 + 가진 캐릭터의 uuid */
+data class EggRecord(val egg: EggEntity, val heroUuid: String?)
+
 /** 로컬 DB 전체 (클라우드 업로드·다운로드 단위) */
 data class LocalSnapshot(
     val character: CharacterEntity?,
@@ -37,15 +45,25 @@ data class LocalSnapshot(
     val heroes: List<HeroEntity> = emptyList(),
     /** 지금 고른 캐릭터의 uuid */
     val activeHeroUuid: String? = null,
+    val pets: List<PetRecord> = emptyList(),
+    val eggs: List<EggRecord> = emptyList(),
 )
 
-/** 동기화에 필요한 로컬 DB 읽기·쓰기 모음 */
-class LocalDataStore(private val db: AppDatabase) {
+/**
+ * 동기화에 필요한 로컬 DB 읽기·쓰기 모음
+ * @param onClearAll [clearAll] 때 DB 밖의 기기 데이터(거점 목록 캐시)도 지운다
+ */
+class LocalDataStore(
+    private val db: AppDatabase,
+    private val onClearAll: suspend () -> Unit = {},
+) {
     private val runDao = db.runDao()
     private val itemDao = db.itemDao()
     private val characterDao = db.characterDao()
     private val progressDao = db.progressDao()
     private val heroDao = db.heroDao()
+    private val petDao = db.petDao()
+    private val stopVisitDao = db.stopVisitDao()
     private val active = com.runquest.app.data.repository.ActiveHeroSource(db)
 
     suspend fun character(): CharacterEntity? = characterDao.get()
@@ -59,6 +77,10 @@ class LocalDataStore(private val db: AppDatabase) {
     suspend fun itemsFromRun(runId: Long): List<ItemEntity> = itemDao.getByRun(runId)
     suspend fun quests(): List<QuestCompletionEntity> = progressDao.getQuestCompletions()
     suspend fun achievements(): List<AchievementEntity> = progressDao.getAchievements()
+    suspend fun pets(): List<PetEntity> = petDao.getAll()
+    suspend fun pets(ids: List<Long>): List<PetEntity> = if (ids.isEmpty()) emptyList() else petDao.getByIds(ids)
+    suspend fun petsOf(heroId: Long): List<PetEntity> = petDao.getByHero(heroId)
+    suspend fun eggsOf(heroId: Long): List<EggEntity> = petDao.getEggsByHero(heroId)
 
     suspend fun runRecord(id: Long): RunRecord? {
         val run = runDao.getById(id) ?: return null
@@ -78,6 +100,8 @@ class LocalDataStore(private val db: AppDatabase) {
             achievements = progressDao.getAchievements(),
             heroes = heroes,
             activeHeroUuid = active.get()?.uuid,
+            pets = petDao.getAll().map { PetRecord(it, uuidById[it.heroId]) },
+            eggs = petDao.getAllEggs().map { EggRecord(it, uuidById[it.heroId]) },
         )
     }
 
@@ -117,10 +141,21 @@ class LocalDataStore(private val db: AppDatabase) {
         )
         progressDao.insertQuestCompletions(snapshot.quests)
         progressDao.insertAchievements(snapshot.achievements)
+        petDao.insertAll(snapshot.pets.map { (pet, heroUuid) -> pet.copy(id = 0, heroId = heroUuid?.let(heroIdByUuid::get)) })
+        petDao.insertEggs(snapshot.eggs.map { (egg, heroUuid) -> egg.copy(id = 0, heroId = heroUuid?.let(heroIdByUuid::get)) })
     }
 
-    /** 로그아웃·계정 삭제 시 이 기기의 데이터를 모두 지운다. */
-    suspend fun clearAll() = db.withTransaction { clearAllInTransaction() }
+    /**
+     * 로그아웃·계정 삭제 시 이 기기의 데이터를 모두 지운다.
+     * 거점 방문 기록은 클라우드에 없으므로 내려받기([replaceAll]) 때는 남겨 두고(오늘 받은 거점을 다시 받지 않게), 여기서만 지운다.
+     */
+    suspend fun clearAll() {
+        db.withTransaction {
+            clearAllInTransaction()
+            stopVisitDao.deleteAll()
+        }
+        onClearAll()
+    }
 
     private suspend fun clearAllInTransaction() {
         runDao.deleteAll() // run_points 는 외래키 CASCADE 로 함께 삭제
@@ -129,5 +164,7 @@ class LocalDataStore(private val db: AppDatabase) {
         heroDao.deleteAll()
         progressDao.deleteAllQuestCompletions()
         progressDao.deleteAllAchievements()
+        petDao.deleteAll()
+        petDao.deleteAllEggs()
     }
 }

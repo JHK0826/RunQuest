@@ -19,9 +19,11 @@ object FirestorePaths {
     const val ENTRIES = "entries"
     const val WORLD_BOSS = "world_boss"
     const val RANKINGS = "rankings"
+    const val PETS = "pets"
+    const val EGGS = "eggs"
 
     /** 사용자 문서 아래 개인 데이터 컬렉션 */
-    val USER_COLLECTIONS = listOf(RUNS, ITEMS, QUESTS, ACHIEVEMENTS, FRIENDS, HEROES)
+    val USER_COLLECTIONS = listOf(RUNS, ITEMS, QUESTS, ACHIEVEMENTS, FRIENDS, HEROES, PETS, EGGS)
 
     fun FirebaseFirestore.user(uid: String): DocumentReference = collection(USERS).document(uid)
     fun FirebaseFirestore.userCollection(uid: String, name: String): CollectionReference = user(uid).collection(name)

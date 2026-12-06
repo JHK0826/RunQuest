@@ -10,15 +10,19 @@ enum class InventorySort(val label: String) {
     NEWEST("최신순"),
 }
 
-/** 지금 캐릭터 기준으로 아이템을 비교·정렬·일괄 판매한다 */
+/**
+ * 지금 캐릭터 기준으로 아이템을 비교·정렬·일괄 판매한다.
+ * @param extra 장비 밖의 추가 능력치 (동행 펫). 전투력이 캐릭터 화면과 같게 나오도록 더한다.
+ */
 class InventoryCalculator(
     private val cls: CharacterClass,
     private val level: Int,
     private val items: List<Item>,
+    extra: CharacterStats = CharacterStats.ZERO,
 ) {
     private val equipped = Equipment.bySlot(items)
     private val base = ClassGrowth.baseStats(cls, level)
-    private val currentTotal = base + Equipment.totalBonus(items)
+    private val currentTotal = base + Equipment.totalBonus(items) + extra
 
     /** 지금 전투력 */
     val currentPower: Int = Combat.compute(cls, level, currentTotal).combatPower

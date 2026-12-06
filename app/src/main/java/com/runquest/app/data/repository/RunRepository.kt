@@ -5,7 +5,10 @@ import androidx.room.withTransaction
 import com.runquest.app.data.db.AchievementEntity
 import com.runquest.app.data.db.AppDatabase
 import com.runquest.app.data.db.CharacterEntity
+import com.runquest.app.data.db.EggEntity
 import com.runquest.app.data.db.ItemEntity
+import com.runquest.app.data.db.PetEntity
+import com.runquest.app.data.db.StopVisitEntity
 import com.runquest.app.data.db.QuestCompletionEntity
 import com.runquest.app.data.db.RunEntity
 import com.runquest.app.data.db.RunSplitEntity
@@ -19,10 +22,11 @@ import com.runquest.app.domain.CalorieCalculator
 import com.runquest.app.domain.CompletedRun
 import com.runquest.app.domain.Drop
 import com.runquest.app.domain.Raid
-import com.runquest.app.domain.Equipment
-import com.runquest.app.domain.Combat
-import com.runquest.app.domain.ClassGrowth
 import com.runquest.app.domain.ExperienceCalculator
+import com.runquest.app.domain.Hatchery
+import com.runquest.app.domain.Loadout
+import com.runquest.app.domain.Pet
+import com.runquest.app.domain.StopDay
 import com.runquest.app.domain.PersonalBests
 import com.runquest.app.domain.RewardCalculator
 import com.runquest.app.domain.RewardOutcome
@@ -32,6 +36,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import java.time.Instant
 import java.time.ZoneId
+import kotlin.random.Random
 
 /**
  * 러닝 기록 저장과 보상(경험치·퀘스트·업적) 지급을 담당한다.
@@ -40,6 +45,8 @@ import java.time.ZoneId
 class RunRepository(
     private val db: AppDatabase,
     private val cloudSync: CloudSync = NoOpCloudSync,
+    /** 부화하는 펫의 종 추첨 */
+    private val random: Random = Random.Default,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
     private val runDao = db.runDao()
@@ -48,6 +55,8 @@ class RunRepository(
     private val itemDao = db.itemDao()
     private val activeRunDao = db.activeRunDao()
     private val heroDao = db.heroDao()
+    private val petDao = db.petDao()
+    private val stopVisitDao = db.stopVisitDao()
     private val active = ActiveHeroSource(db)
 
     /** 지금 캐릭터의 러닝 기록 */
@@ -88,13 +97,18 @@ class RunRepository(
      * 저장이 성공하면 같은 러닝이 다시 복원되지 않는다.
      */
     suspend fun saveRun(run: CompletedRun): RewardOutcome {
-        val (outcome, runId) = saveRunLocally(run)
+        val saved = saveRunLocally(run)
         // 기기에는 이미 저장되었다. 클라우드 반영 실패가 저장 실패로 보이지 않게 한다 (다음 동기화 때 다시 올라간다).
-        runCatching { cloudSync.runSaved(runId) }.onFailure { Log.w("RunRepository", "클라우드 반영 실패", it) }
-        return outcome
+        runCatching {
+            cloudSync.runSaved(saved.runId) // 러닝·아이템·캐릭터·펫·알
+            if (saved.hatchedEggUuids.isNotEmpty()) cloudSync.eggsDeleted(saved.hatchedEggUuids)
+        }.onFailure { Log.w("RunRepository", "클라우드 반영 실패", it) }
+        return saved.outcome
     }
 
-    private suspend fun saveRunLocally(run: CompletedRun): Pair<RewardOutcome, Long> = db.withTransaction {
+    private class SavedRun(val outcome: RewardOutcome, val runId: Long, val hatchedEggUuids: List<String>)
+
+    private suspend fun saveRunLocally(run: CompletedRun): SavedRun = db.withTransaction {
         // 러닝은 지금 캐릭터의 것이다 (러닝 중에는 캐릭터를 바꿀 수 없다)
         val hero = active.get() ?: error("캐릭터가 없습니다")
         val earlier = recordInputs(hero.id)
@@ -104,13 +118,12 @@ class RunRepository(
         val calories = character.toProfile()?.let {
             CalorieCalculator.kcal(it.weightKg, run.distanceMeters, run.activeMillis)
         }
-        // 지금 캐릭터의 전투력 (직업·레벨·장비)
+        // 지금 캐릭터의 전투력 (직업·레벨·장비·동행 펫)
         val now = Instant.ofEpochMilli(run.endedAt)
         val level = hero.level
-        val power = Combat.compute(
-            hero.cls, level,
-            ClassGrowth.baseStats(hero.cls, level) + Equipment.totalBonus(itemDao.getEquippedByHero(hero.id).map { it.toItem() }),
-        ).combatPower
+        val power = Loadout.combatPower(
+            hero.cls, level, itemDao.getEquippedByHero(hero.id).map { it.toItem() }, petDao.getCompanion(hero.id)?.toPet(),
+        )
         // 주간 월드보스: 이번 주 총 거리(모든 캐릭터) × 지금 전투력
         val raid = Raid.hit(
             earlierRuns = runDao.getAll().map { it.toRaidInput() },
@@ -180,6 +193,8 @@ class RunRepository(
             ),
             raid = raid,
         )
+        val hatched = growEggs(hero.id, run, outcome.levelAfter)
+        recordStopVisits(run)
 
         progressDao.insertQuestCompletions(
             outcome.completedQuests.map {
@@ -192,6 +207,43 @@ class RunRepository(
         )
         activeRunDao.deleteState()
         activeRunDao.deletePoints()
-        outcome to runId
+        SavedRun(outcome.copy(stopVisits = run.stopVisits, hatched = hatched.map { it.first }), runId, hatched.map { it.second })
+    }
+
+    /**
+     * 펫 알: 가진 알에 이번 거리를 더하고, 이번에 얻은 알은 얻은 지점 이후의 거리부터 센다.
+     * 거리를 채운 알은 부화시켜 펫(종 무작위, 등급 = 알 등급, 레벨 = 러닝 후 레벨)으로 바꾼다.
+     * @return 부화한 펫과 그 알의 uuid (클라우드에서 지울 것)
+     */
+    private suspend fun growEggs(heroId: Long, run: CompletedRun, level: Int): List<Pair<Pet, String>> {
+        val existing = petDao.getEggsByHero(heroId)
+        if (existing.isNotEmpty()) petDao.updateEggs(existing.map { it.copy(progressMeters = it.progressMeters + run.distanceMeters) })
+        val found = run.stopVisits.mapNotNull { visit ->
+            visit.egg?.let {
+                EggEntity(
+                    heroId = heroId, rarity = it.name, acquiredAt = run.endedAt,
+                    progressMeters = (run.distanceMeters - visit.atDistanceMeters).coerceAtLeast(0.0),
+                )
+            }
+        }
+        if (found.isNotEmpty()) petDao.insertEggs(found)
+        val ready = petDao.getEggsByHero(heroId).filter { it.toEgg().ready }
+        if (ready.isEmpty()) return emptyList()
+        petDao.deleteEggs(ready.map { it.id })
+        return ready.map { egg ->
+            val pet = Hatchery.hatch(egg.toEgg(), level, random, run.endedAt)
+            val id = petDao.insert(PetEntity.from(pet, heroId))
+            pet.copy(id = id) to egg.uuid
+        }
+    }
+
+    /** 거점 방문 기록 (하루 한 번 판정용, 종료 시각의 날짜). 어제보다 오래된 기록은 지운다. */
+    private suspend fun recordStopVisits(run: CompletedRun) {
+        val date = Instant.ofEpochMilli(run.endedAt).atZone(zone()).toLocalDate()
+        if (run.stopVisits.isNotEmpty()) {
+            val dayKey = StopDay.key(Instant.ofEpochMilli(run.endedAt), zone())
+            stopVisitDao.insertAll(run.stopVisits.map { StopVisitEntity(it.stopId, dayKey, run.endedAt) })
+        }
+        stopVisitDao.deleteBefore(date.minusDays(1).toString())
     }
 }

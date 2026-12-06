@@ -56,7 +56,7 @@ class GoalsTest {
     @Test
     fun goalTravelsWithTheSessionThroughCheckpointAndFinish() {
         val goal = RunGoal.Distance(1_000.0)
-        val session = TrackingSession(FilterConfig())
+        val session = TrackingSession(FilterConfig.RAW)
         session.start(0, 1_700_000_000_000, level = 1, goal = goal)
         for (sec in 0..150) {
             session.onLocation(LocationSample(37.0 + sec * 4.0 / 111_195.0, 127.0, sec * 1000L, 5f))
@@ -67,7 +67,7 @@ class GoalsTest {
         assertEquals(0.6, state.goalProgress!!, 0.01)
 
         // 강제 종료 후 복원해도 목표가 남는다
-        val restored = TrackingSession(FilterConfig())
+        val restored = TrackingSession(FilterConfig.RAW)
         restored.restore(session.checkpoint(150_000)!!)
         assertEquals(goal, restored.snapshot().goal)
 

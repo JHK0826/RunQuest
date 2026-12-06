@@ -11,7 +11,7 @@ class TrackingSessionTest {
 
     @Test
     fun `시작 일시정지 재개 종료 시 시간과 거리 누적`() {
-        val s = TrackingSession()
+        val s = TrackingSession(FilterConfig.RAW)
         s.start(nowElapsed = 0, nowWallClock = 1_000_000)
         s.onLocation(north(0.0, 0))
         s.onLocation(north(30.0, 10_000))
@@ -36,12 +36,12 @@ class TrackingSessionTest {
 
     @Test
     fun `대기 중에는 종료해도 결과 없음`() {
-        assertNull(TrackingSession().finish(0, 0))
+        assertNull(TrackingSession(FilterConfig.RAW).finish(0, 0))
     }
 
     @Test
     fun `대기 중에도 현재 위치는 갱신`() {
-        val s = TrackingSession()
+        val s = TrackingSession(FilterConfig.RAW)
         s.onLocation(north(0.0, 0))
         assertEquals(37.0, s.snapshot().lastLocation!!.latitude, 1e-9)
         assertEquals(0.0, s.snapshot().distanceMeters, 0.0)
@@ -52,7 +52,7 @@ class TrackingSessionTest {
         val levels = mutableListOf<Int>()
         var n = 0
         val roller = LootRoller { level -> levels += level; n++; if (n % 2 == 1) Drop.Gold(10) else null }
-        val s = TrackingSession(lootRoller = roller)
+        val s = TrackingSession(FilterConfig.RAW, lootRoller = roller)
         s.start(0, 0, level = 7)
         // 3 m/s 로 1,200m 이동 (400초, 10초 간격)
         for (i in 0..40) s.onLocation(north(i * 30.0, i * 10_000L))

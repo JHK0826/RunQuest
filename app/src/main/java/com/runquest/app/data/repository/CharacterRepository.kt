@@ -7,6 +7,7 @@ import com.runquest.app.data.db.CharacterEntity
 import com.runquest.app.data.db.HeroEntity
 import com.runquest.app.data.db.QuestCompletionEntity
 import com.runquest.app.data.sync.CloudSync
+import com.runquest.app.data.sync.DeletedHero
 import com.runquest.app.data.sync.NoOpCloudSync
 import com.runquest.app.domain.Appearance
 import com.runquest.app.domain.BodyProfile
@@ -61,13 +62,14 @@ class CharacterRepository(private val db: AppDatabase, private val cloudSync: Cl
 
     /**
      * 새 캐릭터를 만들고 지금 캐릭터로 고른다. 처음 만드는 캐릭터는 v6 까지의 단일 캐릭터 경험치·골드·아이템·기록을 물려받는다.
+     * 직업마다 캐릭터는 1명만 키울 수 있다.
      * @param profile 처음 만들 때 함께 입력한 신체 정보 (계정 공통)
-     * @return 새 캐릭터 id. 캐릭터 수가 최대면 null.
+     * @return 새 캐릭터 id. 같은 직업 캐릭터가 이미 있거나 캐릭터 수가 최대면 null.
      */
     suspend fun createHero(name: String, cls: CharacterClass, appearance: Appearance, profile: BodyProfile? = null): Long? {
         val id = db.withTransaction {
             val heroes = heroDao.getAll()
-            if (heroes.size >= HeroRules.MAX_HEROES) return@withTransaction null
+            if (heroes.size >= HeroRules.MAX_HEROES || heroes.any { it.cls == cls }) return@withTransaction null
             val account = characterDao.get() ?: CharacterEntity()
             val first = heroes.isEmpty()
             val now = System.currentTimeMillis()
@@ -98,6 +100,42 @@ class CharacterRepository(private val db: AppDatabase, private val cloudSync: Cl
             cloudSync.refreshStats() // 공개 프로필(레벨·칭호)
         }
         return id
+    }
+
+    /**
+     * 캐릭터 초기화: 캐릭터와 그 캐릭터의 러닝 기록(경로·구간)·아이템·펫·알을 모두 지운다 (클라우드에서도).
+     * 퀘스트·업적·친구·신체 정보는 계정 공통이라 그대로 둔다. 지운 캐릭터가 지금 캐릭터였으면 가장 최근에 달린 캐릭터로 바꾼다.
+     * 진행 중인(또는 복구를 기다리는) 러닝이 있으면 지우지 않는다.
+     * @return 지웠으면 true
+     */
+    suspend fun deleteHero(id: Long): Boolean {
+        val deleted = db.withTransaction {
+            if (db.activeRunDao().getState() != null) return@withTransaction null
+            val hero = heroDao.get(id) ?: return@withTransaction null
+            val petDao = db.petDao()
+            val info = DeletedHero(
+                heroUuid = hero.uuid,
+                runUuids = runDao.uuidsByHero(id),
+                itemUuids = itemDao.uuidsByHero(id),
+                petUuids = petDao.uuidsByHero(id),
+                eggUuids = petDao.eggUuidsByHero(id),
+            )
+            runDao.deletePointsByHero(id)
+            runDao.deleteSplitsByHero(id)
+            itemDao.deleteByHero(id) // 아이템이 러닝을 가리킬 수 있어 러닝보다 먼저
+            runDao.deleteByHero(id)
+            petDao.deleteByHero(id)
+            petDao.deleteEggsByHero(id)
+            heroDao.delete(id)
+            val account = characterDao.get()
+            if (account != null && account.activeHeroId == id) {
+                val next = heroDao.getAll().maxByOrNull { it.lastPlayedAt }
+                characterDao.upsert(account.copy(activeHeroId = next?.id))
+            }
+            info
+        } ?: return false
+        cloudSync.heroDeleted(deleted)
+        return true
     }
 
     /** 다른 캐릭터로 바꾼다 (진행 중인 러닝이 없을 때만 화면에서 부른다) */

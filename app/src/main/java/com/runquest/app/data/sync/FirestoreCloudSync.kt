@@ -8,6 +8,7 @@ import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.WriteBatch
 import com.runquest.app.data.account.AccountPrefs
 import com.runquest.app.data.settings.AppSettings
 import com.runquest.app.data.sync.FirestorePaths.leaderboardEntries
@@ -16,10 +17,7 @@ import com.runquest.app.data.sync.FirestorePaths.user
 import com.runquest.app.data.sync.FirestorePaths.userCollection
 import com.runquest.app.data.sync.FirestorePaths.worldBossEntries
 import com.runquest.app.domain.Raid
-import com.runquest.app.domain.Equipment
-import com.runquest.app.domain.Combat
-import com.runquest.app.domain.ClassGrowth
-import com.runquest.app.domain.CharacterClass
+import com.runquest.app.domain.Loadout
 import com.runquest.app.domain.social.Leaderboard
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -73,6 +71,17 @@ class FirestoreCloudSync(
             batch.set(firestore.user(uid), characterUpdate(it), SetOptions.merge())
         }
         batch.commit()
+        record.run.heroId?.let { heroId ->
+            // 알 적립(가진 알 모두)과 이번에 부화한 펫 (얻은 시각이 러닝 종료 시각과 같음). 알이 많을 수 있어 따로 나눠 올린다.
+            val writes = ArrayList<(WriteBatch) -> Unit>()
+            local.eggsOf(heroId).forEach { e ->
+                writes += { b -> b.set(firestore.userCollection(uid, FirestorePaths.EGGS).document(e.uuid), FirestoreMappers.eggToMap(e, record.heroUuid)) }
+            }
+            local.petsOf(heroId).filter { it.acquiredAt == endedAt }.forEach { p ->
+                writes += { b -> b.set(firestore.userCollection(uid, FirestorePaths.PETS).document(p.uuid), FirestoreMappers.petToMap(p, record.heroUuid)) }
+            }
+            commitChunked(writes)
+        }
         pushStats(uid)
     }
 
@@ -122,6 +131,55 @@ class FirestoreCloudSync(
         batch.set(firestore.userCollection(uid, FirestorePaths.HEROES).document(hero.uuid), FirestoreMappers.heroToMap(hero))
     }
 
+    /** 한 배치는 최대 500건이라 400건씩 나눠 보낸다 */
+    private fun commitChunked(writes: List<(WriteBatch) -> Unit>) {
+        writes.chunked(400).forEach { chunk ->
+            val batch = firestore.batch()
+            chunk.forEach { it(batch) }
+            batch.commit()
+        }
+    }
+
+    override fun petsChanged(petIds: List<Long>) = launchFor { uid ->
+        val pets = local.pets(petIds)
+        if (pets.isEmpty()) return@launchFor
+        val batch = firestore.batch()
+        pets.forEach {
+            batch.set(firestore.userCollection(uid, FirestorePaths.PETS).document(it.uuid), FirestoreMappers.petToMap(it, local.heroUuid(it.heroId)))
+        }
+        pets.mapNotNull { it.heroId }.distinct().forEach { id -> local.hero(id)?.let { putHero(batch, uid, it) } } // 강화 골드
+        batch.commit()
+        pushStats(uid) // 동행 펫이 바뀌면 전투력 → 랭킹·월드보스가 바뀐다
+    }
+
+    override fun petsDeleted(petUuids: List<String>) = deleteDocs(FirestorePaths.PETS, petUuids)
+
+    override fun eggsDeleted(eggUuids: List<String>) = deleteDocs(FirestorePaths.EGGS, eggUuids)
+
+    private fun deleteDocs(collection: String, uuids: List<String>) {
+        if (uuids.isEmpty()) return
+        launchFor { uid ->
+            val writes = ArrayList<(WriteBatch) -> Unit>()
+            uuids.forEach { id -> writes += { b -> b.delete(firestore.userCollection(uid, collection).document(id)) } }
+            commitChunked(writes)
+        }
+    }
+
+    override fun heroDeleted(deleted: DeletedHero) = launchFor { uid ->
+        val writes = ArrayList<(WriteBatch) -> Unit>()
+        fun delete(collection: String, ids: List<String>) =
+            ids.forEach { id -> writes += { b -> b.delete(firestore.userCollection(uid, collection).document(id)) } }
+        delete(FirestorePaths.RUNS, deleted.runUuids)
+        delete(FirestorePaths.ITEMS, deleted.itemUuids)
+        delete(FirestorePaths.PETS, deleted.petUuids)
+        delete(FirestorePaths.EGGS, deleted.eggUuids)
+        delete(FirestorePaths.HEROES, listOf(deleted.heroUuid))
+        // 지금 캐릭터가 바뀌었을 수 있다 (지운 캐릭터가 지금 캐릭터였으면 다른 캐릭터로)
+        local.character()?.let { characterUpdate(it) }?.let { update -> writes += { b -> b.set(firestore.user(uid), update, SetOptions.merge()) } }
+        commitChunked(writes)
+        pushStats(uid) // 지운 캐릭터의 거리·전투력·레벨을 랭킹·월드보스에서 뺀다
+    }
+
     override fun refreshStats() = launchFor { uid -> pushStats(uid) }
 
     override fun questCompleted(questId: String, periodKey: String) = launchFor { uid ->
@@ -147,11 +205,13 @@ class FirestoreCloudSync(
         val heroes = local.heroes()
         val runs = local.runs()
         val items = local.items()
+        val pets = local.pets()
         val nickname = prefs.nickname ?: "러너"
         val join = settings.settings.value.joinLeaderboard
         fun powerOf(h: com.runquest.app.data.db.HeroEntity): Int {
             val equipped = items.filter { it.heroId == h.id && it.equipped }.map { it.toItem() }
-            return Combat.compute(h.cls, h.level, ClassGrowth.baseStats(h.cls, h.level) + Equipment.totalBonus(equipped)).combatPower
+            val companion = pets.firstOrNull { it.heroId == h.id && it.companion }?.toPet()
+            return Loadout.combatPower(h.cls, h.level, equipped, companion)
         }
         // 랭킹: 월간·주간·일간 거리, 전투력, 레벨 × 전체·직업별 (랭킹 참여를 끄거나 기간 기록이 없으면 지운다)
         val clsById = heroes.associate { it.id to it.cls }

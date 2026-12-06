@@ -1,0 +1,14 @@
+{
+  "name": "runquest-rules-test",
+  "private": true,
+  "description": "Firestore 보안 규칙(firestore.rules)을 Firebase 에뮬레이터로 검사한다 (실기기 테스트 S-05·S-06 가상 대체)",
+  "type": "module",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-runquest \"node rules.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.10.0",
+    "firebase-tools": "^14.11.0"
+  }
+}

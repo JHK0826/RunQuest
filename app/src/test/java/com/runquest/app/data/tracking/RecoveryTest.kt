@@ -53,7 +53,7 @@ class RecoveryTest {
         db.close()
     }
 
-    private fun manager() = TrackingManager(FilterConfig(), LootRoller { Drop.Gold(10) }, ActiveRunStore(db), scope, clock)
+    private fun manager() = TrackingManager(FilterConfig.RAW, LootRoller { Drop.Gold(10) }, ActiveRunStore(db), scope, clock)
 
     private fun north(meters: Double, t: Long) = LocationSample(37.0 + meters / 111_195.0, 127.0, t, 5f)
 

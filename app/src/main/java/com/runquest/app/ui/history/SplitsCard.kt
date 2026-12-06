@@ -57,9 +57,10 @@ fun SplitsCard(splits: List<Split>, steps: Int?, activeMillis: Long) {
         }
 
         val speeds = splits.map { s -> if (s.durationMillis > 0) s.distanceMeters / s.durationMillis else 0.0 }
-        val maxSpeed = speeds.maxOrNull()?.takeIf { it > 0 } ?: 1.0
+        // 막대 길이·최고 구간은 사람이 달릴 수 있는 구간으로만 정한다 (v0.6.1 까지 GPS 끊김으로 생긴 비현실적인 구간 제외)
+        val maxSpeed = speeds.filterIndexed { i, _ -> splits[i].isPlausible }.maxOrNull()?.takeIf { it > 0 } ?: 1.0
         val full = splits.filter { it.distanceMeters >= 999.0 }
-        val best = full.minByOrNull { it.paceSecPerKm ?: Double.MAX_VALUE }?.takeIf { full.size >= 2 }
+        val best = full.filter { it.isPlausible }.minByOrNull { it.paceSecPerKm ?: Double.MAX_VALUE }?.takeIf { full.size >= 2 }
         val chart = AppTheme.colors
 
         Row(Modifier.fillMaxWidth()) {
@@ -78,6 +79,7 @@ fun SplitsCard(splits: List<Split>, steps: Int?, activeMillis: Long) {
                         append(if (split.distanceMeters >= 999.0) "${split.index + 1}킬로미터 " else "마지막 ${Formatters.km(split.distanceMeters)}킬로미터 ")
                         append("페이스 ${VoiceScript.pace(split.paceSecPerKm) ?: "기록 없음"}")
                         if (isBest) append(", 최고 구간")
+                        if (!split.isPlausible && split.durationMillis > 0) append(", GPS 오류로 보이는 구간")
                     }
                 },
                 verticalAlignment = Alignment.CenterVertically,
@@ -102,6 +104,7 @@ fun SplitsCard(splits: List<Split>, steps: Int?, activeMillis: Long) {
                 Text(
                     when {
                         isBest -> "★ 최고"
+                        !split.isPlausible && split.durationMillis > 0 -> "GPS 오류"
                         previous != null -> paceDelta(split.paceSecPerKm, previous.paceSecPerKm)
                         else -> ""
                     },

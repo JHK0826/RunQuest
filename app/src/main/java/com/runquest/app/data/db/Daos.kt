@@ -68,6 +68,19 @@ interface RunDao {
     /** v6 이전 기록(캐릭터 없음)을 [heroId] 로 옮긴다 */
     @Query("UPDATE runs SET heroId = :heroId WHERE heroId IS NULL")
     suspend fun adoptOrphans(heroId: Long)
+
+    @Query("SELECT uuid FROM runs WHERE heroId = :heroId")
+    suspend fun uuidsByHero(heroId: Long): List<String>
+
+    /** 캐릭터 초기화: 그 캐릭터의 러닝·경로·구간을 지운다 */
+    @Query("DELETE FROM run_points WHERE runId IN (SELECT id FROM runs WHERE heroId = :heroId)")
+    suspend fun deletePointsByHero(heroId: Long)
+
+    @Query("DELETE FROM run_splits WHERE runId IN (SELECT id FROM runs WHERE heroId = :heroId)")
+    suspend fun deleteSplitsByHero(heroId: Long)
+
+    @Query("DELETE FROM runs WHERE heroId = :heroId")
+    suspend fun deleteByHero(heroId: Long)
 }
 
 @Dao
@@ -92,6 +105,9 @@ interface HeroDao {
 
     @Query("DELETE FROM heroes")
     suspend fun deleteAll()
+
+    @Query("DELETE FROM heroes WHERE id = :id")
+    suspend fun delete(id: Long)
 }
 
 @Dao
@@ -189,6 +205,12 @@ interface ItemDao {
     /** v6 이전 아이템(캐릭터 없음)을 [heroId] 로 옮긴다 */
     @Query("UPDATE items SET heroId = :heroId WHERE heroId IS NULL")
     suspend fun adoptOrphans(heroId: Long)
+
+    @Query("SELECT uuid FROM items WHERE heroId = :heroId")
+    suspend fun uuidsByHero(heroId: Long): List<String>
+
+    @Query("DELETE FROM items WHERE heroId = :heroId")
+    suspend fun deleteByHero(heroId: Long)
 }
 
 @Dao
@@ -210,4 +232,103 @@ interface ActiveRunDao {
 
     @Query("DELETE FROM active_run_points")
     suspend fun deletePoints()
+}
+
+@Dao
+interface PetDao {
+    @Query("SELECT * FROM pets WHERE heroId = :heroId ORDER BY acquiredAt DESC, id DESC")
+    fun observeByHero(heroId: Long): Flow<List<PetEntity>>
+
+    @Query("SELECT * FROM pets WHERE heroId = :heroId ORDER BY acquiredAt DESC, id DESC")
+    suspend fun getByHero(heroId: Long): List<PetEntity>
+
+    @Query("SELECT * FROM pets WHERE heroId = :heroId AND companion = 1 ORDER BY id LIMIT 1")
+    fun observeCompanion(heroId: Long): Flow<PetEntity?>
+
+    @Query("SELECT * FROM pets WHERE heroId = :heroId AND companion = 1 ORDER BY id LIMIT 1")
+    suspend fun getCompanion(heroId: Long): PetEntity?
+
+    @Query("SELECT * FROM pets ORDER BY id")
+    suspend fun getAll(): List<PetEntity>
+
+    @Query("SELECT * FROM pets WHERE id = :id")
+    suspend fun get(id: Long): PetEntity?
+
+    @Query("SELECT * FROM pets WHERE id IN (:ids)")
+    suspend fun getByIds(ids: List<Long>): List<PetEntity>
+
+    @Insert
+    suspend fun insert(pet: PetEntity): Long
+
+    @Insert
+    suspend fun insertAll(pets: List<PetEntity>): List<Long>
+
+    @Update
+    suspend fun update(pet: PetEntity)
+
+    @Query("SELECT id FROM pets WHERE heroId = :heroId AND companion = 1")
+    suspend fun companionIds(heroId: Long): List<Long>
+
+    /** 캐릭터의 동행 펫을 모두 해제한다 */
+    @Query("UPDATE pets SET companion = 0 WHERE heroId = :heroId AND companion = 1")
+    suspend fun clearCompanion(heroId: Long)
+
+    @Query("DELETE FROM pets WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
+    @Query("DELETE FROM pets")
+    suspend fun deleteAll()
+
+    @Query("SELECT * FROM eggs WHERE heroId = :heroId ORDER BY acquiredAt, id")
+    fun observeEggsByHero(heroId: Long): Flow<List<EggEntity>>
+
+    @Query("SELECT * FROM eggs WHERE heroId = :heroId ORDER BY acquiredAt, id")
+    suspend fun getEggsByHero(heroId: Long): List<EggEntity>
+
+    @Query("SELECT * FROM eggs ORDER BY id")
+    suspend fun getAllEggs(): List<EggEntity>
+
+    @Insert
+    suspend fun insertEggs(eggs: List<EggEntity>): List<Long>
+
+    @Update
+    suspend fun updateEggs(eggs: List<EggEntity>)
+
+    @Query("DELETE FROM eggs WHERE id IN (:ids)")
+    suspend fun deleteEggs(ids: List<Long>)
+
+    @Query("DELETE FROM eggs")
+    suspend fun deleteAllEggs()
+
+    @Query("SELECT uuid FROM pets WHERE heroId = :heroId")
+    suspend fun uuidsByHero(heroId: Long): List<String>
+
+    @Query("DELETE FROM pets WHERE heroId = :heroId")
+    suspend fun deleteByHero(heroId: Long)
+
+    @Query("SELECT uuid FROM eggs WHERE heroId = :heroId")
+    suspend fun eggUuidsByHero(heroId: Long): List<String>
+
+    @Query("DELETE FROM eggs WHERE heroId = :heroId")
+    suspend fun deleteEggsByHero(heroId: Long)
+}
+
+@Dao
+interface StopVisitDao {
+    /** [dayKey] 날짜에 보상을 받은 거점 ID */
+    @Query("SELECT stopId FROM stop_visits WHERE dayKey = :dayKey")
+    suspend fun stopIdsOn(dayKey: String): List<String>
+
+    @Query("SELECT * FROM stop_visits ORDER BY visitedAt")
+    fun observeAll(): Flow<List<StopVisitEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(visits: List<StopVisitEntity>)
+
+    /** [dayKey] 보다 앞선 날짜의 기록을 지운다 (yyyy-MM-dd 라 문자열 비교가 날짜 비교와 같다) */
+    @Query("DELETE FROM stop_visits WHERE dayKey < :dayKey")
+    suspend fun deleteBefore(dayKey: String)
+
+    @Query("DELETE FROM stop_visits")
+    suspend fun deleteAll()
 }
