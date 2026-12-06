@@ -38,6 +38,7 @@ import com.runquest.app.ui.quest.RaidScreen
 import com.runquest.app.ui.quest.RaidViewModel
 import com.runquest.app.ui.quest.WorldBossSource
 import com.runquest.app.ui.theme.RunQuestTheme
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -255,12 +256,24 @@ class VirtualSystemTest {
         return size
     }
 
-    /** 무작위 입력에서 뺄 버튼: 꺼진 버튼, 글자 입력란을 여는 버튼 (이름·닉네임·친구 코드·신체 정보) */
+    /**
+     * 무작위 입력에서 뺄 버튼: 꺼진 버튼, 글자 입력란을 여는 버튼 (이름·닉네임·친구 코드·신체 정보).
+     * Robolectric 에서는 글자 입력란이 든 대화상자(AlertDialog)를 열면 측정이 끝나지 않아 화면이 쉬지 않고(AppNotIdleException)
+     * 테스트가 멈춘다 (앱 코드 없이 AlertDialog + OutlinedTextField 만으로도 같다. 테스트 도구 문제).
+     */
     private fun skipInMonkey(node: androidx.compose.ui.semantics.SemanticsNode): Boolean {
         // 꺼진 버튼(예: GPS 대기 중인 시작 버튼)은 실제 화면에서 눌리지 않으므로 누르지 않는다
         if (node.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled)) return true
         val label = describe(node)
+        // 캐릭터 만들기는 신체 정보가 없고 수집에 동의했으면 만들기 전에 신체 정보 입력 창을 연다
+        // (무작위 입력이 설정에서 신체 정보 수집 동의를 켤 수 있다)
+        if (label == "캐릭터 만들기" && opensProfileDialog()) return true
         return listOf("이름 변경", "닉네임", "친구 추가", "친구 코드", "신체 정보", "입력하기", "✏️").any { it in label } ||
             node.config.contains(androidx.compose.ui.semantics.SemanticsActions.SetText)
+    }
+
+    /** 캐릭터 만들기 버튼이 신체 정보 입력 창을 여는 상태인지 (신체 정보 없음 + 수집 동의, 캐릭터 만들기 화면과 같은 조건) */
+    private fun opensProfileDialog(): Boolean = runBlocking {
+        c.appSettings.settings.value.consent.bodyInfo && c.characterRepository.observeProfile().first() == null
     }
 }

@@ -176,9 +176,13 @@ fun CharacterCreationScreen(
         val full = (list?.heroes?.size ?: 0) >= HeroRules.MAX_HEROES && editing == null
         Button(
             onClick = {
+                val loaded = list
                 when {
                     editing != null -> viewModel.updateLook(appearance, onDone)
-                    list?.profile == null && list?.bodyConsent != false -> askProfile = true
+                    // 아직 불러오는 중: 신체 정보가 있는지, 수집에 동의했는지 모르니 누름을 무시한다
+                    // (동의하지 않은 사용자에게 신체 정보 입력 창을 띄우지 않도록)
+                    loaded == null -> Unit
+                    loaded.profile == null && loaded.bodyConsent -> askProfile = true
                     else -> create(null)
                 }
             },
