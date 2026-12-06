@@ -32,7 +32,7 @@ GPS로 측정한 러닝 거리·속도를 경험치로 바꿔 가상 캐릭터�
 | FR-07 | 기록 목록·상세 | 러닝 목록과 상세(경로 지도, 기록, 보상, 필터 결과)를 보여 주고 삭제할 수 있다. | 3 | 필수 | `ui/history` | F-15, ScreenshotTest | 완료 |
 | FR-08 | 경험치 산정 | 경험치 = 거리(km) × 100 × 페이스 배율(×0.5~×2.0, 페이스 구간별). | 4 | 필수 | `domain/Experience` | F-13, ExperienceTest | 완료 |
 | FR-09 | 레벨·칭호·능력치 | 누적 경험치로 레벨(최대 99)·칭호(6단계 + 직업)를 정하고, 직업·레벨로 능력치 5종(힘·민첩·지력·의지·지구력)을, 장비를 더해 세부 스테이터스와 전투력을 계산한다. | 4 | 필수 | `domain/Experience`, `domain/Classes`, `domain/Rewards` | F-17, ExperienceTest, QuestAndRewardTest | 완료 |
-| FR-10 | 부정 사용 방지 필터 | 정확도 25m 초과 좌표, 시간 역행, 모의 위치(릴리스)를 버리고, 시속 약 23km(6.5m/s) 초과 구간은 차량·자전거로 보고 거리에서 뺀다. 통과한 좌표는 칼만 필터로 흔들림을 다듬어 경로·거리에 쓰고, 다듬은 좌표 기준 5m 미만 이동은 더하지 않는다. | 4 | 필수 | `domain/LocationFilter`, `domain/GpsSmoother` | S-01, S-02, LocationFilterTest | 완료 |
+| FR-10 | 부정 사용 방지 필터 | 정확도 25m 초과 좌표, 시간 역행, 모의 위치(릴리스)를 버리고, 시속 약 23km(6.5m/s) 초과 구간은 차량·자전거로 보고 거리에서 뺀다. 3m 미만 흔들림은 더하지 않는다. | 4 | 필수 | `domain/LocationFilter` | S-01, S-02, LocationFilterTest | 완료 |
 | FR-11 | 캐릭터 화면 | 직업·칭호 단계·외형별 캐릭터 그림(픽셀 아트), 레벨·칭호·경험치 바, 스테이터스·세부 스테이터스·패시브·전투력, 장착 장비, 개인 기록을 보여 준다. | 5 | 필수 | `ui/character` | F-17, ScreenshotTest | 완료 |
 | FR-12 | 퀘스트 | 일일 4개·주간 4개 퀘스트의 진행도를 보여 주고, 완료 시 보상 경험치를 기간당 한 번만 준다. 일일 던전·월드보스 보상도 같은 방식(퀘스트 완료 기록)으로 한 번만 준다. | 5 | 필수 | `domain/Quests`, `ui/quest` | F-18, QuestAndRewardTest, RunRepositoryTest | 완료 |
 | FR-13 | 업적 | 업적 18개를 조건 달성 시 해금하고 날짜를 기록한다. | 5 | 필수 | `domain/Achievements` | F-18, QuestAndRewardTest | 완료 |
@@ -48,7 +48,7 @@ GPS로 측정한 러닝 거리·속도를 경험치로 바꿔 가상 캐릭터�
 | FR-19 | 친구 | 소셜 탭에서 6자리 친구 코드로 친구를 추가·삭제하고, 친구 목록(레벨·칭호·직업)을 보여 준다. 랭킹은 FR-37. | 권장 | `data/social`, `ui/social` | F-21, AccountDomainTest | 완료 |
 | FR-20 | 강제 종료 복구 | 러닝 중 상태를 계속 저장하고, 앱이 종료된 뒤 다시 열면 일시정지 상태로 복원한다. 기록 저장에 실패해도 러닝을 되돌려 다시 저장할 수 있다. | 권장 | `service/TrackingManager`, `data/tracking/ActiveRunStore` | R-02, RecoveryTest | 완료 |
 | FR-21 | 1km 구간 기록 | 1km 경계를 지난 시각을 보간해 구간 시간을 기록하고, 상세 화면에 구간 표·속도 막대(최고 구간 강조)를 보여 준다. | 권장 | `TrackingSession`, `ui/history/SplitsCard` | F-10, TrackingFeaturesTest | 완료 |
-| FR-22 | 자동 일시정지 | 10초 동안 움직임이 없으면 자동 일시정지하고 다시 움직이면 재개한다. 기다린 시간은 운동 시간에서 뺀다. GPS 신호가 약한 동안은 멈췄는지 알 수 없으므로 시간을 계속 세고, 신호가 돌아오면 그사이 멈춰 있던 시간을 뺀다. | 권장 | `TrackingSession` | F-11, TrackingFeaturesTest | 완료 |
+| FR-22 | 자동 일시정지 | 10초 동안 움직임이 없으면 자동 일시정지하고 다시 움직이면 재개한다. 기다린 시간은 운동 시간에서 뺀다. | 권장 | `TrackingSession` | F-11, TrackingFeaturesTest | 완료 |
 | FR-23 | 음성 안내 | 1km 구간, 목표 절반·달성, 자동 일시정지·재개, 희귀 이상 아이템 획득을 한국어 음성으로 알린다. | 권장 | `service/VoiceCoach`, `domain/VoiceScript` | F-09, F-10, TrackingFeaturesTest, GoalsTest | 완료 |
 | FR-24 | 걸음 수 검사 | 걸음 센서로 케이던스를 기록하고, 걸음 없이 빠르게 이동한 구간(자전거 등)을 거리에서 뺀다. | 권장 | `domain/CadenceGuard`, `data/sensor` | S-03, TrackingFeaturesTest | 완료 |
 | FR-25 | 러닝 목표 | 거리(3·5·10km·하프)·시간(20~60분) 목표를 고르고, 진행률·남은 양을 표시하며 달성 여부를 보상 창에 보여 준다. | 권장 | `domain/Goals`, `RunScreen` | F-09, GoalsTest | 완료 |
@@ -77,7 +77,7 @@ GPS로 측정한 러닝 거리·속도를 경험치로 바꿔 가상 캐릭터�
 | NFR-06 | 보안 | 본인 데이터만 읽고 쓸 수 있어야 하고, 부정 기록을 막아야 한다. | Firestore 보안 규칙, 모의 위치 차단, 정식 서명 APK | S-01~S-07 | 구현 완료 |
 | NFR-07 | 개인정보 | 위치·신체 정보의 수집 목적과 범위를 알리고 사용자가 선택할 수 있어야 한다. | 처리방침(PRIVACY.md·앱 안), 시작 동의(필수·선택), 선택 업로드, 백업 범위 제한 | F-26, I-06, PrivacyTest, ConsentTest | 구현 완료 |
 | NFR-08 | 안정성 | 비정상 종료·저장 실패에도 기록이 사라지지 않아야 한다. | 강제 종료 후 복원, 저장 실패 시 재시도 | R-02, RecoveryTest | 구현 완료 |
-| NFR-09 | 유지보수성 | 구조가 명확하고 변경을 자동으로 검증해야 한다. | MVVM, 순수 Kotlin 도메인, 자동 테스트 235개, CI | CI 전 커밋 통과 | 구현 완료 |
+| NFR-09 | 유지보수성 | 구조가 명확하고 변경을 자동으로 검증해야 한다. | MVVM, 순수 Kotlin 도메인, 자동 테스트 193개, CI | CI 전 커밋 통과 | 구현 완료 |
 | NFR-10 | 접근성 | 누구나 읽기 쉬운 화면이어야 한다. | 글자 대비 4.5:1·그래픽 3:1(WCAG), 색만으로 구분하지 않기, 다크 모드 | ThemeContrastTest, U-02, U-06 | 구현 완료 |
 | NFR-11 | 비용 | 운영 비용 없이 서비스할 수 있어야 한다. | 오픈소스 지도(OSM), Firebase 무료 요금제, GitHub Actions | — | 구현 완료 |
 

@@ -41,8 +41,7 @@
 | 저장소 | `git clone https://github.com/JHK0826/RunQuest.git` |
 | Firebase 설정(선택) | Firebase 콘솔에서 받은 `google-services.json`을 `app/`에 둔다 (커밋 금지). 없으면 로컬 전용 모드로 빌드 |
 | 빌드 | `./gradlew assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk` |
-| 테스트 | `./gradlew testDebugUnitTest` (자동 테스트 235개, 가상 테스트 32개 포함) |
-| 보안 규칙 테스트 | `cd tools/rules-test && npm install && npm test` (Node.js 18+, Java 11+). Firebase 에뮬레이터에서 `firestore.rules`의 허용·거부 21가지를 확인, 로그인 불필요 |
+| 테스트 | `./gradlew testDebugUnitTest` (자동 테스트 193개) |
 | 화면 캡처 갱신 | `./gradlew recordRoborazziDebug` → `docs/screenshots/` |
 | 보고서 다시 만들기 | `python3 docs/report/build_report.py` (python-docx, Pillow 필요), 산출물 DOCX는 `python3 docs/report/build_deliverables.py` (pandoc 추가 필요) |
 | Firestore 보안 규칙 배포 | `bash tools/deploy_firebase.sh` (Node.js 18+, 프로젝트 ID 는 `app/google-services.json` 에서 읽음, `--check` 는 문법 검사만) |
@@ -77,14 +76,6 @@
 | 사용량 확인 | Firestore Database → 사용량, 프로젝트 개요 → 사용량 및 결제 (무료 요금제 한도 확인) |
 | 보안 규칙 시험 | Firestore → 규칙 → 규칙 플레이그라운드 (인증 uid를 바꿔 다른 사용자 문서 접근이 거부되는지 확인) |
 
-![Authentication → 로그인 방법: Google 제공업체 사용 설정됨](screenshots/console/02_auth_sign_in.png)
-
-*Authentication → 로그인 방법: Google 제공업체 사용 설정됨*
-
-![Firestore Database → 규칙: 왼쪽은 게시 기록(별표가 지금 적용 중인 규칙), 오른쪽은 게시된 규칙(저장소의 firestore.rules)](screenshots/console/04_firestore_rules.png)
-
-*Firestore Database → 규칙: 왼쪽은 게시 기록(별표가 지금 적용 중인 규칙), 오른쪽은 게시된 규칙(저장소의 firestore.rules)*
-
 ## 6. 관리자 작업 (Firebase 콘솔)
 RunQuest에는 별도 관리자 웹이 없다. 아래 작업은 Firebase 콘솔에서 프로젝트 소유자가 직접 한다.
 
@@ -93,19 +84,11 @@ RunQuest에는 별도 관리자 웹이 없다. 아래 작업은 Firebase 콘솔�
 2. `value`(거리 m·전투력·레벨) 또는 `damage`가 비정상적으로 큰 항목(예: 한 주 300km = 300,000 이상)을 찾는다.
 3. 그 문서를 삭제한다(같은 uid의 다른 보드 항목도 확인). 같은 사용자가 반복하면 6.3으로 계정을 정지한다. 앱이 다음 동기화 때 값을 다시 올리므로, 원인이 기기 데이터면 계정 정지가 필요하다.
 
-![Firestore Database → 데이터 → rankings: 랭킹 보드 목록(거리 일 D·주 W·월 M, 레벨, 전투력 × 전체 ALL·직업별). 보드를 고르면 오른쪽에 entries 컬렉션이 보인다](screenshots/console/03_firestore_data.png)
-
-*Firestore Database → 데이터 → rankings: 랭킹 보드 목록(거리 일 D·주 W·월 M, 레벨, 전투력 × 전체 ALL·직업별). 보드를 고르면 오른쪽에 entries 컬렉션이 보인다*
-
 ### 6.2 부적절한 닉네임 조치
 `public_profiles/{uid}`, `users/{uid}`, 지금 기간 `rankings/{board}/entries/{uid}`, 이번 주 `world_boss/{week}/entries/{uid}`의 `nickname` 필드를 적절한 값으로 고친다.
 
 ### 6.3 계정 정지
 Authentication → 사용자 → 해당 계정 메뉴 → **계정 사용 중지**. 정지된 계정은 다시 로그인할 수 없다.
-
-![Authentication → 사용자: 가입자 목록과 계정 메뉴(비밀번호 재설정·계정 사용 중지·계정 삭제). 이메일·사용자 UID는 가렸다](screenshots/console/01_auth_users.png)
-
-*Authentication → 사용자: 가입자 목록과 계정 메뉴(비밀번호 재설정·계정 사용 중지·계정 삭제). 이메일·사용자 UID는 가렸다*
 
 ### 6.4 데이터 삭제 요청 처리
 - 사용자는 앱의 계정 화면 → **계정 삭제**로 직접 지울 수 있다.
@@ -119,7 +102,7 @@ Authentication → 사용자 → 해당 계정 메뉴 → **계정 사용 중지
 | 던전에 다시 들어가고 싶음 | 하루 한 번만 입장할 수 있다(계정 공통, 0시에 다시 열림). 그날 더 달릴 계획이면 달린 뒤 입장하도록 안내 |
 | 로그인 화면이 안 나옴 | `GOOGLE_SERVICES_JSON` 없이 빌드됨 → secret 등록 후 새 버전 릴리스 |
 | 동기화가 안 됨 | 네트워크 확인 후 계정 화면 `지금 동기화`. 콘솔 규칙이 게시되었는지 확인 |
-| 거리가 이상하게 짧음 | 정확도 25m 초과·시속 23km 초과 구간·걸음 없는 이동은 제외됨. 기록 상세의 필터 결과 확인. 좌표는 칼만 필터로 다듬고 5m 이상 움직여야 더하므로, 마지막 5m 미만 이동은 거리에 들어가지 않음 |
+| 거리가 이상하게 짧음 | 정확도 25m 초과·시속 23km 초과 구간·걸음 없는 이동은 제외됨. 기록 상세의 필터 결과 확인 |
 | 화면을 끄면 기록이 멈춤 | 일부 제조사의 배터리 최적화 → 설정 → 앱 → RunQuest → 배터리 → 제한 없음 |
 | 업데이트 설치 실패 | 서명이 다른 APK(v0.2.0 이하) 위에 설치 → 한 번 지우고 설치 |
 | CI 실패 | Actions 로그 확인. 테스트 실패면 원인 수정, 네트워크 오류면 한 번 다시 실행 |
