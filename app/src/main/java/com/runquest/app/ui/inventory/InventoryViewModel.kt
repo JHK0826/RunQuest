@@ -1,5 +1,8 @@
 package com.runquest.app.ui.inventory
 
+import com.runquest.app.domain.CharacterStats
+import kotlinx.coroutines.flow.flowOf
+import com.runquest.app.data.repository.PetRepository
 import com.runquest.app.domain.ItemOptions
 import com.runquest.app.domain.OptionResult
 import com.runquest.app.domain.OptionAction
@@ -47,6 +50,7 @@ data class InventoryUiState(
 class InventoryViewModel(
     private val itemRepository: ItemRepository,
     characterRepository: CharacterRepository,
+    petRepository: PetRepository? = null,
 ) : ViewModel() {
 
     private val filter = MutableStateFlow<EquipmentSlot?>(null)
@@ -57,12 +61,13 @@ class InventoryViewModel(
     val message: StateFlow<String?> = _message.asStateFlow()
 
     val uiState: StateFlow<InventoryUiState> = combine(
-        itemRepository.observeItems(),
+        combine(itemRepository.observeItems(), petRepository?.observeCompanion() ?: flowOf(null), ::Pair),
         characterRepository.observeActiveHero(),
         combine(filter, sort, ::Pair),
         selectedId,
-    ) { items, hero, (f, order), sel ->
-        val calc = hero?.let { InventoryCalculator(it.cls, it.level, items) }
+    ) { (items, companion), hero, (f, order), sel ->
+        // 동행 펫 능력치도 더해 캐릭터 화면과 같은 전투력으로 비교한다
+        val calc = hero?.let { InventoryCalculator(it.cls, it.level, items, companion?.stats ?: CharacterStats.ZERO) }
         val sorted = calc?.sorted(order) ?: items.sortedByDescending { it.rarity.ordinal }
         InventoryUiState(
             loaded = true,

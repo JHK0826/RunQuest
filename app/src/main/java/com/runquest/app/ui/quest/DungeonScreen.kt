@@ -1,5 +1,8 @@
 package com.runquest.app.ui.quest
 
+import kotlinx.coroutines.flow.flowOf
+import com.runquest.app.data.repository.PetRepository
+import com.runquest.app.domain.Loadout
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.BlendMode
 import com.runquest.app.ui.components.BossSprite
@@ -124,6 +127,7 @@ class DungeonViewModel(
     itemRepository: ItemRepository,
     private val dungeons: DungeonRepository,
     private val clock: () -> Instant = { Instant.now() },
+    petRepository: PetRepository? = null,
 ) : ViewModel() {
     private val _phase = MutableStateFlow<DungeonPhase>(DungeonPhase.Lobby)
     val phase: StateFlow<DungeonPhase> = _phase.asStateFlow()
@@ -137,10 +141,11 @@ class DungeonViewModel(
         runRepository.observeAllRuns(), // 오늘 모든 캐릭터의 기록
         itemRepository.observeItems(),
         dungeons.observeToday(clock),
-    ) { hero, runs, items, entered ->
+        petRepository?.observeCompanion() ?: flowOf(null),
+    ) { hero, runs, items, entered, companion ->
         hero ?: return@combine null
         val level = hero.level
-        val power = Combat.compute(hero.cls, level, ClassGrowth.baseStats(hero.cls, level) + Equipment.totalBonus(items)).combatPower
+        val power = Loadout.combatPower(hero.cls, level, items, companion)
         val now = clock()
         val zone = ZoneId.systemDefault()
         val meters = Dungeons.todayMeters(runs.map { it.endedAt to it.distanceMeters }, now, zone)

@@ -35,6 +35,9 @@ class RecordingCloudSync : CloudSync {
     override fun characterChanged() { calls += "characterChanged" }
     override fun refreshStats() { calls += "refreshStats" }
     override fun privacyChanged() { calls += "privacyChanged" }
+    override fun petsChanged(petIds: List<Long>) { calls += "petsChanged:${petIds.sorted()}" }
+    override fun petsDeleted(petUuids: List<String>) { calls += "petsDeleted:${petUuids.size}" }
+    override fun eggsDeleted(eggUuids: List<String>) { calls += "eggsDeleted:${eggUuids.size}" }
 }
 
 /** nextDouble() 이 항상 [value] 인 Random */

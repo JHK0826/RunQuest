@@ -76,6 +76,12 @@ class CloudSyncRepository(
         snapshot.heroes.forEach { h ->
             writes += { b -> b.set(firestore.userCollection(uid, FirestorePaths.HEROES).document(h.uuid), FirestoreMappers.heroToMap(h)) }
         }
+        snapshot.pets.forEach { (p, heroUuid) ->
+            writes += { b -> b.set(firestore.userCollection(uid, FirestorePaths.PETS).document(p.uuid), FirestoreMappers.petToMap(p, heroUuid)) }
+        }
+        snapshot.eggs.forEach { (e, heroUuid) ->
+            writes += { b -> b.set(firestore.userCollection(uid, FirestorePaths.EGGS).document(e.uuid), FirestoreMappers.eggToMap(e, heroUuid)) }
+        }
         snapshot.quests.forEach { q ->
             writes += { b -> b.set(firestore.userCollection(uid, FirestorePaths.QUESTS).document(FirestoreMappers.questDocId(q)), FirestoreMappers.questToMap(q)) }
         }
@@ -122,6 +128,8 @@ class CloudSyncRepository(
             achievements = docs(FirestorePaths.ACHIEVEMENTS).map(FirestoreMappers::mapToAchievement),
             heroes = docs(FirestorePaths.HEROES).map(FirestoreMappers::mapToHero),
             activeHeroUuid = characterMap?.get("activeHeroUuid") as? String,
+            pets = docs(FirestorePaths.PETS).map(FirestoreMappers::mapToPet),
+            eggs = docs(FirestorePaths.EGGS).map(FirestoreMappers::mapToEgg),
         )
         local.replaceAll(snapshot)
     }

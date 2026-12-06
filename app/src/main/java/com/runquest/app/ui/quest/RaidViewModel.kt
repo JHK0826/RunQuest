@@ -1,5 +1,8 @@
 package com.runquest.app.ui.quest
 
+import kotlinx.coroutines.flow.flowOf
+import com.runquest.app.data.repository.PetRepository
+import com.runquest.app.domain.Loadout
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.runquest.app.data.repository.CharacterRepository
@@ -86,6 +89,7 @@ class RaidViewModel(
     private val optedOut: () -> Boolean = { false },
     private val clock: () -> Instant = { Instant.now() },
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
+    petRepository: PetRepository? = null,
 ) : ViewModel() {
 
     private val remote = MutableStateFlow(Remote())
@@ -102,12 +106,13 @@ class RaidViewModel(
         runRepository.observeAllRuns(), // 이번 주 내 피해는 모든 캐릭터 합계
         itemRepository.observeItems(),
         remote,
-    ) { hero, runs, items, r ->
+        petRepository?.observeCompanion() ?: flowOf(null),
+    ) { hero, runs, items, r, companion ->
         hero ?: return@combine null
         val now = clock()
         val week = Raid.weekKey(now, zone())
         val level = hero.level
-        val power = Combat.compute(hero.cls, level, ClassGrowth.baseStats(hero.cls, level) + Equipment.totalBonus(items)).combatPower
+        val power = Loadout.combatPower(hero.cls, level, items, companion)
         val raidRuns = runs.map { it.toRaidInput() }
         RaidUiState(
             boss = Raid.bossFor(week),

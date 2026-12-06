@@ -19,6 +19,15 @@ interface CloudSync {
     /** 퀘스트 완료 기록이 생김 (러닝 밖에서: 월드보스 보상 받기) */
     fun questCompleted(questId: String, periodKey: String) = Unit
 
+    /** 펫이 바뀜 (동행·강화·합성). 펫과 가진 캐릭터(강화 골드)를 올린다. 러닝 저장 때의 알 적립·부화는 [runSaved] 가 올린다. */
+    fun petsChanged(petIds: List<Long>) = Unit
+
+    /** 펫을 지움 (합성 재료) */
+    fun petsDeleted(petUuids: List<String>) = Unit
+
+    /** 알을 지움 (부화) */
+    fun eggsDeleted(eggUuids: List<String>) = Unit
+
     /** 이번 주 랭킹 항목과 공개 프로필(레벨)을 다시 계산해 올린다. */
     fun refreshStats()
 

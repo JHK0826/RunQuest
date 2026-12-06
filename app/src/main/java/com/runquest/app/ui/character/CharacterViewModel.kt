@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.runquest.app.data.db.HeroEntity
 import com.runquest.app.data.repository.CharacterRepository
 import com.runquest.app.data.repository.ItemRepository
+import com.runquest.app.data.repository.PetRepository
 import com.runquest.app.data.repository.RunRepository
 import com.runquest.app.data.settings.AppSettings
 import com.runquest.app.domain.BodyProfile
@@ -18,6 +19,7 @@ import com.runquest.app.domain.EquipmentSlot
 import com.runquest.app.domain.Item
 import com.runquest.app.domain.LevelInfo
 import com.runquest.app.domain.LevelSystem
+import com.runquest.app.domain.Pet
 import com.runquest.app.domain.PlayerRecords
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -43,13 +45,18 @@ data class CharacterUiState(
     val heroCount: Int,
     /** 신체 정보 수집에 동의했는지 */
     val bodyConsent: Boolean = true,
+    /** 동행 펫 (없으면 null) */
+    val companion: Pet? = null,
 ) {
     val name: String get() = hero.name
     val totalXp: Long get() = hero.totalXp
     val gold: Long get() = hero.gold
 
-    /** 최종 능력치 = 기본 + 장비 */
-    val totalStats: CharacterStats get() = stats + equipmentBonus
+    /** 동행 펫 능력치 */
+    val petBonus: CharacterStats get() = companion?.stats ?: CharacterStats.ZERO
+
+    /** 최종 능력치 = 기본 + 장비 + 동행 펫 */
+    val totalStats: CharacterStats get() = stats + equipmentBonus + petBonus
 
     /** 세부 스테이터스 (패시브 포함) */
     val combat: CombatStats get() = Combat.compute(hero.cls, levelInfo.level, totalStats)
@@ -60,6 +67,7 @@ class CharacterViewModel(
     runRepository: RunRepository,
     itemRepository: ItemRepository,
     private val appSettings: AppSettings? = null,
+    petRepository: PetRepository? = null,
 ) : ViewModel() {
 
     val uiState: StateFlow<CharacterUiState?> = combine(
@@ -67,7 +75,8 @@ class CharacterViewModel(
         characterRepository.observeActiveHero().filterNotNull(),
         runRepository.observeRuns(),
         combine(itemRepository.observeItems(), appSettings?.settings ?: flowOf(null), ::Pair),
-    ) { (account, heroes), hero, runs, (items, settings) ->
+        petRepository?.observeCompanion() ?: flowOf(null),
+    ) { (account, heroes), hero, runs, (items, settings), companion ->
         val level = LevelSystem.levelInfo(hero.totalXp)
         CharacterUiState(
             hero = hero,
@@ -80,6 +89,7 @@ class CharacterViewModel(
             equipped = Equipment.bySlot(items),
             heroCount = heroes.size,
             bodyConsent = settings?.consent?.bodyInfo ?: true,
+            companion = companion,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

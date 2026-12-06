@@ -34,9 +34,9 @@ object AppViewModelFactory {
         initializer { HistoryViewModel(container().runRepository, container().itemRepository) }
         initializer {
             val c = container()
-            CharacterViewModel(c.characterRepository, c.runRepository, c.itemRepository, c.appSettings)
+            CharacterViewModel(c.characterRepository, c.runRepository, c.itemRepository, c.appSettings, c.petRepository)
         }
-        initializer { InventoryViewModel(container().itemRepository, container().characterRepository) }
+        initializer { InventoryViewModel(container().itemRepository, container().characterRepository, container().petRepository) }
         initializer { SynthesisViewModel(container().itemRepository) }
         initializer {
             val c = container()
@@ -53,7 +53,10 @@ object AppViewModelFactory {
             SettingsViewModel(app, c.appSettings, c.stepCounter, c.firebase, c.authRepository, c.characterRepository)
         }
         initializer { QuestViewModel(container().characterRepository, container().runRepository) }
-        initializer { DungeonViewModel(container().characterRepository, container().runRepository, container().itemRepository, container().dungeonRepository) }
+        initializer {
+            val c = container()
+            DungeonViewModel(c.characterRepository, c.runRepository, c.itemRepository, c.dungeonRepository, petRepository = c.petRepository)
+        }
         initializer {
             val c = container()
             val fb = c.firebase
@@ -70,6 +73,7 @@ object AppViewModelFactory {
             RaidViewModel(
                 c.characterRepository, c.runRepository, c.itemRepository, c.raidRewardRepository, source,
                 optedOut = { !c.appSettings.settings.value.joinLeaderboard },
+                petRepository = c.petRepository,
             )
         }
         initializer { HeroViewModel(container().characterRepository, container().trackingController, container().appSettings) }

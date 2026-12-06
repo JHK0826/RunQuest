@@ -2,12 +2,16 @@ package com.runquest.app.data.sync
 
 import com.runquest.app.data.db.AchievementEntity
 import com.runquest.app.data.db.CharacterEntity
+import com.runquest.app.data.db.EggEntity
 import com.runquest.app.data.db.HeroEntity
 import com.runquest.app.data.db.ItemEntity
+import com.runquest.app.data.db.PetEntity
 import com.runquest.app.data.db.QuestCompletionEntity
 import com.runquest.app.data.db.RunEntity
 import com.runquest.app.data.settings.Settings
+import com.runquest.app.domain.PetSpecies
 import com.runquest.app.domain.PolylineCodec
+import com.runquest.app.domain.Rarity
 import com.runquest.app.domain.Split
 
 /**
@@ -204,6 +208,48 @@ object FirestoreMappers {
         stones = m.int("stones"),
     )
 
+    fun petToMap(p: PetEntity, heroUuid: String?): Map<String, Any?> = mapOf(
+        "uuid" to p.uuid,
+        "heroUuid" to heroUuid,
+        "species" to p.species,
+        "rarity" to p.rarity,
+        "level" to p.level,
+        "enhanceLevel" to p.enhanceLevel,
+        "companion" to p.companion,
+        "acquiredAt" to p.acquiredAt,
+    )
+
+    fun mapToPet(m: Map<String, Any?>): PetRecord = PetRecord(
+        PetEntity(
+            uuid = m.uuid(),
+            species = m["species"] as? String ?: PetSpecies.CLOUD_RABBIT.name,
+            rarity = m["rarity"] as? String ?: Rarity.COMMON.name,
+            level = m.int("level").coerceAtLeast(1),
+            enhanceLevel = m.int("enhanceLevel"),
+            companion = m["companion"] as? Boolean ?: false,
+            acquiredAt = m.long("acquiredAt"),
+        ),
+        m["heroUuid"] as? String,
+    )
+
+    fun eggToMap(e: EggEntity, heroUuid: String?): Map<String, Any?> = mapOf(
+        "uuid" to e.uuid,
+        "heroUuid" to heroUuid,
+        "rarity" to e.rarity,
+        "progressMeters" to e.progressMeters,
+        "acquiredAt" to e.acquiredAt,
+    )
+
+    fun mapToEgg(m: Map<String, Any?>): EggRecord = EggRecord(
+        EggEntity(
+            uuid = m.uuid(),
+            rarity = m["rarity"] as? String ?: Rarity.COMMON.name,
+            progressMeters = m.double("progressMeters"),
+            acquiredAt = m.long("acquiredAt"),
+        ),
+        m["heroUuid"] as? String,
+    )
+
     fun questDocId(q: QuestCompletionEntity) = "${q.questId}_${q.periodKey}"
 
     fun questToMap(q: QuestCompletionEntity): Map<String, Any?> = mapOf(
@@ -225,6 +271,9 @@ object FirestoreMappers {
     fun mapToAchievement(m: Map<String, Any?>) = AchievementEntity(id = m.str("id"), unlockedAt = m.long("unlockedAt"))
 
     private fun Map<String, Any?>.str(key: String): String = this[key] as? String ?: ""
+
+    /** 문서의 uuid. 비어 있으면 새로 만든다 (uuid 는 기기 DB 에서 고유해야 한다). */
+    private fun Map<String, Any?>.uuid(): String = (this["uuid"] as? String).orEmpty().ifEmpty { java.util.UUID.randomUUID().toString() }
     private fun Map<String, Any?>.long(key: String): Long = (this[key] as? Number)?.toLong() ?: 0L
     private fun Map<String, Any?>.int(key: String): Int = (this[key] as? Number)?.toInt() ?: 0
     private fun Map<String, Any?>.double(key: String): Double = (this[key] as? Number)?.toDouble() ?: 0.0
