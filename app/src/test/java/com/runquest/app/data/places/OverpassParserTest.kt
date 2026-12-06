@@ -96,14 +96,38 @@ class OverpassParserTest {
     }
 
     @Test
-    fun queryAsksAroundTheCenterForEveryKind() {
-        val q = OverpassParser.query(LatLng(37.566295, 126.977945), 2_000.0)
+    fun queryAsksABoundingBoxAroundTheCenterForEveryKind() {
+        val q = OverpassParser.query(LatLng(37.5, 127.0), 2_000.0)
         assertTrue(q.startsWith("[out:json]"))
-        assertTrue(q.contains("around:2000,37.566295,126.977945")) // 소수점은 항상 '.'
+        // 반경 2 km 를 덮는 전역 경계 상자 (위도 ±0.017986°, 위도 37.5° 에서 경도 ±0.022671°). 소수점은 항상 '.'
+        assertTrue(q, q.contains("[bbox:37.482014,126.977329,37.517986,127.022671]"))
+        assertTrue("문장마다 원 필터를 걸지 않는다 (서버 부담)", !q.contains("around:"))
         listOf("artwork", "viewpoint", "museum", "monument", "memorial", "library", "fountain", "leisure=park").forEach {
             assertTrue(it, q.contains(it))
         }
         // 면은 꼭짓점 없이 경계 상자만 받는다
         assertTrue(q.contains(".areas out tags bb"))
+    }
+
+    @Test
+    fun dropsPlacesOutsideTheRadius() {
+        // 반경 150 m: node/5(0 m)·way/10(경계까지 56 m)는 남고, node/1(222 m)·node/2·node/4 는 빠진다.
+        // 큰공원(relation/20)은 중심이 700 m 넘게 떨어져 있지만 내 위치를 덮고 있어(거리 0) 남는다
+        // (면은 반경 120 m 로 잘라 판정하지만, 범위 안에 있는지는 경계 상자로 본다)
+        val ids = OverpassParser.parse(response, center, radiusMeters = 150.0).map { it.id }
+        assertEquals(listOf("node/5", "way/10", "relation/20"), ids)
+    }
+
+    @Test
+    fun serverRuntimeErrorIsAFailureNotAnEmptyList() {
+        val timedOut = """{"elements": [], "remark": "runtime error: Query timed out in \"query\" at line 3 after 21 seconds."}"""
+        val e = runCatching { OverpassParser.parse(timedOut, center) }.exceptionOrNull()
+        assertTrue("시간 초과 응답은 빈 목록으로 저장하지 않는다", e is PlacesException)
+        assertEquals("거점 서버 처리 시간 초과", (e as PlacesException).reason)
+        val memory = """{"elements": [{"type": "node", "id": 1, "lat": 37.5, "lon": 127.0, "tags": {"tourism": "artwork"}}],
+            "remark": "runtime error: Query run out of memory using about 2048 MB of RAM."}"""
+        assertTrue(runCatching { OverpassParser.parse(memory, center) }.exceptionOrNull() is PlacesException)
+        // 오류가 아닌 안내 문구는 그대로 읽는다
+        assertEquals(1, OverpassParser.parse("""{"elements": [{"type": "node", "id": 1, "lat": 37.5, "lon": 127.0, "tags": {"tourism": "artwork"}}], "remark": "note"}""", center).size)
     }
 }

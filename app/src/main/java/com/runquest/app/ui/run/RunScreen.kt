@@ -287,7 +287,9 @@ fun RunScreen(viewModel: RunViewModel = viewModel(factory = AppViewModelFactory.
 
     result?.let { RewardDialog(it, onDismiss = viewModel::dismissResult) }
 
-    if (explainStops) StopsHelpDialog(state.stops, onDismiss = { explainStops = false })
+    if (explainStops) {
+        StopsHelpDialog(state.stops, onRetry = { viewModel.retryStops(); explainStops = false }, onDismiss = { explainStops = false })
+    }
 
     message?.let {
         AlertDialog(
@@ -839,7 +841,7 @@ private fun StopInfo(stop: StopPoint, visited: Boolean, onDismiss: () -> Unit) {
 
 /** 거점 안내 (거점 칩을 누르면) */
 @Composable
-private fun StopsHelpDialog(stops: NearbyStops, onDismiss: () -> Unit) {
+private fun StopsHelpDialog(stops: NearbyStops, onRetry: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { PixelImage(PixelSprites.stop(StopKind.PARK), contentDescription = null, size = 32.dp) },
@@ -860,8 +862,10 @@ private fun StopsHelpDialog(stops: NearbyStops, onDismiss: () -> Unit) {
                     }
                 }
                 if (stops.status == NearbyStops.Status.ERROR) {
-                    Text("지금은 주변 거점을 불러오지 못했어요. 네트워크를 확인해 주세요. 잠시 뒤 다시 시도합니다.", color = Danger)
+                    Text("지금은 주변 거점을 불러오지 못했어요. 잠시 뒤 자동으로 다시 시도합니다.", color = Danger)
                 }
+                // 실패 이유 (저장된 목록으로 계속 쓰는 중이어도 보여 준다)
+                stops.error?.let { Text("이유: $it", color = Danger, style = MaterialTheme.typography.bodySmall) }
                 Text(
                     "주변 약 2 km 의 장소를 OpenStreetMap(Overpass API)에서 불러와 기기에 저장합니다. 설정 > 개인정보 > 주변 거점 찾기에서 끌 수 있어요.",
                     style = MaterialTheme.typography.bodySmall,
@@ -870,6 +874,11 @@ private fun StopsHelpDialog(stops: NearbyStops, onDismiss: () -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("확인") } },
+        dismissButton = if (stops.error != null && stops.status != NearbyStops.Status.LOADING) {
+            { TextButton(onClick = onRetry) { Text("다시 시도") } }
+        } else {
+            null
+        },
     )
 }
 

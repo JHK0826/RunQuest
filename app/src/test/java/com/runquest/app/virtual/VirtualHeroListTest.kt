@@ -29,6 +29,7 @@ import com.runquest.app.ui.character.CharacterCreationScreen
 import com.runquest.app.ui.character.HeroSelectScreen
 import com.runquest.app.ui.theme.RunQuestTheme
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -63,6 +64,10 @@ class VirtualHeroListTest {
         knight = c.characterRepository.createHero("철벽기사", CharacterClass.KNIGHT, Appearance())!!
         archer = c.characterRepository.createHero("바람궁수", CharacterClass.ARCHER, Appearance())!! // 지금 캐릭터
     }
+
+    /** 이번 테스트의 백그라운드 작업·DB 연결을 정리한다 (남으면 다음 테스트의 DB 읽기가 멈출 수 있음) */
+    @After
+    fun closeContainer() = c.close()
 
     private fun show(content: @Composable () -> Unit) {
         compose.setContent {

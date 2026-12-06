@@ -41,12 +41,15 @@ class StopRepositoryTest {
     private lateinit var cacheFile: File
     private var now = 0L
     private var fail = false
+
+    /** 실패할 때 던질 예외 (null 이면 일반 IOException) */
+    private var reason: PlacesException? = null
     private val calls = mutableListOf<Pair<LatLng, Double>>()
 
     /** 부를 때마다 중심에 거점 1곳을 돌려주는 가짜 Overpass */
     private val source = PlacesSource { center, radius ->
         calls += center to radius
-        if (fail) throw IOException("오프라인")
+        if (fail) throw reason ?: IOException("오프라인")
         listOf(StopPoint("node/${calls.size}", "거점 ${calls.size}", StopKind.PARK, center.latitude, center.longitude))
     }
 
@@ -131,6 +134,34 @@ class StopRepositoryTest {
         r.update(north(1_500.0))
         assertEquals(3, calls.size)
         val kept = r.awaitState { it.status == NearbyStops.Status.READY }
+        assertEquals(listOf("node/2"), kept.stops.map { it.id })
+    }
+
+    @Test
+    fun failureReasonIsShownAndRetryNowSkipsTheWait() = runBlocking {
+        val r = repo()
+        reason = PlacesException("거점 서버에 요청이 많아요 (429)")
+        fail = true
+        r.update(home)
+        val failed = r.awaitState { it.status == NearbyStops.Status.ERROR }
+        assertEquals("거점 서버에 요청이 많아요 (429)", failed.error)
+
+        // 기다리는 시간 안이라 자동으로는 다시 요청하지 않지만, "다시 시도"는 바로 요청한다
+        r.update(home)
+        assertEquals(1, calls.size)
+        fail = false
+        r.retryNow()
+        val ready = r.awaitState { it.status == NearbyStops.Status.READY && it.stops.isNotEmpty() }
+        assertEquals(2, calls.size)
+        assertNull("성공하면 이유를 지운다", ready.error)
+
+        // 다른 예외는 짧은 이유로 바꿔 보여 주고, 저장된 목록은 그대로 쓴다
+        reason = null
+        fail = true
+        r.retryNow()
+        val kept = r.awaitState { it.error != null && calls.size == 3 }
+        assertEquals("거점 서버 연결이 끊겼어요", kept.error)
+        assertEquals(NearbyStops.Status.READY, kept.status)
         assertEquals(listOf("node/2"), kept.stops.map { it.id })
     }
 

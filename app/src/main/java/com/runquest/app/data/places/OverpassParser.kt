@@ -7,6 +7,7 @@ import com.runquest.app.domain.StopPoint
 import com.runquest.app.domain.model.LatLng
 import org.json.JSONObject
 import java.util.Locale
+import kotlin.math.cos
 
 /**
  * OpenStreetMap Overpass API 쿼리 만들기와 응답 읽기.
@@ -23,27 +24,40 @@ object OverpassParser {
     /** 거점 이름 최대 길이 */
     private const val MAX_NAME = 40
 
+    /** 서버 쪽 처리 시간 한도(초). 앱의 읽기 시간 한도(30초)보다 짧게 둬서, 넘기면 서버가 오류 문구로 먼저 답하게 한다. */
+    private const val SERVER_TIMEOUT_SECONDS = 20
+
+    /** 위도 1도의 거리(m) */
+    private const val METERS_PER_DEGREE = 111_195.0
+
     /**
-     * [center] 반경 [radiusMeters] 안의 거점을 찾는 Overpass QL.
+     * [center] 반경 [radiusMeters] 를 덮는 경계 상자 안의 거점을 찾는 Overpass QL.
+     * 문장마다 around(원) 필터를 거는 것보다 전역 경계 상자 하나가 서버 부담이 훨씬 적다(바쁠 때 시간 초과가 덜 난다).
+     * 상자 모서리의 반경 밖 거점은 [parse] 에서 뺀다.
      * 점(node)은 좌표와 태그를, 면(way·relation)은 태그와 경계 상자(bb)만 받는다(꼭짓점 목록은 받지 않는다).
      */
     fun query(center: LatLng, radiusMeters: Double): String {
-        val around = String.format(Locale.US, "around:%d,%.6f,%.6f", radiusMeters.toInt(), center.latitude, center.longitude)
+        val dLat = radiusMeters / METERS_PER_DEGREE
+        val dLon = radiusMeters / (METERS_PER_DEGREE * cos(Math.toRadians(center.latitude)).coerceAtLeast(0.01))
+        val bbox = String.format(
+            Locale.US, "%.6f,%.6f,%.6f,%.6f",
+            center.latitude - dLat, center.longitude - dLon, center.latitude + dLat, center.longitude + dLon,
+        )
         return """
-            [out:json][timeout:25];
+            [out:json][timeout:$SERVER_TIMEOUT_SECONDS][bbox:$bbox];
             (
-              node($around)[tourism~"^(artwork|viewpoint|museum)$"];
-              node($around)[historic~"^(monument|memorial)$"];
-              node($around)[amenity~"^(library|fountain)$"];
-              node($around)[leisure=park][name];
+              node[tourism~"^(artwork|viewpoint|museum)$"];
+              node[historic~"^(monument|memorial)$"];
+              node[amenity~"^(library|fountain)$"];
+              node[leisure=park][name];
             )->.points;
             (
-              way($around)[leisure=park][name];
-              relation($around)[leisure=park][name];
-              way($around)[amenity=library];
-              way($around)[tourism~"^(museum|viewpoint)$"];
-              relation($around)[tourism=museum];
-              way($around)[historic=monument];
+              way[leisure=park][name];
+              relation[leisure=park][name];
+              way[amenity=library];
+              way[tourism~"^(museum|viewpoint)$"];
+              relation[tourism=museum];
+              way[historic=monument];
             )->.areas;
             .points out body qt $OUT_LIMIT;
             .areas out tags bb qt $OUT_LIMIT;
@@ -52,14 +66,23 @@ object OverpassParser {
 
     /**
      * Overpass JSON 응답을 거점 목록으로 바꾼다. [center] 에서 가까운 순으로 최대 [max] 곳.
+     * [radiusMeters] 를 주면 그보다 먼 거점(면은 경계 상자의 가장 가까운 곳 기준)은 뺀다.
      * 형식이 맞지 않는 요소는 건너뛴다. 응답 자체가 JSON 이 아니면 예외.
+     * 서버가 처리 시간·메모리를 넘기면 200 과 함께 오류 문구(remark)와 일부 결과만 주므로, 이때는
+     * 빈(또는 모자란) 목록을 7일 동안 저장하지 않도록 [PlacesException] 을 던진다.
      */
-    fun parse(json: String, center: LatLng, max: Int = StopConfig.MAX_STOPS): List<StopPoint> {
-        val elements = JSONObject(json).optJSONArray("elements") ?: return emptyList()
+    fun parse(json: String, center: LatLng, max: Int = StopConfig.MAX_STOPS, radiusMeters: Double? = null): List<StopPoint> {
+        val root = JSONObject(json)
+        val remark = root.optString("remark")
+        if (remark.contains("runtime error")) {
+            throw PlacesException(if (remark.contains("timed out")) "거점 서버 처리 시간 초과" else "거점 서버가 요청을 처리하지 못했어요")
+        }
+        val elements = root.optJSONArray("elements") ?: return emptyList()
         val stops = ArrayList<StopPoint>(elements.length())
         for (i in 0 until elements.length()) {
             val e = elements.optJSONObject(i) ?: continue
-            element(e)?.let(stops::add)
+            val stop = element(e) ?: continue
+            if (radiusMeters == null || nearestDistance(e, stop, center) <= radiusMeters) stops += stop
         }
         val sorted = stops.distinctBy { it.id }.sortedBy { it.distanceTo(center) }
         val kept = ArrayList<StopPoint>()
@@ -95,6 +118,16 @@ object OverpassParser {
             val height = GeoUtils.distanceMeters(minLat, lon, maxLat, lon)
             StopPoint("$type/$id", name, kind, lat, lon, StopConfig.areaRadius(width, height))
         }
+    }
+
+    /** [center] 에서 거점까지 가장 가까운 거리: 점은 그 점, 면은 경계 상자에서 가장 가까운 곳 (큰 공원 안에 있으면 0) */
+    private fun nearestDistance(e: JSONObject, stop: StopPoint, center: LatLng): Double {
+        val b = e.optJSONObject("bounds") ?: return stop.distanceTo(center)
+        val (minLat, maxLat) = b.optDouble("minlat").let { a -> b.optDouble("maxlat").let { z -> minOf(a, z) to maxOf(a, z) } }
+        val (minLon, maxLon) = b.optDouble("minlon").let { a -> b.optDouble("maxlon").let { z -> minOf(a, z) to maxOf(a, z) } }
+        val lat = center.latitude.coerceIn(minLat, maxLat)
+        val lon = center.longitude.coerceIn(minLon, maxLon)
+        return GeoUtils.distanceMeters(center.latitude, center.longitude, lat, lon)
     }
 
     /** 태그로 거점 종류를 정한다. 여러 태그가 있으면 박물관 > 도서관 > 전망대 > 기념물 > 조형물 > 분수 > 공원 순. */

@@ -28,7 +28,7 @@ interface CloudSync {
     /** 알을 지움 (부화) */
     fun eggsDeleted(eggUuids: List<String>) = Unit
 
-    /** 캐릭터 초기화: 캐릭터와 그 러닝·아이템·펫·알을 클라우드에서도 지우고 랭킹을 다시 계산한다. */
+    /** 캐릭터 초기화: 캐릭터와 그 러닝·아이템·펫·알을 클라우드에서도 지우고, 그 직업 랭킹 항목을 지운 뒤 랭킹을 다시 계산한다. */
     fun heroDeleted(deleted: DeletedHero) = Unit
 
     /** 이번 주 랭킹 항목과 공개 프로필(레벨)을 다시 계산해 올린다. */
@@ -41,6 +41,8 @@ interface CloudSync {
 /** 초기화로 지운 캐릭터와 그 데이터의 uuid (클라우드 문서 id) */
 data class DeletedHero(
     val heroUuid: String,
+    /** 지운 캐릭터의 직업 ([com.runquest.app.domain.CharacterClass] 이름). 그 직업 랭킹 보드의 내 항목을 지우는 데 쓴다. */
+    val characterClass: String,
     val runUuids: List<String>,
     val itemUuids: List<String>,
     val petUuids: List<String>,
