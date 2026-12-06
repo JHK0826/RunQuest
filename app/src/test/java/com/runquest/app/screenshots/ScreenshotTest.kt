@@ -28,7 +28,26 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.runquest.app.RunQuestApplication
+import com.runquest.app.data.db.EggEntity
 import com.runquest.app.data.db.ItemEntity
+import com.runquest.app.data.db.PetEntity
+import com.runquest.app.data.db.StopVisitEntity
+import com.runquest.app.data.places.PlacesSource
+import com.runquest.app.data.repository.RunRepository
+import com.runquest.app.domain.Loadout
+import com.runquest.app.domain.PetSpecies
+import com.runquest.app.domain.StopDay
+import com.runquest.app.domain.StopKind
+import com.runquest.app.domain.StopPoint
+import com.runquest.app.domain.StopReward
+import com.runquest.app.domain.StopRewardRoller
+import com.runquest.app.ui.inventory.InventoryPane
+import com.runquest.app.ui.inventory.PetSynthesisScreen
+import com.runquest.app.ui.run.RunViewModel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
+import java.time.Instant
+import kotlin.random.Random
 import com.runquest.app.ui.account.ConsentScreen
 import com.runquest.app.data.account.AccountUser
 import com.runquest.app.domain.BodyProfile
@@ -134,6 +153,9 @@ class ScreenshotTest {
         // 언제 찍어도 '지금'이 현지 오후 2시가 되는 시간대로 맞춰, 오늘 아침·점심 러닝이 항상 오늘이 되게 한다
         TimeZone.setDefault(TimeZone.getTimeZone(zoneWhereNowIs(14)))
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        // 주변 거점은 실제 Overpass API 대신 고정 목록, 러닝 중 거점 보상도 고정 (골드 32 → 골드 28 + 희귀 알 → 골드 25)
+        c.placesSource = PlacesSource { _, _ -> SAMPLE_STOPS }
+        c.stopRewardRoller = scriptedStopRoller()
         // 시작 동의(신체 정보 포함)를 마친 상태. 날짜가 화면에 보이므로 고정
         c.appSettings.update { it.copy(consent = ConsentRecord(ConsentPolicy.VERSION, CONSENT_AT, bodyInfo = true)) }
         // 첫 캐릭터: 궁수 (신체 정보는 계정 공통)
@@ -185,7 +207,24 @@ class ScreenshotTest {
             c.database.itemDao().update(it.copy(locked = true).withOption(com.runquest.app.domain.ItemOption(com.runquest.app.domain.StatType.AGILITY, 7)))
         }
         c.database.heroDao().update(c.database.heroDao().get(heroId)!!.let { h -> h.copy(stones = 3) })
+        // 펫 6마리(희귀 바람여우 +2 가 동행 중)와 알 2개: 영웅 알은 오늘 러닝(5.1 km)으로 부화하고, 전설 알은 아직 남는다
+        c.database.petDao().insertAll(samplePets(heroId, now))
+        c.database.petDao().insertEggs(
+            listOf(
+                EggEntity(heroId = heroId, rarity = Rarity.EPIC.name, progressMeters = 3_500.0, acquiredAt = now - 3 * DAY),
+                EggEntity(heroId = heroId, rarity = Rarity.LEGENDARY.name, progressMeters = 2_400.0, acquiredAt = now - DAY),
+            ),
+        )
+        // 오늘 점심 러닝에서 이미 보상을 받은 거점 1곳 (지도에서 흐리게)
+        c.database.stopVisitDao().insertAll(listOf(StopVisitEntity(VISITED_STOP, StopDay.key(Instant.ofEpochMilli(now), zone), now - 2 * HOUR)))
         Unit
+    }
+
+    /** 주변 거점을 불러오고(고정 목록) 러닝 추적에도 넣는다. 앱에서는 AppContainer 가 같은 일을 한다. */
+    private fun loadStops() = runBlocking {
+        c.stopRepository.update(LatLng(37.5283, 126.9326))
+        withTimeout(10_000) { c.stopRepository.state.first { it.stops.isNotEmpty() && VISITED_STOP in it.visitedToday } }
+        c.trackingManager.updateStops(SAMPLE_STOPS, setOf(VISITED_STOP))
     }
 
     @After
@@ -216,25 +255,49 @@ class ScreenshotTest {
     @Config(qualifiers = "w411dp-h1000dp-xxhdpi")
     fun runIdle() {
         c.appSettings.update { it.copy(lastGoal = RunGoal.Distance(5_000.0)) }
+        loadStops()
         c.trackingManager.onLocation(LocationSample(37.5283, 126.9326, SystemClock.elapsedRealtime(), 4f))
-        shot("03_run_idle") { RunScreen() }
+        shotWhenShown("03_run_idle", "주변 거점 10곳") { RunScreen() }
     }
 
-    /** 약 5.1km 를 5'03" 페이스로 달린 상태를 만든다 (목표 10km 면 51%) */
-    private fun simulateRun(seconds: Int = 1_560, mps: Double = 3.3, goal: RunGoal? = RunGoal.Distance(10_000.0)) {
-        c.lootRoller = scriptedRoller()
-        val tm = c.trackingManager
-        tm.start(level = 13, goal = goal)
-        val base = SystemClock.elapsedRealtime()
-        tm.onSteps(50_000)
+    /**
+     * 러닝 중 화면용: 한강 공원을 도는 약 5.1km 를 5'03" 페이스로, 1초에 1점씩 달린다 (목표 10km 면 51%).
+     * 349 m 에서 거점 「물빛 광장 분수」, 4.15 km 에서 「바람의 조형물」을 지난다.
+     */
+    private inner class RunSim(goal: RunGoal? = RunGoal.Distance(10_000.0), seconds: Int = 1_560, private val mps: Double = 3.3) {
         val path = loop(seconds * mps / 1000.0, 7, points = seconds)
-        path.forEachIndexed { i, p ->
-            tm.onLocation(LocationSample(p.latitude, p.longitude, base + i * 1000L, 4f, mps.toFloat()))
-            if (i % 10 == 0) tm.onSteps(50_000L + i * 172 / 60)
+        private val tm = c.trackingManager
+        private val base: Long
+
+        /** 다음에 넣을 점 */
+        private var next = 0
+
+        /** 시계가 가리키는 점 (점 i 의 시각 = 시작 + i 초) */
+        private var clockAt = 0
+
+        init {
+            c.lootRoller = scriptedRoller()
+            tm.start(level = 13, goal = goal)
+            loadStops()
+            base = SystemClock.elapsedRealtime()
+            tm.onSteps(50_000)
         }
-        ShadowSystemClock.advanceBy(Duration.ofSeconds(path.size - 1L))
-        tm.tick()
+
+        /** [end] 번째 점 앞까지 달리고, 시계를 마지막으로 넣은 점의 시각에 맞춘다 */
+        fun runTo(end: Int = path.size) {
+            for (i in next until end) {
+                val p = path[i]
+                tm.onLocation(LocationSample(p.latitude, p.longitude, base + i * 1000L, 4f, mps.toFloat()))
+                if (i % 10 == 0) tm.onSteps(50_000L + i * 172 / 60)
+            }
+            next = end
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(end - 1L - clockAt))
+            clockAt = end - 1
+            tm.tick()
+        }
     }
+
+    private fun simulateRun(goal: RunGoal? = RunGoal.Distance(10_000.0)) = RunSim(goal).also { it.runTo() }
 
     @Test
     fun runActive() {
@@ -248,12 +311,33 @@ class ScreenshotTest {
         shot("04_run_active_dark", dark = true) { RunScreen() }
     }
 
+    /** 러닝 중 거점(바람의 조형물)에 닿은 순간: 위쪽 거점 배너와 지도 위 거점들 */
     @Test
-    @Config(qualifiers = "w411dp-h1100dp-xxhdpi")
-    fun rewardDialog() {
-        // 목표 5km 달성 + 앞선 기록보다 빠른 1km·5km → 새 기록
-        simulateRun(goal = RunGoal.Distance(5_000.0))
+    fun runStop() {
+        val run = RunSim()
+        // 거점 반경(40 m)에 닿기 조금 전까지 달린 뒤 화면을 띄운다 (배너는 화면이 뜬 뒤 방문이 늘 때 나온다)
+        run.runTo(STOP_B_INDEX - 20)
         setScreen { RunScreen() }
+        compose.mainClock.autoAdvance = false
+        run.runTo(STOP_B_INDEX + 8)
+        compose.waitUntil(10_000) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.onAllNodesWithText("거점 · 바람의 조형물").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.mainClock.advanceTimeBy(800) // 나타나는 연출이 끝나도록 (배너는 4초 동안 보인다)
+        compose.onRoot().captureRoboImage(file("26_run_stop"))
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1400dp-xxhdpi")
+    fun rewardDialog() {
+        // 목표 5km 달성 + 앞선 기록보다 빠른 1km·5km → 새 기록. 거점 2곳(희귀 알 1개), 영웅 알 부화(불씨참새로 고정)
+        simulateRun(goal = RunGoal.Distance(5_000.0))
+        val vm = RunViewModel(
+            c.trackingController, c.locationClient, RunRepository(c.database, random = FixedRandom(3)), c.characterRepository,
+            c.appSettings, c.appScope, stopRepository = c.stopRepository, petRepository = c.petRepository,
+        )
+        setScreen { RunScreen(viewModel = vm) }
         compose.onNodeWithText("종료").performClick()
         compose.onNode(hasText("종료") and hasAnyAncestor(isDialog())).performClick()
         compose.waitUntil(15_000) {
@@ -271,11 +355,11 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h1300dp-xxhdpi")
+    @Config(qualifiers = "w411dp-h1640dp-xxhdpi")
     fun character() = shotWhenShown("06_character", "스테이터스") { CharacterScreen() }
 
     @Test
-    @Config(qualifiers = "w411dp-h1300dp-xxhdpi")
+    @Config(qualifiers = "w411dp-h1640dp-xxhdpi")
     fun characterDark() = shotWhenShown("06_character_dark", "스테이터스", dark = true) { CharacterScreen() }
 
     @Test
@@ -394,9 +478,7 @@ class ScreenshotTest {
         val myDamage = runBlocking {
             val hero = c.characterRepository.activeHero()!!
             val equipped = c.database.itemDao().getEquippedByHero(hero.id).map { it.toItem() }
-            val power = com.runquest.app.domain.Combat.compute(
-                hero.cls, hero.level, com.runquest.app.domain.ClassGrowth.baseStats(hero.cls, hero.level) + com.runquest.app.domain.Equipment.totalBonus(equipped),
-            ).combatPower
+            val power = Loadout.combatPower(hero.cls, hero.level, equipped, c.database.petDao().getCompanion(hero.id)?.toPet())
             Raid.weekDamage(c.database.runDao().getAll().map { it.toRaidInput() }, power, now, zone)
         }
         val names = listOf("새벽질주", "한강러너", "불꽃다리", "바람의러너", "달빛조깅", "초코러너", "산들바람", "거북이", "토끼발", "주말전사")
@@ -454,6 +536,39 @@ class ScreenshotTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h960dp-xxhdpi")
+    fun inventoryPets() = shotWhenShown("27_inventory_pets", "부화까지") { InventoryScreen(pane = InventoryPane.PETS) }
+
+    @Test
+    @Config(qualifiers = "w411dp-h960dp-xxhdpi")
+    fun inventoryPetsDark() = shotWhenShown("27_inventory_pets_dark", "부화까지", dark = true) { InventoryScreen(pane = InventoryPane.PETS) }
+
+    /** 동행 중이 아닌 펫(고급 불씨참새)의 상세: 동행하면 바뀌는 전투력·능력치, 동행·강화 버튼 */
+    @Test
+    @Config(qualifiers = "w411dp-h1200dp-xxhdpi")
+    fun petSheet() {
+        setScreen { InventoryScreen(pane = InventoryPane.PETS) }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(PetSpecies.EMBER_SPARROW.label).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(PetSpecies.EMBER_SPARROW.label).performClick()
+        compose.waitForIdle()
+        captureScreenRoboImage(file("28_pet_sheet"))
+    }
+
+    /** 일반 펫 3마리를 자동으로 넣고, 결과로 구름토끼를 고른 상태 */
+    @Test
+    @Config(qualifiers = "w411dp-h1000dp-xxhdpi")
+    fun petSynthesis() {
+        setScreen { PetSynthesisScreen(onBack = {}) }
+        // 재료 목록이 DB 에서 읽혀 뜬 뒤 자동 넣기를 누른다
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(PetSpecies.ROCK_BEAR.label).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("자동 넣기").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("합성하기 (3/3)").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("구름토끼 · 균형").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage(file("29_pet_synthesis"))
+    }
+
+    @Test
     @Config(qualifiers = "w411dp-h1300dp-xxhdpi")
     fun settings() = shot("13_settings") { SettingsScreen(onOpenAccount = {}) }
 
@@ -482,6 +597,49 @@ class ScreenshotTest {
 
         /** 동의 시각 (2026-11-30) */
         const val CONSENT_AT = 1_796_007_600_000L
+
+        const val HOUR = 3_600_000L
+        const val DAY = 24 * HOUR
+
+        /** 러닝 경로에서 거점 「바람의 조형물」이 있는 점 (약 4.15 km 지점) */
+        const val STOP_B_INDEX = 1_249
+
+        /** 오늘 이미 보상을 받은 거점 */
+        const val VISITED_STOP = "node/9008"
+
+        /**
+         * 주변 거점 (가짜 출처). 앞의 6곳은 러닝 중 화면의 경로(한강 공원 고리) 근처, 뒤의 4곳은 대기 화면의 현재 위치 근처.
+         * 분수·조형물은 경로 위(349 m, 4.15 km 지점)에 있어 러닝 중에 보상을 받고, 나머지는 경로에서 130 m 넘게 떨어져 있다.
+         */
+        val SAMPLE_STOPS = listOf(
+            StopPoint("node/9001", "물빛 광장 분수", StopKind.FOUNTAIN, 37.5357007, 126.9503254),
+            StopPoint("node/9002", "바람의 조형물", StopKind.ARTWORK, 37.5289980, 126.9441372),
+            StopPoint("way/9003", "강나루 공원", StopKind.PARK, 37.5344, 126.95495, radiusMeters = 90.0),
+            StopPoint("node/9004", "강변 작은도서관", StopKind.LIBRARY, 37.5321, 126.9495),
+            StopPoint("node/9005", "시민 기념비", StopKind.MONUMENT, 37.5366, 126.9540),
+            StopPoint("way/9010", "버드나무 공원", StopKind.PARK, 37.5264, 126.9467, radiusMeters = 70.0),
+            StopPoint("way/9006", "강변 잔디공원", StopKind.PARK, 37.5268, 126.9301, radiusMeters = 120.0),
+            StopPoint("node/9007", "노을 전망대", StopKind.VIEWPOINT, 37.5306, 126.9360),
+            StopPoint(VISITED_STOP, "작은 강 박물관", StopKind.MUSEUM, 37.5262, 126.9372),
+            StopPoint("node/9009", "물결 조각", StopKind.ARTWORK, 37.5299, 126.9290),
+        )
+
+        /** 러닝 중 거점 보상: 골드 32 → 골드 28 + 희귀 알 → 골드 25 (이후 반복) */
+        fun scriptedStopRoller(): StopRewardRoller {
+            val script = listOf(StopReward(32), StopReward(28, Rarity.RARE), StopReward(25))
+            var i = 0
+            return StopRewardRoller { script[minOf(i++, script.lastIndex)] }
+        }
+
+        /** 펫 6마리: 동행 중인 희귀 바람여우 +2, 고급 2마리, 합성 재료가 되는 일반 3마리 */
+        fun samplePets(heroId: Long, now: Long): List<PetEntity> = listOf(
+            PetEntity(heroId = heroId, species = PetSpecies.WIND_FOX.name, rarity = Rarity.RARE.name, level = 12, enhanceLevel = 2, companion = true, acquiredAt = now - 2 * DAY),
+            PetEntity(heroId = heroId, species = PetSpecies.EMBER_SPARROW.name, rarity = Rarity.UNCOMMON.name, level = 12, acquiredAt = now - 3 * DAY),
+            PetEntity(heroId = heroId, species = PetSpecies.STAR_OWL.name, rarity = Rarity.UNCOMMON.name, level = 11, enhanceLevel = 1, acquiredAt = now - 4 * DAY),
+            PetEntity(heroId = heroId, species = PetSpecies.ROCK_BEAR.name, rarity = Rarity.COMMON.name, level = 9, acquiredAt = now - 7 * DAY),
+            PetEntity(heroId = heroId, species = PetSpecies.MOSS_TURTLE.name, rarity = Rarity.COMMON.name, level = 10, acquiredAt = now - 6 * DAY),
+            PetEntity(heroId = heroId, species = PetSpecies.CLOUD_RABBIT.name, rarity = Rarity.COMMON.name, level = 11, acquiredAt = now - 5 * DAY),
+        )
 
         /**
          * (시작 시각, km, 페이스 초/km). 지난주 수·금·토 저녁 + 오늘 아침·점심이라,
@@ -560,4 +718,10 @@ class ScreenshotTest {
             return LootRoller { script.getOrNull(i++ % script.size) }
         }
     }
+}
+
+/** 늘 같은 수를 내는 난수: 부화하는 펫의 종을 고정한다 (스크린샷을 다시 찍어도 같게) */
+private class FixedRandom(private val value: Int) : Random() {
+    override fun nextBits(bitCount: Int) = 0
+    override fun nextInt(until: Int) = value % until
 }

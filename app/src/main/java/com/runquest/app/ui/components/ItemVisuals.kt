@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -106,6 +107,14 @@ object ItemIcons {
 /** 아이템 아이콘: 등급 색 테두리·옅은 배경 위에, 착용 레벨 구간의 재질로 그린 픽셀 아이콘 */
 @Composable
 fun RarityIcon(template: ItemTemplate?, rarity: Rarity, level: Int, size: Dp, modifier: Modifier = Modifier) {
+    RarityBox(rarity, size, modifier) {
+        PixelImage(ItemIcons.res(template, level), contentDescription = null, size = size * 0.7f)
+    }
+}
+
+/** 등급 색 테두리·옅은 배경 칸 (아이템·펫 아이콘) */
+@Composable
+internal fun RarityBox(rarity: Rarity, size: Dp, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val c = rarity.color
     Box(
         modifier
@@ -114,9 +123,8 @@ fun RarityIcon(template: ItemTemplate?, rarity: Rarity, level: Int, size: Dp, mo
             .background(c.copy(alpha = 0.15f))
             .border(2.dp, c, RoundedCornerShape(size / 5)),
         contentAlignment = Alignment.Center,
-    ) {
-        PixelImage(ItemIcons.res(template, level), contentDescription = null, size = size * 0.7f)
-    }
+        content = content,
+    )
 }
 
 /** 아이템 칸: 등급 색 아이콘 + 강화 "+N" 배지 + 장착 "E" 배지 */
@@ -163,8 +171,9 @@ fun EmptySlotIcon(slot: EquipmentSlot, size: Dp = 56.dp, modifier: Modifier = Mo
     }
 }
 
+/** 아이콘 모서리의 작은 글자 배지 (강화 "+N", 장착 "E", 동행 등) */
 @Composable
-private fun Badge(text: String, bg: Color, fg: Color, modifier: Modifier) {
+internal fun Badge(text: String, bg: Color, fg: Color, modifier: Modifier) {
     Text(
         text,
         modifier = modifier

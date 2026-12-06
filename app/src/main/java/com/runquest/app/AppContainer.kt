@@ -26,6 +26,8 @@ import com.runquest.app.data.sync.FirestoreCloudSync
 import com.runquest.app.data.sync.LocalDataStore
 import com.runquest.app.data.sync.NoOpCloudSync
 import com.runquest.app.data.tracking.ActiveRunStore
+import com.runquest.app.domain.RandomStopRewardRoller
+import com.runquest.app.domain.StopRewardRoller
 import com.runquest.app.domain.FilterConfig
 import com.runquest.app.domain.LootRoller
 import com.runquest.app.domain.RandomLootRoller
@@ -104,13 +106,17 @@ class AppContainer(context: Context) {
     /** 드롭 추첨기. 스크린샷 테스트에서 결과를 고정하려고 trackingManager 를 처음 쓰기 전에 바꿀 수 있다. */
     var lootRoller: LootRoller = RandomLootRoller()
 
+    /** 거점 보상 추첨기 (골드 확정 + 확률로 알). lootRoller 와 마찬가지로 테스트에서 바꿀 수 있다. */
+    var stopRewardRoller: StopRewardRoller = RandomStopRewardRoller()
+
     val trackingManager: TrackingManager by lazy {
         TrackingManager(
             filterConfig = FilterConfig(allowMock = BuildConfig.ALLOW_MOCK_LOCATION),
-            // 늦게 바인딩: lootRoller 를 나중에 바꿔도 반영된다
+            // 늦게 바인딩: lootRoller·stopRewardRoller 를 나중에 바꿔도 반영된다
             lootRoller = LootRoller { level -> lootRoller.roll(level) },
             store = ActiveRunStore(database),
             scope = appScope,
+            stopRewardRoller = StopRewardRoller { level -> stopRewardRoller.roll(level) },
         )
     }
 

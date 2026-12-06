@@ -62,12 +62,24 @@ class StopsTest {
         assertEquals(Rarity.RARE, visit.egg)
         assertEquals(62.0, visit.atDistanceMeters, 4.0) // 반경 40 m 에 처음 들어온 지점 (60~64 m)
         assertEquals(listOf(Drop.Gold(30), Drop.Egg(Rarity.RARE)), state.drops)
+        assertTrue("거점 보상은 드롭 배너에 다시 띄우지 않는다", state.nonStopDrops.isEmpty())
         assertEquals(30, state.goldCollected)
         assertEquals(1, state.eggsCollected)
 
         val result = s.finish(150_000, 150_000)!!
         assertEquals(state.stopVisits, result.stopVisits)
         assertEquals(state.drops, result.drops)
+    }
+
+    @Test
+    fun `달리며 주운 드롭과 거점 보상을 구분한다`() {
+        val s = TrackingSession(FilterConfig.RAW, lootRoller = LootRoller { Drop.Gold(5) }, stopRewardRoller = fixedReward)
+        s.setStops(listOf(stop("node/1", 520.0)), emptySet())
+        s.start(0, 0)
+        s.runFor(0, 150, mps = 4.0) // 0 → 600 m: 500 m 드롭 뒤에 거점 (480 m 에서 반경 진입)
+        val state = s.snapshot()
+        assertEquals(listOf(Drop.Gold(30), Drop.Egg(Rarity.RARE), Drop.Gold(5)), state.drops)
+        assertEquals(listOf<Drop>(Drop.Gold(5)), state.nonStopDrops)
     }
 
     @Test

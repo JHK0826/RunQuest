@@ -190,8 +190,9 @@ fun SynthesisScreen(
     }
 }
 
+/** 재료로 넣은 칸의 체크 표시 */
 @Composable
-private fun PickedMark(modifier: Modifier) {
+internal fun PickedMark(modifier: Modifier) {
     Icon(
         Icons.Default.Check,
         contentDescription = null,
@@ -237,8 +238,9 @@ private fun MaterialSlots(state: SynthesisUiState, onRemove: (Item) -> Unit, onA
     }
 }
 
+/** 비어 있는 재료 칸 */
 @Composable
-private fun EmptyMaterialSlot() {
+internal fun EmptyMaterialSlot() {
     val c = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
     Box(
         Modifier.size(60.dp).clip(RoundedCornerShape(12.dp)).border(2.dp, c, RoundedCornerShape(12.dp)),

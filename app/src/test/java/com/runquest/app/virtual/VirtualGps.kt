@@ -108,6 +108,8 @@ class VirtualRun(
     private val course: Course = Courses.straightNorth,
     goal: RunGoal? = null,
     private val stepSensor: Boolean = true,
+    /** 시작 벽시계 (ms). 저장한 날짜가 중요한 테스트(거점 하루 1번)에서 지금 시각 근처로 준다 */
+    private val wallStart: Long = 0L,
 ) {
     var t = 0L
         private set
@@ -119,7 +121,7 @@ class VirtualRun(
     val observed = ArrayList<TrackingState>()
 
     init {
-        session.start(nowElapsed = 0, nowWallClock = 0, level = 1, goal = goal)
+        session.start(nowElapsed = 0, nowWallClock = wallStart, level = 1, goal = goal)
         feed(speed = 0.0, spm = 0.0)
     }
 
@@ -164,7 +166,7 @@ class VirtualRun(
         observed += session.snapshot()
     }
 
-    fun finish(): CompletedRun = session.finish(nowElapsed = t, nowWallClock = t)!!
+    fun finish(): CompletedRun = session.finish(nowElapsed = t, nowWallClock = wallStart + t)!!
 
     /** 경로 좌표가 실제 코스에서 가장 멀리 벗어난 거리(m) */
     fun maxRouteOffset(route: List<LatLng>, samples: Int = 4_000): Double {

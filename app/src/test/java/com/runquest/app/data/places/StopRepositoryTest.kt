@@ -135,6 +135,42 @@ class StopRepositoryTest {
     }
 
     @Test
+    fun repeatedFailuresWaitLongerBeforeRetrying() = runBlocking {
+        val r = repo()
+        val step = StopRepository.RETRY_INTERVAL_MILLIS
+        fail = true
+        r.update(home) // 실패 1
+        now += step
+        r.update(home) // 2분 뒤 다시 → 실패 2
+        assertEquals(2, calls.size)
+        now += step
+        r.update(home) // 이번에는 4분을 기다린다
+        assertEquals(2, calls.size)
+        now += step
+        r.update(home) // 4분 지남 → 실패 3
+        assertEquals(3, calls.size)
+        now += 7 * 60_000L
+        r.update(home) // 8분이 안 됐다
+        assertEquals(3, calls.size)
+
+        fail = false
+        now += 60_000L
+        r.update(home) // 8분 지남 → 성공
+        assertEquals(4, calls.size)
+        r.awaitState { it.status == NearbyStops.Status.READY && it.stops.isNotEmpty() }
+
+        // 성공하면 다시 2분 간격 (1 km 넘게 옮겨 다시 불러올 때)
+        fail = true
+        now += step
+        r.update(north(1_500.0))
+        assertEquals(5, calls.size)
+        now += step
+        r.update(north(1_500.0))
+        assertEquals(6, calls.size)
+        Unit
+    }
+
+    @Test
     fun turningOffClearsSavedListAndStopsFetching() = runBlocking {
         val r = repo()
         r.update(home)

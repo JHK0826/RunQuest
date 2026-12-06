@@ -43,6 +43,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -53,6 +56,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,11 +81,50 @@ import com.runquest.app.ui.theme.Gold
 import com.runquest.app.ui.theme.XpGreen
 import kotlin.math.roundToInt
 
+/** 인벤토리 위쪽 전환 */
+enum class InventoryPane(val label: String) { EQUIPMENT("장비"), PETS("펫") }
+
+/**
+ * 인벤토리: 위쪽 [장비 | 펫] 전환.
+ * @param pane 보여 줄 칸. null 이면 화면이 직접 기억한다 (캐릭터 탭에서 펫 칸으로 바로 오도록 밖에서 넘길 수 있다)
+ */
 @Composable
 fun InventoryScreen(
     onOpenSynthesis: () -> Unit = {},
+    onOpenPetSynthesis: () -> Unit = {},
+    pane: InventoryPane? = null,
+    onPaneChange: (InventoryPane) -> Unit = {},
     viewModel: InventoryViewModel = viewModel(factory = AppViewModelFactory.instance),
 ) {
+    var ownPane by rememberSaveable { mutableStateOf(InventoryPane.EQUIPMENT) }
+    val current = pane ?: ownPane
+    Column(Modifier.fillMaxSize()) {
+        PaneSwitch(current, onSelect = { ownPane = it; onPaneChange(it) })
+        Box(Modifier.weight(1f)) {
+            when (current) {
+                InventoryPane.EQUIPMENT -> EquipmentPane(onOpenSynthesis, viewModel)
+                InventoryPane.PETS -> PetPane(onOpenSynthesis = onOpenPetSynthesis)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PaneSwitch(selected: InventoryPane, onSelect: (InventoryPane) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp)) {
+        InventoryPane.entries.forEachIndexed { i, p ->
+            SegmentedButton(
+                selected = selected == p,
+                onClick = { onSelect(p) },
+                shape = SegmentedButtonDefaults.itemShape(index = i, count = InventoryPane.entries.size),
+            ) { Text(p.label) }
+        }
+    }
+}
+
+@Composable
+private fun EquipmentPane(onOpenSynthesis: () -> Unit, viewModel: InventoryViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -199,7 +242,7 @@ private fun SortRow(selected: InventorySort, onSelect: (InventorySort) -> Unit) 
 
 /** 전투력 변화 (▲ 초록 / ▼ 빨강 / 변화 없음) */
 @Composable
-private fun PowerDelta(delta: Int, style: TextStyle, prefix: String = "") {
+internal fun PowerDelta(delta: Int, style: TextStyle, prefix: String = "") {
     val (text, color) = when {
         delta > 0 -> "$prefix▲${"%,d".format(delta)}" to XpGreen
         delta < 0 -> "$prefix▼${"%,d".format(-delta)}" to Danger
@@ -439,8 +482,9 @@ private fun OptionSection(item: Item, gold: Long, stones: Int, onOption: (Option
     }
 }
 
+/** 능력치 목록. [compareTo] 가 있으면 그 값과의 차이(▲/▼)도 보여 준다 */
 @Composable
-private fun StatCompare(stats: CharacterStats, compareTo: CharacterStats?) {
+internal fun StatCompare(stats: CharacterStats, compareTo: CharacterStats?) {
     val rows = StatType.entries.map { Triple(it.label, stats[it], compareTo?.get(it)) }
         .filter { it.second != 0 || (it.third ?: 0) != 0 }
     rows.forEach { (label, value, other) ->

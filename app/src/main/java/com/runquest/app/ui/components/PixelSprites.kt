@@ -28,6 +28,9 @@ import androidx.compose.ui.unit.Dp
 import com.runquest.app.R
 import com.runquest.app.domain.Boss
 import com.runquest.app.domain.HeroLook
+import com.runquest.app.domain.PetSpecies
+import com.runquest.app.domain.Rarity
+import com.runquest.app.domain.StopKind
 import com.runquest.app.ui.art.CharacterArt
 import com.runquest.app.ui.art.GateArt
 import kotlinx.coroutines.delay
@@ -39,6 +42,7 @@ import kotlin.math.roundToLong
  * - 캐릭터: [CharacterArt] 가 직업·칭호 단계·외형에 맞춰 코드로 그린다 (32×32, 달리기 4프레임)
  * - 아이콘: 상자·코인 16×16 (`tools/pixel_sprites.py` 로 생성한 `res/drawable-nodpi`), 아이템 아이콘은 [ItemIcons]
  * - 보스: 던전 관문·월드보스 6종 48×48 (`tools/pixel_bosses.py`)
+ * - 펫 6종 24×24 (서 있기·깡충 2장), 알 5종·거점 7종 16×16 (`tools/pixel_pets.py`)
  */
 object PixelSprites {
     @DrawableRes val chest: Int = R.drawable.pixel_chest
@@ -54,6 +58,39 @@ object PixelSprites {
         "ogre_lord" -> R.drawable.pixel_boss_ogre_lord
         "fire_dragon" -> R.drawable.pixel_boss_fire_dragon
         else -> R.drawable.pixel_boss_goblin_chief
+    }
+
+    /** 펫 그림 (24×24). [hop] 이면 깡충 뛴 그림(1px 위) */
+    @DrawableRes
+    fun pet(species: PetSpecies, hop: Boolean = false): Int = when (species) {
+        PetSpecies.ROCK_BEAR -> if (hop) R.drawable.pixel_pet_rock_bear_hop else R.drawable.pixel_pet_rock_bear
+        PetSpecies.MOSS_TURTLE -> if (hop) R.drawable.pixel_pet_moss_turtle_hop else R.drawable.pixel_pet_moss_turtle
+        PetSpecies.WIND_FOX -> if (hop) R.drawable.pixel_pet_wind_fox_hop else R.drawable.pixel_pet_wind_fox
+        PetSpecies.EMBER_SPARROW -> if (hop) R.drawable.pixel_pet_ember_sparrow_hop else R.drawable.pixel_pet_ember_sparrow
+        PetSpecies.STAR_OWL -> if (hop) R.drawable.pixel_pet_star_owl_hop else R.drawable.pixel_pet_star_owl
+        PetSpecies.CLOUD_RABBIT -> if (hop) R.drawable.pixel_pet_cloud_rabbit_hop else R.drawable.pixel_pet_cloud_rabbit
+    }
+
+    /** 알 그림 (16×16, 등급 색 무늬) */
+    @DrawableRes
+    fun egg(rarity: Rarity): Int = when (rarity) {
+        Rarity.COMMON -> R.drawable.pixel_egg_common
+        Rarity.UNCOMMON -> R.drawable.pixel_egg_uncommon
+        Rarity.RARE -> R.drawable.pixel_egg_rare
+        Rarity.EPIC -> R.drawable.pixel_egg_epic
+        Rarity.LEGENDARY -> R.drawable.pixel_egg_legendary
+    }
+
+    /** 거점 아이콘 (16×16, 종류 색 원판 위 흰 기호). 종류를 모르면(복원 직후) 공원 */
+    @DrawableRes
+    fun stop(kind: StopKind?): Int = when (kind) {
+        StopKind.MONUMENT -> R.drawable.pixel_stop_monument
+        StopKind.ARTWORK -> R.drawable.pixel_stop_artwork
+        StopKind.LIBRARY -> R.drawable.pixel_stop_library
+        StopKind.VIEWPOINT -> R.drawable.pixel_stop_viewpoint
+        StopKind.MUSEUM -> R.drawable.pixel_stop_museum
+        StopKind.FOUNTAIN -> R.drawable.pixel_stop_fountain
+        StopKind.PARK, null -> R.drawable.pixel_stop_park
     }
 }
 
@@ -160,6 +197,40 @@ fun RunningHero(
     }
     val bitmap = HeroBitmaps.get(look, if (running) frame else null)
     PixelBitmap(bitmap, contentDescription, size, modifier)
+}
+
+/** 펫 (서 있는 모습, 24×24) */
+@Composable
+fun PetSprite(species: PetSpecies, size: Dp, modifier: Modifier = Modifier, contentDescription: String? = species.label) {
+    PixelImage(PixelSprites.pet(species), contentDescription, size, modifier)
+}
+
+/**
+ * 러닝 화면의 동행 펫. [running] 이면 캐릭터 걸음에 맞춰 한 걸음에 한 번 깡충 뛰고, 아니면 서 있는다.
+ * 캐릭터(32×32)와 같은 픽셀 배율로 보이려면 캐릭터 크기의 3/4 로 그린다.
+ */
+@Composable
+fun RunningPet(
+    species: PetSpecies,
+    running: Boolean,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    stepsPerMinute: Double? = null,
+    contentDescription: String? = null,
+) {
+    val context = LocalContext.current
+    val motionAllowed = remember(context) { animationsEnabled(context) }
+    var hop by remember { mutableIntStateOf(0) }
+    val stepMillis by rememberUpdatedState(runFrameMillis(stepsPerMinute) * 2)
+    if (running && motionAllowed) {
+        LaunchedEffect(species) {
+            while (true) {
+                delay(stepMillis)
+                withInfiniteAnimationFrameMillis { hop = 1 - hop }
+            }
+        }
+    }
+    PixelImage(PixelSprites.pet(species, hop = running && hop == 1), contentDescription, size, modifier)
 }
 
 /** 한 프레임의 길이(ms). 한 걸음 = 2프레임(발 들기 → 착지). 케이던스를 모르면 170걸음/분, 120~220 으로 제한 */

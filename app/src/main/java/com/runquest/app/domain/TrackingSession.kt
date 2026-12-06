@@ -54,6 +54,8 @@ data class TrackingState(
     val weakSignal: Boolean = false,
     /** 이번 러닝에서 떨어진 골드·아이템·알 (순서대로, 거점 보상 포함) */
     val drops: List<Drop> = emptyList(),
+    /** [drops] 중 거점 보상을 뺀 것 (달리면서 주운 골드·상자). 드롭 배너용 */
+    val nonStopDrops: List<Drop> = emptyList(),
     /** 이번 러닝에 방문한 거점 (순서대로) */
     val stopVisits: List<StopVisit> = emptyList(),
     /** 완료된 1km 구간 */
@@ -402,6 +404,7 @@ class TrackingSession(
             segments = segments,
             distanceMeters = after,
             drops = loot.map { it.drop },
+            nonStopDrops = nonStopDrops(),
             stopVisits = stopVisits(),
             splits = splits.toList(),
             lastLocation = result.position,
@@ -471,6 +474,8 @@ class TrackingSession(
             )
         }
 
+    private fun nonStopDrops(): List<Drop> = loot.filter { it.stopId == null }.map { it.drop }
+
     /** 걸음 없는 이동으로 판정된 거리를 빼고, 그 지점 이후의 구간·드롭을 취소한다. */
     private fun subtractDistance(meters: Double) {
         val newDistance = (state.distanceMeters - meters).coerceAtLeast(0.0)
@@ -481,6 +486,7 @@ class TrackingSession(
             noStepFlaggedMeters = state.noStepFlaggedMeters + (state.distanceMeters - newDistance),
             splits = splits.toList(),
             drops = loot.map { it.drop },
+            nonStopDrops = nonStopDrops(),
             stopVisits = stopVisits(),
         )
     }
@@ -550,6 +556,7 @@ class TrackingSession(
             rejectedPoints = cp.rejectedPoints,
             flaggedDistanceMeters = cp.flaggedDistanceMeters,
             drops = cp.loot.map { it.drop },
+            nonStopDrops = nonStopDrops(),
             stopVisits = stopVisits(),
             splits = cp.splits,
             recovered = true,
