@@ -7,6 +7,9 @@ import kotlin.random.Random
 sealed interface Drop {
     data class Gold(val amount: Int) : Drop
 
+    /** 펫 알 (거점 보상). 달린 거리가 쌓이면 부화한다([Hatchery]). */
+    data class Egg(val rarity: Rarity) : Drop
+
     data class NewItem(
         val templateId: String,
         val rarity: Rarity,
@@ -33,6 +36,9 @@ object LootConfig {
     const val GOLD_CHANCE = 0.55
     const val ITEM_CHANCE = 0.30 // 나머지 15% 는 꽝
     val GOLD_RANGE = 10..30
+
+    /** 레벨 보정: [base] × (1 + 0.1 × (레벨 − 1)), 반올림. 러닝 드롭과 거점 골드가 같은 식을 쓴다. */
+    fun levelScaled(base: Int, level: Int): Int = (base * (1 + 0.1 * (level.coerceAtLeast(1) - 1))).roundToInt()
 }
 
 /** 드롭 추첨기. 테스트에서 결과를 고정할 수 있도록 인터페이스로 둔다. */
@@ -52,10 +58,8 @@ class RandomLootRoller(private val random: Random = Random.Default) : LootRoller
     }
 
     /** 골드 = 랜덤(10~30) × (1 + 0.1 × (레벨 − 1)) */
-    fun goldAmount(level: Int): Int {
-        val base = random.nextInt(LootConfig.GOLD_RANGE.first, LootConfig.GOLD_RANGE.last + 1)
-        return (base * (1 + 0.1 * (level.coerceAtLeast(1) - 1))).roundToInt()
-    }
+    fun goldAmount(level: Int): Int =
+        LootConfig.levelScaled(random.nextInt(LootConfig.GOLD_RANGE.first, LootConfig.GOLD_RANGE.last + 1), level)
 
     fun rollRarity(): Rarity {
         val total = Rarity.entries.sumOf { it.weight }

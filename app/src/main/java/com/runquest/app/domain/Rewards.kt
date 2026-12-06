@@ -70,9 +70,16 @@ data class RewardOutcome(
     val newRecords: List<NewRecord> = emptyList(),
     /** 주간 월드보스에게 준 피해 */
     val raid: RaidHit? = null,
+    /** 이번 러닝에 방문한 거점 (거점 골드·알도 [drops] 에 들어 있다) */
+    val stopVisits: List<StopVisit> = emptyList(),
+    /** 이번 러닝으로 부화한 펫 */
+    val hatched: List<Pet> = emptyList(),
 ) {
     val goldEarned: Int get() = drops.filterIsInstance<Drop.Gold>().sumOf { it.amount }
     val itemsFound: List<Drop.NewItem> get() = drops.filterIsInstance<Drop.NewItem>()
+
+    /** 이번 러닝에서 얻은 알의 등급 */
+    val eggsFound: List<Rarity> get() = drops.filterIsInstance<Drop.Egg>().map { it.rarity }
 
     val xpGained: Int get() = runXp.totalXp + questXp
     val leveledUp: Boolean get() = levelAfter > levelBefore

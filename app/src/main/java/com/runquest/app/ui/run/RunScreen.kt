@@ -618,6 +618,7 @@ private fun DropBanner(drops: List<Drop>, modifier: Modifier = Modifier) {
                         RarityIcon(d.template, d.rarity, d.level, 28.dp)
                         Text("  ${d.displayName} 획득!", color = d.rarity.color, fontWeight = FontWeight.Bold)
                     }
+                    is Drop.Egg -> Text("🥚 ${d.rarity.label} 알 획득!", color = d.rarity.color, fontWeight = FontWeight.Bold)
                 }
             }
         }

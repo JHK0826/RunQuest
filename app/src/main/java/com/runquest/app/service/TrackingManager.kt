@@ -10,6 +10,9 @@ import com.runquest.app.domain.RunGoal
 import com.runquest.app.domain.SessionCheckpoint
 import com.runquest.app.domain.TrackingConfig
 import com.runquest.app.domain.TrackingSession
+import com.runquest.app.domain.RandomStopRewardRoller
+import com.runquest.app.domain.StopPoint
+import com.runquest.app.domain.StopRewardRoller
 import com.runquest.app.domain.TrackingState
 import com.runquest.app.domain.TrackingStatus
 import com.runquest.app.domain.model.LocationSample
@@ -52,8 +55,9 @@ class TrackingManager(
     private val store: CheckpointStore? = null,
     private val scope: CoroutineScope? = null,
     private val clock: TrackingClock = SystemTrackingClock,
+    stopRewardRoller: StopRewardRoller = RandomStopRewardRoller(),
 ) {
-    private val session = TrackingSession(filterConfig, lootRoller)
+    private val session = TrackingSession(filterConfig, lootRoller, stopRewardRoller = stopRewardRoller)
     private val _state = MutableStateFlow(session.snapshot())
     val state: StateFlow<TrackingState> = _state.asStateFlow()
 
@@ -94,6 +98,9 @@ class TrackingManager(
     fun onSteps(counter: Long) = mutate { onSteps(counter) }
 
     fun updateConfig(config: TrackingConfig) = synchronized(session) { session.config = config }
+
+    /** 주변 거점과 오늘 방문 기록을 넘긴다 (거점을 불러오거나 방문 기록이 바뀔 때, 러닝 중에도) */
+    fun updateStops(stops: List<StopPoint>, visitedToday: Set<String>) = mutate { setStops(stops, visitedToday) }
 
     /**
      * 러닝을 끝내고 결과를 돌려준다. 체크포인트는 종료 직전 상태로 남겨 두고, 기록 저장이 성공할 때 함께 지워진다.

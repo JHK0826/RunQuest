@@ -203,9 +203,12 @@ object Enhancement {
      * 강화를 시도한다. 골드 확인과 차감은 호출 측에서 한다.
      * 실패해도 강화 단계는 떨어지지 않고 아이템도 사라지지 않는다.
      */
-    fun attempt(item: Item, random: Random): EnhanceResult {
-        if (item.isMaxEnhanced) return EnhanceResult.MAX_LEVEL
-        return if (random.nextDouble() < successRate(item.enhanceLevel + 1)) EnhanceResult.SUCCESS else EnhanceResult.FAILURE
+    fun attempt(item: Item, random: Random): EnhanceResult = roll(item.enhanceLevel, random)
+
+    /** [currentLevel] 에서 한 단계 강화를 시도한다 (장비·펫 공통). */
+    fun roll(currentLevel: Int, random: Random): EnhanceResult {
+        if (currentLevel >= MAX_LEVEL) return EnhanceResult.MAX_LEVEL
+        return if (random.nextDouble() < successRate(currentLevel + 1)) EnhanceResult.SUCCESS else EnhanceResult.FAILURE
     }
 }
 

@@ -52,8 +52,10 @@ data class TrackingState(
     val flaggedDistanceMeters: Double = 0.0,
     /** 가장 최근 좌표가 정확도 문제로 거부되었는지 (GPS 신호 약함 표시용) */
     val weakSignal: Boolean = false,
-    /** 이번 러닝에서 떨어진 골드·아이템 (순서대로) */
+    /** 이번 러닝에서 떨어진 골드·아이템·알 (순서대로, 거점 보상 포함) */
     val drops: List<Drop> = emptyList(),
+    /** 이번 러닝에 방문한 거점 (순서대로) */
+    val stopVisits: List<StopVisit> = emptyList(),
     /** 완료된 1km 구간 */
     val splits: List<Split> = emptyList(),
     /** PAUSED 가 자동 일시정지인지 */
@@ -75,6 +77,7 @@ data class TrackingState(
     val goalProgress: Double? get() = goal?.progress(distanceMeters, activeMillis)
     val goldCollected: Int get() = drops.filterIsInstance<Drop.Gold>().sumOf { it.amount }
     val itemsCollected: Int get() = drops.count { it is Drop.NewItem }
+    val eggsCollected: Int get() = drops.count { it is Drop.Egg }
     val isActive: Boolean get() = status != TrackingStatus.IDLE
 
     /** 평균 케이던스(걸음/분). 1분 이상 달린 뒤부터 계산한다. */
@@ -96,12 +99,17 @@ data class CompletedRun(
     val splits: List<Split> = emptyList(),
     val steps: Int? = null,
     val goal: RunGoal? = null,
+    /** 방문한 거점 (거점 보상도 [drops] 에 들어 있다) */
+    val stopVisits: List<StopVisit> = emptyList(),
 ) {
     val goalProgress: Double? get() = goal?.progress(distanceMeters, activeMillis)
 }
 
-/** 드롭과, 그 드롭이 나온 거리 지점. 거리가 차감되면 그 지점 이후의 드롭도 취소한다. */
-data class LootRecord(val drop: Drop, val atDistanceMeters: Double)
+/**
+ * 드롭과, 그 드롭이 나온 거리 지점. 거리가 차감되면 그 지점 이후의 드롭도 취소한다.
+ * 거점 보상이면 [stopId] 가 있다 (이번 러닝에 방문한 거점은 이 기록으로 판단하므로, 취소되면 다시 방문할 수 있다).
+ */
+data class LootRecord(val drop: Drop, val atDistanceMeters: Double, val stopId: String? = null)
 
 /** 강제 종료에 대비해 저장하는 진행 중 러닝 상태. 복원하면 항상 일시정지 상태가 된다. */
 data class SessionCheckpoint(
@@ -129,6 +137,7 @@ class TrackingSession(
     private val filterConfig: FilterConfig = FilterConfig(),
     private val lootRoller: LootRoller = LootRoller { null },
     config: TrackingConfig = TrackingConfig(),
+    private val stopRewardRoller: StopRewardRoller = RandomStopRewardRoller(),
 ) {
     /** 러닝 중에도 바꿀 수 있다 (설정 화면). */
     var config: TrackingConfig = config
@@ -140,6 +149,13 @@ class TrackingSession(
     private var playerLevel = 1
     private val loot = ArrayList<LootRecord>()
     private val splits = ArrayList<Split>()
+
+    /** 주변 거점과, 오늘 이미 보상을 받은 거점 ID ([setStops]) */
+    private var stops: List<StopPoint> = emptyList()
+    private var visitedToday: Set<String> = emptySet()
+
+    /** 거점 정보 (방문 기록에 이름을 붙이는 데 쓴다). 지금 주변 거점 + 이번 러닝에 방문한 거점만 남긴다. */
+    private val stopInfo = HashMap<String, StopPoint>()
 
     /** 직전에 통과한 좌표 시점의 운동 시간 (구간 시간 보간용) */
     private var lastPointActive = 0L
@@ -155,6 +171,19 @@ class TrackingSession(
     private var steps: Int? = null
 
     fun snapshot(): TrackingState = state
+
+    /**
+     * 주변 거점 목록을 바꾼다 (거점을 불러오거나 오늘 방문 기록이 바뀔 때). 러닝 중에도 바꿀 수 있다.
+     * @param visitedToday 오늘 이미 보상을 받은 거점 ID (이번 러닝에 받은 거점은 따로 기억한다)
+     */
+    fun setStops(stops: List<StopPoint>, visitedToday: Set<String>) {
+        this.stops = stops
+        this.visitedToday = visitedToday
+        val visitedNow = loot.mapNotNullTo(HashSet()) { it.stopId }
+        stopInfo.keys.retainAll(visitedNow)
+        stops.forEach { stopInfo[it.id] = it }
+        if (visitedNow.isNotEmpty()) state = state.copy(stopVisits = stopVisits()) // 복원 직후라면 이름이 붙는다
+    }
 
     /**
      * @param level 드롭 아이템·골드량 계산에 쓰는 현재 캐릭터 레벨
@@ -367,11 +396,13 @@ class TrackingSession(
         recordSplits(before, after, lastPointActive, activeNow)
         lastPointActive = activeNow
         rollDrops(before, after)
+        visitStops(result.position, after)
         cadence.onDistance(result.distanceMeters)
         state = state.copy(
             segments = segments,
             distanceMeters = after,
             drops = loot.map { it.drop },
+            stopVisits = stopVisits(),
             splits = splits.toList(),
             lastLocation = result.position,
             lastAccuracyMeters = sample.accuracyMeters,
@@ -410,6 +441,36 @@ class TrackingSession(
         }
     }
 
+    /**
+     * [position] 이 반경 안에 든 거점의 보상을 받는다: 골드(확정)와 알(확률)을 그 거리 지점의 전리품으로 넣는다.
+     * 오늘 이미 받은 거점과 이번 러닝에 받은 거점은 건너뛴다.
+     */
+    private fun visitStops(position: LatLng, atDistance: Double) {
+        if (stops.isEmpty()) return
+        val visited = loot.mapNotNullTo(HashSet()) { it.stopId }
+        for (stop in stops) {
+            if (stop.id in visitedToday || stop.id in visited || !stop.contains(position)) continue
+            val reward = stopRewardRoller.roll(playerLevel)
+            loot += LootRecord(Drop.Gold(reward.gold), atDistance, stop.id)
+            reward.egg?.let { loot += LootRecord(Drop.Egg(it), atDistance, stop.id) }
+            visited += stop.id
+        }
+    }
+
+    /** 전리품에서 거점 방문 기록을 만든다 (거점마다 한 줄, 방문 순서대로) */
+    private fun stopVisits(): List<StopVisit> =
+        loot.filter { it.stopId != null }.groupBy { it.stopId!! }.map { (id, records) ->
+            val info = stopInfo[id]
+            StopVisit(
+                stopId = id,
+                name = info?.name ?: "거점",
+                kind = info?.kind,
+                gold = records.sumOf { (it.drop as? Drop.Gold)?.amount ?: 0 },
+                egg = records.firstNotNullOfOrNull { (it.drop as? Drop.Egg)?.rarity },
+                atDistanceMeters = records.first().atDistanceMeters,
+            )
+        }
+
     /** 걸음 없는 이동으로 판정된 거리를 빼고, 그 지점 이후의 구간·드롭을 취소한다. */
     private fun subtractDistance(meters: Double) {
         val newDistance = (state.distanceMeters - meters).coerceAtLeast(0.0)
@@ -420,6 +481,7 @@ class TrackingSession(
             noStepFlaggedMeters = state.noStepFlaggedMeters + (state.distanceMeters - newDistance),
             splits = splits.toList(),
             drops = loot.map { it.drop },
+            stopVisits = stopVisits(),
         )
     }
 
@@ -488,6 +550,7 @@ class TrackingSession(
             rejectedPoints = cp.rejectedPoints,
             flaggedDistanceMeters = cp.flaggedDistanceMeters,
             drops = cp.loot.map { it.drop },
+            stopVisits = stopVisits(),
             splits = cp.splits,
             recovered = true,
             saveFailed = afterSaveFailure,
@@ -519,6 +582,7 @@ class TrackingSession(
             splits = finalSplits,
             steps = steps,
             goal = state.goal,
+            stopVisits = stopVisits(),
         )
         state = TrackingState(lastLocation = state.lastLocation, lastAccuracyMeters = state.lastAccuracyMeters)
         accumulatedMillis = 0L

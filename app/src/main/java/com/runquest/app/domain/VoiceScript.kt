@@ -55,4 +55,10 @@ object VoiceScript {
 
     /** "희귀 등급, 질풍의 단검 획득!" */
     fun itemDrop(drop: Drop.NewItem): String = "${drop.rarity.label} 등급, ${drop.name} 획득!"
+
+    /** 거점 방문: "거점, 시립도서관. 골드 32. 희귀 알을 얻었어요!" */
+    fun stopVisit(visit: StopVisit): String = buildString {
+        append("거점, ").append(visit.name).append(". 골드 ").append(visit.gold).append('.')
+        visit.egg?.let { append(' ').append(it.label).append(" 알을 얻었어요!") }
+    }
 }
