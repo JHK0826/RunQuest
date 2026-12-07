@@ -153,7 +153,7 @@ class ScreenshotTest {
         // 언제 찍어도 '지금'이 현지 오후 2시가 되는 시간대로 맞춰, 오늘 아침·점심 러닝이 항상 오늘이 되게 한다
         TimeZone.setDefault(TimeZone.getTimeZone(zoneWhereNowIs(14)))
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-        // 주변 거점은 실제 Overpass API 대신 고정 목록, 러닝 중 거점 보상도 고정 (골드 32 → 골드 28 + 희귀 알 → 골드 25)
+        // 주변 거점은 앱에 든 데이터 대신 고정 목록, 러닝 중 거점 보상도 고정 (골드 32 → 골드 28 + 희귀 알 → 골드 25)
         c.placesSource = PlacesSource { _, _ -> SAMPLE_STOPS }
         c.stopRewardRoller = scriptedStopRoller()
         // 시작 동의(신체 정보 포함)를 마친 상태. 날짜가 화면에 보이므로 고정

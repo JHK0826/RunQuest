@@ -7,7 +7,8 @@ import com.runquest.app.data.account.AccountPrefs
 import com.runquest.app.data.account.AuthRepository
 import com.runquest.app.data.db.AppDatabase
 import com.runquest.app.data.location.LocationClient
-import com.runquest.app.data.places.OverpassClient
+import com.runquest.app.data.places.BundledStops
+import com.runquest.app.data.places.BundledStopsSource
 import com.runquest.app.data.places.PlacesSource
 import com.runquest.app.data.places.StopCache
 import com.runquest.app.data.places.StopRepository
@@ -91,8 +92,11 @@ class AppContainer(context: Context) {
     val dungeonRepository: DungeonRepository by lazy { DungeonRepository(database, cloudSync) }
     val petRepository: PetRepository by lazy { PetRepository(database, cloudSync) }
 
-    /** 거점 목록 출처 (OpenStreetMap Overpass API). 테스트에서 stopRepository 를 처음 쓰기 전에 바꿀 수 있다. */
-    var placesSource: PlacesSource = OverpassClient(userAgent = "${BuildConfig.APPLICATION_ID}/${BuildConfig.VERSION_NAME}")
+    /**
+     * 거점 목록 출처: 앱에 든 한국 거점 데이터(OpenStreetMap, tools/build_stops.py). 위치를 밖으로 보내지 않는다.
+     * 테스트에서 stopRepository 를 처음 쓰기 전에 바꿀 수 있다.
+     */
+    var placesSource: PlacesSource = BundledStopsSource { appContext.assets.open(BundledStops.ASSET) }
 
     /** 주변 거점 (캐시는 noBackupFilesDir: 기기 자동 백업 제외) */
     val stopRepository: StopRepository by lazy {
@@ -102,7 +106,14 @@ class AppContainer(context: Context) {
             cache = StopCache(File(appContext.noBackupFilesDir, "nearby_stops.json")),
             visitDao = database.stopVisitDao(),
             scope = appScope,
+            // 앱을 업데이트하면 거점 데이터도 바뀌므로, 그 전에 저장한 목록은 다시 찾는다
+            notBefore = { appUpdatedAt },
         )
+    }
+
+    /** 앱을 설치·업데이트한 시각 */
+    private val appUpdatedAt: Long by lazy {
+        runCatching { appContext.packageManager.getPackageInfo(appContext.packageName, 0).lastUpdateTime }.getOrDefault(0L)
     }
 
     /** 드롭 추첨기. 스크린샷 테스트에서 결과를 고정하려고 trackingManager 를 처음 쓰기 전에 바꿀 수 있다. */

@@ -1,0 +1,51 @@
+name: Stops data
+
+# 앱에 넣을 한국 거점 데이터(app/src/main/assets/stops_kr.bin)를 만든다.
+# OpenStreetMap 한국 추출본(Geofabrik)에서 tools/build_stops.py 로 거점만 뽑아 아티팩트로 올린다.
+# 결과 파일을 받아 저장소에 커밋하면 다음 빌드부터 들어간다 (README "거점 데이터 갱신").
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - tools/build_stops.py
+      - .github/workflows/stops-data.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build stops data
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pyosmium
+        run: pip install osmium
+
+      - name: Download South Korea extract (Geofabrik)
+        run: |
+          curl -fsSL --retry 5 --retry-delay 10 -o south-korea.osm.pbf \
+            https://download.geofabrik.de/asia/south-korea-latest.osm.pbf
+          ls -la south-korea.osm.pbf
+
+      - name: Build stops_kr.bin
+        run: |
+          DATE=$(python -c "import osmium; h=osmium.io.Reader('south-korea.osm.pbf', osmium.osm.osm_entity_bits.NOTHING).header(); print((h.get('osmosis_replication_timestamp') or '')[:10])")
+          python tools/build_stops.py south-korea.osm.pbf stops_kr.bin --date "$DATE" | tee stats.txt
+          ls -la stops_kr.bin
+          sha256sum stops_kr.bin | tee -a stats.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stops-data
+          path: |
+            stops_kr.bin
+            stats.txt
+          retention-days: 30

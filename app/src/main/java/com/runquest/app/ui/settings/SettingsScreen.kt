@@ -206,8 +206,8 @@ fun SettingsScreen(
                 HorizontalDivider()
                 SettingSwitch(
                     title = "주변 거점 찾기",
-                    description = "러닝 중·대기 화면에서 내 위치 주변 약 2 km의 공원·조형물·도서관 등을 OpenStreetMap(Overpass API)에서 불러옵니다. " +
-                        "이때 위치 주변 영역이 전송됩니다. 끄면 거점 보상을 받을 수 없고, 기기에 저장된 거점 목록을 지웁니다.",
+                    description = "러닝 중·대기 화면에서 내 위치 주변 약 2 km의 공원·조형물·도서관 등을 앱에 든 OpenStreetMap 데이터(한국)에서 찾습니다. " +
+                        "기기 안에서만 찾고 위치를 보내지 않습니다. 끄면 거점 보상을 받을 수 없고, 기기에 저장된 주변 거점 목록을 지웁니다.",
                     checked = settings.findStops,
                     onChange = { v -> viewModel.update { it.copy(findStops = v) } },
                 )

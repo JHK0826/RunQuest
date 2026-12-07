@@ -39,6 +39,9 @@ data class NearbyStops(
 
         /** 불러오지 못했고 저장된 목록도 없다 */
         ERROR,
+
+        /** 앱에 든 거점 데이터의 범위(한국) 밖이다 */
+        OUTSIDE,
     }
 
     /** 주변 거점 중 오늘 이미 받은 곳의 수 */
@@ -46,10 +49,12 @@ data class NearbyStops(
 }
 
 /**
- * 주변 거점 목록을 관리한다.
- * - 위치가 들어오면([onLocation]) 저장된 목록을 쓰고, 처음이거나 불러온 중심에서 1 km 넘게 벗어났거나 7일이 지났으면 다시 불러온다.
- * - 불러오지 못하면 저장된 목록을 계속 쓰고, [RETRY_INTERVAL_MILLIS] 뒤에 다시 시도한다.
- *   연달아 실패하면 기다리는 시간을 두 배씩 늘린다(최대 [MAX_RETRY_INTERVAL_MILLIS], 서버가 바쁠 때 요청을 줄인다).
+ * 주변 거점 목록을 관리한다. 거점은 [source] 에서 찾는다(앱에서는 앱에 든 한국 거점 데이터, [BundledStopsSource]).
+ * - 위치가 들어오면([onLocation]) 저장된 목록을 쓰고, 처음이거나 불러온 중심에서 1 km 넘게 벗어났거나 7일이 지났거나
+ *   앱을 업데이트한 뒤([notBefore], 새 거점 데이터)면 다시 찾는다.
+ * - 찾지 못하면 저장된 목록을 계속 쓰고, [RETRY_INTERVAL_MILLIS] 뒤에 다시 시도한다.
+ *   연달아 실패하면 기다리는 시간을 두 배씩 늘린다(최대 [MAX_RETRY_INTERVAL_MILLIS]).
+ * - 데이터 범위(한국) 밖이면 목록을 비우고 [NearbyStops.Status.OUTSIDE] 로 둔다(1 km 넘게 움직이면 다시 확인).
  * - 설정에서 끄면([setEnabled]) 불러오지 않고 저장된 목록을 지운다.
  * 오늘 받은 거점은 러닝을 저장할 때 기록한 거점 방문 기록(stop_visits)에서 읽는다.
  */
@@ -60,6 +65,8 @@ class StopRepository(
     private val scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
+    /** 이 시각보다 먼저 저장된 목록은 다시 찾는다 (앱에서는 앱을 설치·업데이트한 시각: 거점 데이터가 바뀌었을 수 있다) */
+    private val notBefore: () -> Long = { 0L },
 ) {
     private val enabled = MutableStateFlow(true)
     private val loaded = MutableStateFlow<StopCache.Entry?>(null)
@@ -147,11 +154,18 @@ class StopRepository(
                 source.fetch(p, StopConfig.FETCH_RADIUS_METERS)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (e: OutsideCoverageException) {
+                // 한국 밖: 실패가 아니라 거점이 없는 곳. 멀리 있는 옛 목록은 지우고, 1 km 넘게 움직이면 다시 확인한다
+                failures = 0
+                lastAttemptAt = null
+                loaded.value = StopCache.Entry(p, now, emptyList())
+                load.value = Load(NearbyStops.Status.OUTSIDE, e.reason)
+                return
             } catch (e: Exception) {
                 failures++
                 load.value = Load(
                     status = if (entry != null) NearbyStops.Status.READY else NearbyStops.Status.ERROR,
-                    error = OverpassClient.classify(e).reason,
+                    error = (e as? PlacesException)?.reason ?: "거점을 찾는 중 오류가 났어요",
                 )
                 return
             }
@@ -169,6 +183,7 @@ class StopRepository(
     private fun needsRefresh(entry: StopCache.Entry, p: LatLng, now: Long): Boolean =
         now - entry.fetchedAt > StopConfig.CACHE_MAX_AGE_MILLIS ||
             now < entry.fetchedAt || // 기기 시각을 되돌렸다
+            entry.fetchedAt < notBefore() || // 앱 업데이트로 거점 데이터가 바뀌었을 수 있다
             GeoUtils.distanceMeters(entry.center.latitude, entry.center.longitude, p.latitude, p.longitude) > StopConfig.REFETCH_DISTANCE_METERS
 
     /** 다음 시도까지 기다릴 시간: 실패가 없으면 [RETRY_INTERVAL_MILLIS], 실패할 때마다 두 배 */

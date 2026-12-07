@@ -59,7 +59,7 @@ import java.util.TimeZone
 /**
  * 거점 → 알 → 부화 → 동행 → 전투력을 실기기 없이 처음부터 끝까지 확인하는 가상 시나리오 (Robolectric, 실제 DB·저장소·화면).
  * 가상 GPS 로 북쪽 직선 코스를 달리며 600 m 지점의 거점을 지나간다.
- * 거점 목록은 가짜 출처에서 받는다 (실제 Overpass API 는 부르지 않는다).
+ * 거점 목록은 가짜 출처에서 받는다 (앱에 든 한국 거점 데이터 대신 고정 목록).
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w411dp-h900dp-xxhdpi")

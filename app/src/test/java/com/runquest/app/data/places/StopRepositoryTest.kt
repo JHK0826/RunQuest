@@ -46,9 +46,13 @@ class StopRepositoryTest {
     private var reason: PlacesException? = null
     private val calls = mutableListOf<Pair<LatLng, Double>>()
 
-    /** 부를 때마다 중심에 거점 1곳을 돌려주는 가짜 Overpass */
+    /** 앱 데이터 범위 밖인 척한다 */
+    private var outside = false
+
+    /** 부를 때마다 중심에 거점 1곳을 돌려주는 가짜 출처 */
     private val source = PlacesSource { center, radius ->
         calls += center to radius
+        if (outside) throw OutsideCoverageException()
         if (fail) throw reason ?: IOException("오프라인")
         listOf(StopPoint("node/${calls.size}", "거점 ${calls.size}", StopKind.PARK, center.latitude, center.longitude))
     }
@@ -73,7 +77,10 @@ class StopRepositoryTest {
 
     private fun north(meters: Double) = LatLng(home.latitude + meters / metersPerDegLat, home.longitude)
 
-    private fun repo() = StopRepository(source, StopCache(cacheFile), db.stopVisitDao(), scope, clock = { now }, zone = { zone })
+    private var updatedAt = 0L
+
+    private fun repo() =
+        StopRepository(source, StopCache(cacheFile), db.stopVisitDao(), scope, clock = { now }, zone = { zone }, notBefore = { updatedAt })
 
     private fun StopRepository.awaitState(condition: (NearbyStops) -> Boolean): NearbyStops =
         runBlocking { withTimeout(5_000) { state.first(condition) } }
@@ -110,6 +117,39 @@ class StopRepositoryTest {
         now += StopConfig.CACHE_MAX_AGE_MILLIS + 1
         restarted.update(home)
         assertEquals("7일이 지나면 다시 불러온다", 2, calls.size)
+    }
+
+    @Test
+    fun appUpdateReplacesTheSavedList() = runBlocking {
+        repo().update(home)
+        now += 60_000
+        updatedAt = now // 앱을 업데이트했다 (새 거점 데이터)
+        val restarted = repo()
+        restarted.update(north(300.0))
+        assertEquals("업데이트 전에 저장한 목록은 다시 찾는다", 2, calls.size)
+        assertEquals(listOf("node/2"), restarted.awaitState { it.stops.map { s -> s.id } == listOf("node/2") }.stops.map { it.id })
+    }
+
+    @Test
+    fun outsideKoreaShowsNoStopsWithoutCountingAsFailure() = runBlocking {
+        val r = repo()
+        r.update(home)
+        r.awaitState { it.stops.isNotEmpty() }
+
+        outside = true
+        now += StopRepository.RETRY_INTERVAL_MILLIS
+        r.update(north(5_000.0)) // 범위 밖으로 멀리 갔다 (실제로는 해외)
+        val away = r.awaitState { it.status == NearbyStops.Status.OUTSIDE }
+        assertTrue("멀리 있는 옛 목록은 지운다", away.stops.isEmpty())
+        assertEquals("이 지역은 거점 데이터가 없어요 (한국만 지원)", away.error)
+
+        r.update(north(5_500.0)) // 1 km 안에서는 다시 확인하지 않는다
+        assertEquals(2, calls.size)
+        outside = false
+        r.update(home) // 돌아오면 (실패로 세지 않아 기다리지 않고) 바로 다시 찾는다
+        assertEquals(3, calls.size)
+        val back = r.awaitState { it.status == NearbyStops.Status.READY && it.stops.isNotEmpty() }
+        assertNull(back.error)
     }
 
     @Test
@@ -155,12 +195,12 @@ class StopRepositoryTest {
         assertEquals(2, calls.size)
         assertNull("성공하면 이유를 지운다", ready.error)
 
-        // 다른 예외는 짧은 이유로 바꿔 보여 주고, 저장된 목록은 그대로 쓴다
+        // 이유가 없는 예외는 일반 문구로 보여 주고, 저장된 목록은 그대로 쓴다
         reason = null
         fail = true
         r.retryNow()
         val kept = r.awaitState { it.error != null && calls.size == 3 }
-        assertEquals("거점 서버 연결이 끊겼어요", kept.error)
+        assertEquals("거점을 찾는 중 오류가 났어요", kept.error)
         assertEquals(NearbyStops.Status.READY, kept.status)
         assertEquals(listOf("node/2"), kept.stops.map { it.id })
     }
