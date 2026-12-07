@@ -749,6 +749,7 @@ private fun StopsChip(stops: NearbyStops, visitedThisRun: Int, onClick: () -> Un
     val c = AppTheme.colors
     val text = when {
         stops.stops.isNotEmpty() -> "주변 거점 ${stops.stops.size}곳 · 오늘 ${stops.visitedCount + visitedThisRun}곳"
+        stops.status == NearbyStops.Status.OUTSIDE -> "이 지역은 거점이 없어요"
         stops.status == NearbyStops.Status.ERROR -> "거점을 불러오지 못했어요"
         stops.status == NearbyStops.Status.READY -> "주변에 거점이 없어요"
         else -> "거점 찾는 중…"
@@ -861,20 +862,25 @@ private fun StopsHelpDialog(stops: NearbyStops, onRetry: () -> Unit, onDismiss: 
                         }
                     }
                 }
-                if (stops.status == NearbyStops.Status.ERROR) {
-                    Text("지금은 주변 거점을 불러오지 못했어요. 잠시 뒤 자동으로 다시 시도합니다.", color = Danger)
+                if (stops.status == NearbyStops.Status.OUTSIDE) {
+                    Text("거점 데이터는 한국 안의 장소만 들어 있어요. 한국 밖에서는 거점이 보이지 않아요.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    if (stops.status == NearbyStops.Status.ERROR) {
+                        Text("지금은 주변 거점을 불러오지 못했어요. 잠시 뒤 자동으로 다시 시도합니다.", color = Danger)
+                    }
+                    // 실패 이유 (저장된 목록으로 계속 쓰는 중이어도 보여 준다)
+                    stops.error?.let { Text("이유: $it", color = Danger, style = MaterialTheme.typography.bodySmall) }
                 }
-                // 실패 이유 (저장된 목록으로 계속 쓰는 중이어도 보여 준다)
-                stops.error?.let { Text("이유: $it", color = Danger, style = MaterialTheme.typography.bodySmall) }
                 Text(
-                    "주변 약 2 km 의 장소를 OpenStreetMap(Overpass API)에서 불러와 기기에 저장합니다. 설정 > 개인정보 > 주변 거점 찾기에서 끌 수 있어요.",
+                    "거점은 앱에 든 OpenStreetMap 데이터(© OpenStreetMap contributors)에서 기기 안에서만 찾아요. 위치는 밖으로 보내지 않아요. " +
+                        "설정 > 개인정보 > 주변 거점 찾기에서 끌 수 있어요.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("확인") } },
-        dismissButton = if (stops.error != null && stops.status != NearbyStops.Status.LOADING) {
+        dismissButton = if (stops.error != null && stops.status != NearbyStops.Status.LOADING && stops.status != NearbyStops.Status.OUTSIDE) {
             { TextButton(onClick = onRetry) { Text("다시 시도") } }
         } else {
             null

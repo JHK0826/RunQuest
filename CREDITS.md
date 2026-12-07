@@ -35,7 +35,7 @@
 
 지도 타일과 데이터: © OpenStreetMap contributors (ODbL). 앱의 지도 오른쪽 아래에 표시하며, 누르면 저작권 페이지로 이동합니다.
 
-주변 거점(장소 이름·좌표)도 OpenStreetMap 데이터(© OpenStreetMap contributors, ODbL)이며, [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API)(overpass-api.de)로 받습니다. 거점이 보이는 러닝 지도에 같은 저작권 표시가 있습니다.
+주변 거점(장소 이름·좌표)도 OpenStreetMap 데이터(© OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/))입니다. [Geofabrik](https://download.geofabrik.de/)의 한국 추출본에서 [`tools/build_stops.py`](tools/build_stops.py)로 거점만 뽑아 앱에 넣었습니다(`app/src/main/assets/stops_kr.bin`). 이 거점 데이터는 원본과 같은 ODbL 을 따르며, 만드는 스크립트와 함께 이 저장소에 공개합니다. 거점이 보이는 러닝 지도와 거점 안내에 저작권 표시가 있습니다.
 
 > v0.3.1 이하 버전의 아이템·골드 아이콘은 [game-icons.net](https://game-icons.net)(Lorc, Delapouite)의 아이콘을
 > [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)으로 사용했습니다(이후 직접 그린 픽셀 아트로 교체).

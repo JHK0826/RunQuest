@@ -7,7 +7,7 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.random.Random
 
-/** 거점 종류. OpenStreetMap 태그로 정한다 (data/places/OverpassParser). */
+/** 거점 종류. OpenStreetMap 태그로 정한다 (tools/build_stops.py, 앱에서는 data/places/BundledStops). */
 enum class StopKind(val label: String, val emoji: String) {
     PARK("공원", "🌳"),
     MONUMENT("기념물", "🗿"),

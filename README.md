@@ -213,7 +213,7 @@ Android Studio에서 프로젝트 폴더를 열고 Gradle Sync가 끝나면 `app
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION` | 화면이 꺼져도 위치 추적 (Android 14부터 타입별 권한 필요) |
 | `POST_NOTIFICATIONS` | 러닝 중 알림, 강제 종료 후 "이어 달리기" 알림 (Android 13 이상) |
 | `ACTIVITY_RECOGNITION` | 걸음 센서: 케이던스, 걸음 없는 이동 검사 (Android 10 이상, 선택 — 거부해도 러닝 가능) |
-| `INTERNET`, `ACCESS_NETWORK_STATE` | OpenStreetMap 지도 타일 다운로드, 주변 거점 목록 받기(Overpass API) |
+| `INTERNET`, `ACCESS_NETWORK_STATE` | OpenStreetMap 지도 타일 다운로드, 로그인·클라우드 저장 |
 
 백그라운드 위치 권한(`ACCESS_BACKGROUND_LOCATION`)은 쓰지 않습니다. 앱 화면에서 러닝을 시작해 Foreground Service로 추적하기 때문입니다.
 
@@ -303,7 +303,7 @@ app/src/main/java/com/runquest/app/
 │   ├── sensor/                # 걸음 센서 → Flow
 │   ├── settings/              # 앱 설정 (테마·러닝·마지막 목표·개인정보)
 │   ├── tracking/              # 진행 중 러닝 체크포인트 저장소 (강제 종료 복구)
-│   ├── places/                # 주변 거점: Overpass 요청·응답 해석, 기기 캐시, 다시 불러오기(StopRepository)
+│   ├── places/                # 주변 거점: 앱에 든 한국 거점 데이터 읽기(BundledStops), 기기 캐시, 다시 찾기(StopRepository)
 │   ├── repository/            # Run·Character(캐릭터 만들기·바꾸기·초기화)·Item·Pet 저장소
 │   ├── account/               # Google 로그인, 계정 상태
 │   ├── sync/                  # Firestore 동기화, 문서 변환
@@ -523,7 +523,7 @@ app/src/main/java/com/runquest/app/
 | 항목 | 규칙 |
 | --- | --- |
 | 거점이 되는 곳 | OpenStreetMap의 공원(이름 있는 곳)·기념물(동상·기념비)·조형물(공공미술)·도서관·전망대·박물관·분수. 한국어 이름(`name:ko`)을 먼저 쓰고, 이름이 없으면 종류 이름으로 보여 줍니다 |
-| 불러오기 | 현재 위치 반경 2 km 안에서 가까운 순으로 최대 300곳을 [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API)(overpass-api.de)로 받아 기기에 저장합니다(반경을 덮는 경계 상자로 요청하고 반경 밖은 앱에서 뺌). 기본 서버가 바쁘면(429·504·처리 시간 초과) 같은 운영 주체의 다른 서버(lz4·z.overpass-api.de)로 한 번씩 더 시도합니다. 불러온 곳에서 1 km 넘게 벗어나거나 7일이 지나면 다시 받고, 실패하면 저장된 목록을 쓰면서 2분 뒤 다시 시도합니다(연달아 실패하면 간격을 두 배씩, 최대 30분). 거점 칩을 누르면 실패 이유와 **다시 시도** 버튼이 보입니다 |
+| 찾기 | 앱에 든 한국 거점 데이터(`app/src/main/assets/stops_kr.bin`)에서 현재 위치 반경 2 km 안을 가까운 순으로 최대 300곳 찾습니다. 기기 안에서만 찾고 위치를 밖으로 보내지 않으며, 네트워크가 없어도 됩니다. 면 거점(공원 등)은 경계 상자에서 가장 가까운 곳으로 판단해, 큰 공원 안에 있으면 들어갑니다. 찾은 곳에서 1 km 넘게 벗어나면 다시 찾습니다. 한국 밖에서는 "이 지역은 거점이 없어요"라고 보여 줍니다 |
 | 방문 판정 | 달리는 중(일시정지 아님)에 위치 필터를 통과한 좌표(정확도 25 m 이내, 모의 위치 제외)가 거점 반경 안에 들어오면 방문입니다. 반경은 점 거점(동상·조형물·분수 등) 40 m, 면 거점(공원·건물)은 짧은 변의 절반을 40~120 m로 자른 값 |
 | 하루 한 번 | 거점마다 하루(현지 자정 기준) 한 번만 받습니다. 모든 캐릭터가 함께 쓰고, 오늘 받은 곳은 지도에서 흐리게 보입니다. 걸음 없는 이동으로 거리가 빠지면 그 뒤에 받은 거점 보상도 취소되어 다시 받을 수 있습니다 |
 | 보상 | 골드 20~40 × `(1 + 0.05 × (레벨 − 1))`(일반 드롭과 같은 레벨 보정)는 반드시 받고, 20% 확률로 펫 알이 함께 나옵니다 |
@@ -906,7 +906,7 @@ world_boss/{주 키}/entries/{uid}     닉네임, 레벨, 이번 주 월드보�
 | 랭킹 참여 | 이번 주 랭킹 항목을 지우고 올리지 않습니다(전체·친구 랭킹 모두에서 빠짐). 다른 사람의 랭킹은 볼 수 있습니다. |
 | 신체 정보 수집·이용 동의 (선택) | 입력한 키·몸무게·출생 연도·성별을 기기와 클라우드에서 지우고, 칼로리·BMI·기초대사량을 계산하지 않습니다. 동의하지 않은 기기에는 클라우드의 신체 정보도 내려받지 않습니다. |
 
-- **주변 거점 찾기**(설정 > 개인정보, 기기에만 저장): 거점을 찾으려고 현재 위치 주변 약 2 km 영역을 OpenStreetMap Overpass API(overpass-api.de)에 보냅니다. 처음 불러올 때와 불러온 곳에서 1 km 넘게 벗어나거나 7일이 지났을 때만 보내고, 계정 정보는 넣지 않습니다(서버는 일반적인 인터넷 요청처럼 IP 주소를 받음). 받은 거점 목록은 기기에만 저장하고, 거점 방문 기록(장소 ID·날짜)은 하루 한 번 판정에 쓰도록 최근 2일 것만 기기 DB에 남기며 클라우드에 올리지 않습니다. 끄면 거점을 불러오지 않고 저장된 목록을 지웁니다(거점 보상도 받지 않음).
+- **주변 거점 찾기**(설정 > 개인정보, 기기에만 저장): 앱에 든 한국 거점 데이터에서 기기 안에서만 찾고, 위치를 밖으로 보내지 않습니다(v0.7.1 까지는 Overpass API에 위치 주변 영역을 보냈음). 찾은 주변 거점 목록은 기기에만 저장하고, 거점 방문 기록(장소 ID·날짜)은 하루 한 번 판정에 쓰도록 최근 2일 것만 기기 DB에 남기며 클라우드에 올리지 않습니다. 끄면 거점을 찾지 않고 저장된 목록을 지웁니다(거점 보상도 받지 않음).
 - 경로와 신체 정보는 다른 사용자에게 보이지 않습니다. 공개되는 정보는 닉네임·지금 캐릭터의 레벨·칭호·직업·친구 코드와, 랭킹에 참여한 경우 랭킹 값(일간·주간·월간 거리, 전투력, 레벨)과 월드보스 피해·러닝 횟수입니다.
 - **기기 백업(Android 자동 백업):** DB(`runquest.db`)와 앱 설정(`settings`)만 백업합니다. 로그인 정보·계정 동기화 상태·지도 캐시·주변 거점 목록(`noBackupFilesDir`)은 빠집니다(`res/xml/data_extraction_rules.xml`, Android 11 이하는 `backup_rules.xml`). 지도 타일 캐시는 캐시 폴더(최대 100MB)에 두어 백업 용량(25MB)을 넘기지 않게 했습니다.
 
@@ -947,7 +947,7 @@ v1 DB에 데이터를 넣고 최신 버전(v9)까지 올리는 과정, v5에서 
 
 ## 테스트
 
-`app/src/test/`에 테스트 314개가 있습니다(가상 테스트 39개 포함). 모두 `./gradlew testDebugUnitTest` 한 번으로 실행되고, CI에서도 같은 명령을 씁니다.
+`app/src/test/`에 테스트 312개가 있습니다(가상 테스트 39개 포함). 모두 `./gradlew testDebugUnitTest` 한 번으로 실행되고, CI에서도 같은 명령을 씁니다.
 Firestore 보안 규칙 테스트는 `cd tools/rules-test && npm install && npm test`로 따로 실행합니다(Node.js 18 이상, Java 11 이상, Firebase 에뮬레이터를 자동으로 받음).
 
 **JVM 단위 테스트 (도메인 로직)**
@@ -988,9 +988,9 @@ Firestore 보안 규칙 테스트는 `cd tools/rules-test && npm install && npm 
 | `RunRepositoryTest` | 6 | 러닝 저장 트랜잭션(지금 캐릭터의 보상·아이템·골드·퀘스트·업적·구간·걸음), 같은 기간 보상 중복 방지, 새 최고 기록·통계용 데이터, 삭제와 클라우드 반영 호출, 신체 정보 동의 철회 시 삭제·칼로리 미계산, 월드보스(이번 주 총 거리 × 전투력, 모든 캐릭터) |
 | `RunRepositoryStopTest` | 6 | 러닝 저장 때 거점 보상(골드·알)·방문 기록 저장과 얻은 지점부터 세는 알, 러닝마다 알이 자라 펫으로 부화, 긴 러닝 초반에 얻은 알이 그 러닝에서 부화, 달린 캐릭터의 알만 자람, 거점 방문 기록은 2일만 보관, 동행 펫이 월드보스 전투력을 올림 |
 | `PetRepositoryTest` | 4 | 동행은 캐릭터마다 1마리·지금 캐릭터 기준, 강화(골드 소모, 장비와 같은 규칙), 합성(같은 등급 3마리 → 다음 등급 1마리, 잘못된 재료 거부) |
-| `OverpassParserTest` | 7 | Overpass 응답에서 거점을 가까운 순으로(종류·한국어 이름·면 거점 반경), 사유지·깨진 데이터·중복 제외, 최대 개수, 태그가 겹칠 때 종류 우선순위, 쿼리(반경을 덮는 경계 상자·모든 종류), 반경 밖 제외(면은 경계 상자 기준), 서버 오류 문구(시간 초과·메모리)는 실패 |
-| `OverpassClientTest` | 5 | 기기 안 HTTP 서버로: 바쁨(429)·처리 시간 초과면 다음 서버로, 먼저 답한 서버에서 멈춤, 모두 실패하면 마지막 이유, 예외를 짧은 이유로, 기본 서버는 모두 overpass-api.de |
-| `StopRepositoryTest` | 9 | 첫 위치에서 불러오고 1 km 넘게 움직였을 때만 다시, 저장된 목록은 7일까지 네트워크 없이 사용, 실패해도 옛 목록 유지·다시 시도까지 대기(연달아 실패하면 더 길게), 실패 이유 표시·다시 시도는 기다리지 않음, 끄면 목록 삭제·불러오기 중단, 부정확한 위치 무시, 오늘 받은 거점(자정에 초기화), 캐시 파일 왕복·깨진 파일 |
+| `BundledStopsTest` | 6 | `tools/build_stops.py` 가 만든 파일을 앱이 읽는지(종류·한국어 이름·면 거점 반경·기준일·범위), 가까운 순·최대 개수, 면 거점은 경계 상자 기준(큰 공원 안이면 포함), 같은 이름·종류 중복 합치기, 깨진 파일 거부, 한국 밖·데이터 없음 안내 |
+| `BundledStopsAssetTest` | 2 | 앱에 실제로 든 한국 거점 데이터: 1만 곳 넘게 들어 있고 서울·부산·제주·춘천은 범위 안, 도쿄·뉴욕·베이징은 밖, 서울시청 주변 2 km 에서 여러 종류를 가까운 순으로(ID 중복·구분자 없음, 반경 40~120 m) |
+| `StopRepositoryTest` | 11 | 첫 위치에서 불러오고 1 km 넘게 움직였을 때만 다시, 저장된 목록은 7일까지 네트워크 없이 사용, 실패해도 옛 목록 유지·다시 시도까지 대기(연달아 실패하면 더 길게), 실패 이유 표시·다시 시도는 기다리지 않음, 앱 업데이트 뒤에는 저장된 목록을 다시 찾음, 한국 밖이면 목록을 비우고 실패로 세지 않음, 끄면 목록 삭제·불러오기 중단, 부정확한 위치 무시, 오늘 받은 거점(자정에 초기화), 캐시 파일 왕복·깨진 파일 |
 | `DungeonRepositoryTest` | 2 | 일일 던전 입장: 오늘 거리(모든 캐릭터, 어제 제외) × 지금 전투력, 하루 한 번(더 달려도 재입장 불가, 다음 날 다시 열림), 보상(부여석·골드·6관문 장비)을 입장한 캐릭터에게 바로 저장·클라우드 반영 |
 | `RaidRewardRepositoryTest` | 1 | 월드보스 순위 보상: 지금 캐릭터에게 골드·장비, 같은 주 중복 거부, 받은 기록(퀘스트 완료)·클라우드 반영 |
 | `ItemRepositoryTest` | 7 | 같은 부위 장착 교체, 판매(장착 중 거부), 강화(골드 부족·실패·성공), 일괄 판매(등급·장착·잠금·다른 캐릭터 제외), 잠금 중 판매 거부, 합성(고른 9개 → 고른 종류의 다음 등급 1개, 잠긴 장비·다른 캐릭터 장비가 섞이면 거부, 클라우드 반영), 추가 옵션(부여석·골드 부족, 부여·옵션 변경·수치 변경) |
@@ -1034,7 +1034,7 @@ Firestore 보안 규칙 테스트는 `cd tools/rules-test && npm install && npm 
 | + | 12월 | 거점(OpenStreetMap 실제 장소, 하루 한 번 골드·알), 펫 알 부화, 펫 6종(동행·강화·합성), DB v9, 직업당 캐릭터 1명·캐릭터 초기화 (v0.7.0) | ✅ 구현 |
 | 6 | 12월 | 실기기·가상 테스트([테스트 케이스](docs/test-plan.md) 73개 중 68개 정상: 실기기 42·가상 26, 미실시 5), 버그 수정(Google 로그인, GPS 경로 다듬기), 보고서·발표 자료 | ✅ 완료 (12/3) |
 
-디버그 빌드와 테스트 314개(Robolectric 화면 렌더링·가상 테스트 포함)가 통과했습니다. GPS·센서·음성·Firebase처럼 실제 기기가 필요한 부분은 [테스트 케이스](docs/test-plan.md)로 실기기에서 확인했고, 실기기로 하기 어려운 항목은 가상 테스트로 대신했습니다. 남은 실기기 테스트 5개는 [테스트 케이스의 남은 실기기 테스트](docs/test-plan.md#남은-실기기-테스트)에 있습니다.
+디버그 빌드와 테스트 312개(Robolectric 화면 렌더링·가상 테스트 포함)가 통과했습니다. GPS·센서·음성·Firebase처럼 실제 기기가 필요한 부분은 [테스트 케이스](docs/test-plan.md)로 실기기에서 확인했고, 실기기로 하기 어려운 항목은 가상 테스트로 대신했습니다. 남은 실기기 테스트 5개는 [테스트 케이스의 남은 실기기 테스트](docs/test-plan.md#남은-실기기-테스트)에 있습니다.
 
 ---
 
@@ -1053,11 +1053,12 @@ v0.1.0부터 [Semantic Versioning](https://semver.org/lang/ko/)(`MAJOR.MINOR.PAT
 - 변경 사항은 [`CHANGELOG.md`](CHANGELOG.md)에 기록합니다.
 
 ### CI (GitHub Actions)
-- [`ci.yml`](.github/workflows/ci.yml): `main`·`claude/**` 브랜치 push와 PR마다 `./gradlew assembleDebug testDebugUnitTest`(테스트 314개)를 실행하고 디버그 APK를 아티팩트로 올립니다.
+- [`ci.yml`](.github/workflows/ci.yml): `main`·`claude/**` 브랜치 push와 PR마다 `./gradlew assembleDebug testDebugUnitTest`(테스트 312개)를 실행하고 디버그 APK를 아티팩트로 올립니다.
 - [`release.yml`](.github/workflows/release.yml): 두 가지 방법으로 실행됩니다.
   - **수동 실행** (Actions → Release APK → Run workflow): `ref`(기본 `main`)의 `appVersionName`으로 태그 `vX.Y.Z`와 Release를 새로 만듭니다. 같은 버전의 태그나 Release가 이미 있으면 멈춥니다. `version`을 적으면 `appVersionName`과 같은지도 검사합니다.
   - **Release 발행**: GitHub에서 태그 `vX.Y.Z`로 Release를 직접 발행하면, 태그와 `appVersionName`이 같은지 검사합니다.
   - 두 경우 모두 APK를 빌드하고(서명 secret이 있으면 정식 서명, 없으면 디버그 서명) Release에 `RunQuest-vX.Y.Z(-debug).apk`를 첨부합니다. 노트는 CHANGELOG의 해당 절로 채웁니다([`tools/changelog_section.py`](tools/changelog_section.py)). 직접 발행할 때 본문을 적었다면 그대로 둡니다.
+- [`stops-data.yml`](.github/workflows/stops-data.yml): 앱에 넣을 한국 거점 데이터를 만듭니다(아래 "거점 데이터 갱신"). 수동 실행하거나, `claude/**` 브랜치에서 `tools/build_stops.py`를 고치면 실행됩니다.
 
 선택 secret (저장소 Settings > Secrets and variables > Actions):
 
@@ -1124,7 +1125,7 @@ keytool -genkeypair -keystore runquest-release.jks -storetype PKCS12 -alias runq
 - 칼로리는 평균 속도 하나로 계산하므로, 빠르게 달리다 걷기를 반복하는 인터벌 러닝은 실제보다 낮게 나올 수 있습니다. 오르막·내리막(고도)도 반영하지 않습니다.
 - 신체 정보를 입력하기 전, 그리고 v0.2.0 이전에 저장된 기록에는 칼로리·구간·걸음 수가 없습니다.
 - 인벤토리 칸 수 제한이 없습니다(펫·알도 마찬가지).
-- 주변 거점은 공개 Overpass API에서 받습니다. 서버가 바쁘거나 응답하지 않으면 저장된 목록을 쓰며 다시 시도하고, 처음 불러오기 전에는 거점이 보이지 않습니다. 장소의 이름·위치·범위는 OpenStreetMap 데이터를 따릅니다.
+- 주변 거점은 앱에 든 OpenStreetMap 한국 데이터에서 찾으므로 한국 밖에서는 거점이 없습니다. 데이터는 앱을 업데이트할 때 새로 바뀌며(만든 날짜 기준), 장소의 이름·위치·범위는 OpenStreetMap 데이터를 따릅니다.
 - 거점 방문은 위치 필터를 통과한 좌표로만 판정하므로, GPS 신호가 약한 곳(높은 건물 사이 등)에서는 반경 안을 지나가도 받지 못할 수 있습니다.
 - 동기화 충돌은 문서 단위로 나중에 쓴 쪽이 이깁니다. 같은 계정을 두 기기에서 동시에 오프라인으로 쓰면 캐릭터(XP·골드)가 한쪽 값으로 덮어쓰일 수 있습니다.
 - 랭킹 값은 앱이 직접 씁니다. 보안 규칙으로 범위만 검사하므로 조작을 완전히 막지는 못합니다(서버 검증은 향후 과제).
@@ -1154,4 +1155,13 @@ keytool -genkeypair -keystore runquest-release.jks -storetype PKCS12 -alias runq
 python3 tools/pixel_sprites.py
 ```
 
-지도와 주변 거점은 OpenStreetMap(© OpenStreetMap contributors, ODbL) 데이터를 씁니다(거점은 Overpass API로 받음). 목록은 [`CREDITS.md`](CREDITS.md)에 있습니다.
+#### 거점 데이터 갱신
+
+주변 거점은 앱에 든 `app/src/main/assets/stops_kr.bin`에서 찾습니다. OpenStreetMap 한국 추출본([Geofabrik](https://download.geofabrik.de/asia/south-korea.html))에서 [`tools/build_stops.py`](tools/build_stops.py)로 거점(이름 있는 공원·기념물·조형물·도서관·전망대·박물관·분수, 출입 제한 제외)만 뽑아 만듭니다. 새 데이터로 바꾸려면
+
+1. Actions → Stops data → Run workflow 를 실행하고, 끝나면 아티팩트 `stops-data`의 `stops_kr.bin`을 받습니다(`stats.txt`에 종류별 개수·기준일).
+2. 받은 파일로 `app/src/main/assets/stops_kr.bin`을 바꿔 커밋합니다. 앱을 업데이트하면 기기에 저장된 주변 거점 목록도 새 데이터로 다시 찾습니다.
+
+직접 만들 때는 `pip install osmium` 후 `python3 tools/build_stops.py south-korea-latest.osm.pbf app/src/main/assets/stops_kr.bin --date YYYY-MM-DD`.
+
+지도와 주변 거점은 OpenStreetMap(© OpenStreetMap contributors, ODbL) 데이터를 씁니다(거점은 Geofabrik 한국 추출본에서 `tools/build_stops.py`로 뽑아 앱에 넣음, 데이터도 ODbL). 목록은 [`CREDITS.md`](CREDITS.md)에 있습니다.
