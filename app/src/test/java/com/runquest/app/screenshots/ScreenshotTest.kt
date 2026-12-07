@@ -359,13 +359,13 @@ class ScreenshotTest {
         try {
             compose.waitUntil(30_000) { compose.onAllNodesWithText(waitForText, substring = true).fetchSemanticsNodes().isNotEmpty() }
         } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
-            // 원인을 찾을 수 있게 모든 스레드가 무엇을 하고 있었는지 남긴다
+            // 원인을 찾을 수 있게 그때의 화면과 모든 스레드가 무엇을 하고 있었는지 남긴다
             val dump = Thread.getAllStackTraces().entries.joinToString("\n\n") { (t, st) ->
                 "\"${t.name}\" ${t.state}\n" + st.joinToString("\n") { "    at $it" }
             }
             val tree = runCatching { compose.onRoot(useUnmergedTree = true).printToString() }.getOrElse { it.toString() }
-            java.io.File("build/thread-dump-$name.txt").writeText(tree + "\n\n" + dump)
-            throw e
+            // CI 에서도 보이도록 테스트 보고서(실패 메시지)에 남긴다
+            throw AssertionError("'$waitForText' 가 화면에 나타나지 않음\n\n[화면]\n$tree\n\n[스레드]\n$dump", e)
         }
         compose.onRoot().captureRoboImage(file(name))
     }
