@@ -17,10 +17,12 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import com.runquest.app.CloseAppContainerRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -124,7 +126,11 @@ import kotlin.math.sin
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class ScreenshotTest {
 
-    @get:Rule
+    /** 화면(액티비티·ViewModel)이 모두 닫힌 뒤 앱 컨테이너를 닫는다 (compose 규칙보다 바깥) */
+    @get:Rule(order = 0)
+    val closeContainer = CloseAppContainerRule()
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val app get() = ApplicationProvider.getApplicationContext<RunQuestApplication>()
@@ -228,11 +234,7 @@ class ScreenshotTest {
     }
 
     @After
-    fun restoreZone() {
-        TimeZone.setDefault(originalZone)
-        // 이번 테스트의 백그라운드 작업·DB 연결을 정리한다 (남으면 다음 테스트의 DB 읽기가 멈출 수 있음)
-        c.close()
-    }
+    fun restoreZone() = TimeZone.setDefault(originalZone)
 
     @Test
     fun login() = shot("01_login") { LoginScreen(busy = false, error = null, onSignIn = {}) }
@@ -354,7 +356,17 @@ class ScreenshotTest {
     private fun shotWhenShown(name: String, waitForText: String, dark: Boolean = false, content: @Composable () -> Unit) {
         setScreen(dark, content)
         // 기기 없이 도는 CI·전체 테스트 중에는 DB 읽기가 늦을 수 있어 넉넉히 기다린다
-        compose.waitUntil(30_000) { compose.onAllNodesWithText(waitForText, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        try {
+            compose.waitUntil(30_000) { compose.onAllNodesWithText(waitForText, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+            // 원인을 찾을 수 있게 모든 스레드가 무엇을 하고 있었는지 남긴다
+            val dump = Thread.getAllStackTraces().entries.joinToString("\n\n") { (t, st) ->
+                "\"${t.name}\" ${t.state}\n" + st.joinToString("\n") { "    at $it" }
+            }
+            val tree = runCatching { compose.onRoot(useUnmergedTree = true).printToString() }.getOrElse { it.toString() }
+            java.io.File("build/thread-dump-$name.txt").writeText(tree + "\n\n" + dump)
+            throw e
+        }
         compose.onRoot().captureRoboImage(file(name))
     }
 

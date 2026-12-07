@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import com.runquest.app.CloseAppContainerRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -39,7 +40,6 @@ import com.runquest.app.ui.inventory.InventoryScreen
 import com.runquest.app.ui.inventory.SynthesisScreen
 import com.runquest.app.ui.theme.RunQuestTheme
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -57,7 +57,11 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "w411dp-h1600dp-xxhdpi")
 class VirtualItemUiTest {
 
-    @get:Rule
+    /** 화면(액티비티·ViewModel)이 모두 닫힌 뒤 앱 컨테이너를 닫는다 (compose 규칙보다 바깥) */
+    @get:Rule(order = 0)
+    val closeContainer = CloseAppContainerRule()
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val c get() = ApplicationProvider.getApplicationContext<RunQuestApplication>().container
@@ -70,10 +74,6 @@ class VirtualItemUiTest {
         heroId = c.characterRepository.createHero("가상러너", CharacterClass.KNIGHT, Appearance())!!
         setWallet(gold = 50_000, stones = 3)
     }
-
-    /** 이번 테스트의 백그라운드 작업·DB 연결을 정리한다 (남으면 다음 테스트의 DB 읽기가 멈출 수 있음) */
-    @After
-    fun closeContainer() = c.close()
 
     private suspend fun setWallet(gold: Long, stones: Int) {
         c.database.heroDao().update(c.database.heroDao().get(heroId)!!.copy(gold = gold, stones = stones))

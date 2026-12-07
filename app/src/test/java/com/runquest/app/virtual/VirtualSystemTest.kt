@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import com.runquest.app.CloseAppContainerRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
@@ -61,7 +62,11 @@ import kotlin.random.Random
 @Config(qualifiers = "w411dp-h900dp-xxhdpi")
 class VirtualSystemTest {
 
-    @get:Rule
+    /** 화면(액티비티·ViewModel)이 모두 닫힌 뒤 앱 컨테이너를 닫는다 (compose 규칙보다 바깥) */
+    @get:Rule(order = 0)
+    val closeContainer = CloseAppContainerRule()
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val app get() = ApplicationProvider.getApplicationContext<RunQuestApplication>()
@@ -78,7 +83,6 @@ class VirtualSystemTest {
     @After
     fun release() {
         releaseLineBreaks()
-        c.close()
     }
 
     private fun show(content: @Composable () -> Unit) {
