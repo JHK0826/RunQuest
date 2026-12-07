@@ -139,8 +139,8 @@ class StopRepositoryTest {
         outside = true
         now += StopRepository.RETRY_INTERVAL_MILLIS
         r.update(north(5_000.0)) // 범위 밖으로 멀리 갔다 (실제로는 해외)
-        val away = r.awaitState { it.status == NearbyStops.Status.OUTSIDE }
-        assertTrue("멀리 있는 옛 목록은 지운다", away.stops.isEmpty())
+        // 목록과 상태는 따로 바뀌어 잠깐 섞인 값이 보일 수 있으니, 둘 다 바뀐 상태를 기다린다 (멀리 있는 옛 목록은 지운다)
+        val away = r.awaitState { it.status == NearbyStops.Status.OUTSIDE && it.stops.isEmpty() }
         assertEquals("이 지역은 거점 데이터가 없어요 (한국만 지원)", away.error)
 
         r.update(north(5_500.0)) // 1 km 안에서는 다시 확인하지 않는다
