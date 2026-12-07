@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-07
+
+공개 Overpass 서버가 늘 꽉 차 있어 "거점을 불러오지 못했어요"만 반복되던 문제를 고쳤습니다. 이제 거점을 앱에 든 한국 데이터에서 기기 안에서만 찾고, 위치를 밖으로 보내지 않습니다. 기존 설치 위에 업데이트되고, 서버(보안 규칙) 변경은 없습니다. 개인정보 처리방침이 바뀌어 동의 화면이 한 번 다시 뜹니다.
+
 ### 변경
 - **주변 거점을 앱에 든 데이터에서 찾기:** v0.7.1 까지는 공개 Overpass 서버(overpass-api.de)에 위치 주변 영역을 보내 거점을 받았는데, 서버가 늘 꽉 차 있어("at capacity") 응답 시간 초과로 "거점을 불러오지 못했어요"만 반복됐다. 서버 안내도 이 주소는 브라우저에서 사람이 쓰는 용도이고 앱의 자동 요청은 직접 서버를 두라고 한다. 이제
   - OpenStreetMap 한국 추출본(Geofabrik)에서 `tools/build_stops.py` 로 거점만 뽑은 데이터(`assets/stops_kr.bin`)를 앱에 넣고, 기기 안에서만 찾는다. 네트워크가 없어도 되고 **위치를 밖으로 보내지 않는다**
@@ -284,7 +288,8 @@ GPS 기록을 바로잡은 버전입니다. 실기기 테스트에서 발견한 
 - 칼로리는 평균 속도로 계산하므로 인터벌 러닝·고도 변화는 반영하지 않습니다.
 - 배포 APK는 디버그 키로 서명되어 있습니다(정식 스토어 배포용 아님).
 
-[Unreleased]: https://github.com/JHK0826/RunQuest/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/JHK0826/RunQuest/compare/v0.7.2...HEAD
+[0.7.2]: https://github.com/JHK0826/RunQuest/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/JHK0826/RunQuest/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/JHK0826/RunQuest/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/JHK0826/RunQuest/compare/v0.6.1...v0.6.2
