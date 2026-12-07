@@ -14,6 +14,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import com.runquest.app.CloseAppContainerRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performSemanticsAction
@@ -30,7 +31,6 @@ import com.runquest.app.ui.navigation.RunQuestNavHost
 import com.runquest.app.ui.run.runtimePermissions
 import com.runquest.app.ui.theme.RunQuestTheme
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -51,7 +51,11 @@ import org.robolectric.annotation.Config
 @Config(sdk = [26, 30, 34, 35], qualifiers = "w411dp-h900dp-xxhdpi")
 class VirtualCompatibilityTest {
 
-    @get:Rule
+    /** 화면(액티비티·ViewModel)이 모두 닫힌 뒤 앱 컨테이너를 닫는다 (compose 규칙보다 바깥) */
+    @get:Rule(order = 0)
+    val closeContainer = CloseAppContainerRule()
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val app get() = ApplicationProvider.getApplicationContext<RunQuestApplication>()
@@ -63,10 +67,6 @@ class VirtualCompatibilityTest {
         app.container.characterRepository.createHero("가상러너", CharacterClass.MAGE, Appearance())
         Unit
     }
-
-    /** 이번 테스트의 백그라운드 작업·DB 연결을 정리한다 (남으면 다음 테스트의 DB 읽기가 멈출 수 있음) */
-    @After
-    fun closeContainer() = app.container.close()
 
     @Test
     fun `C-02·C-03 여러 Android 버전 - 하단 8개 탭 화면이 모두 열린다`() {

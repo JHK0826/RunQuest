@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import com.runquest.app.CloseAppContainerRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
@@ -29,7 +30,6 @@ import com.runquest.app.ui.character.CharacterCreationScreen
 import com.runquest.app.ui.character.HeroSelectScreen
 import com.runquest.app.ui.theme.RunQuestTheme
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -48,7 +48,11 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "w411dp-h900dp-xxhdpi")
 class VirtualHeroListTest {
 
-    @get:Rule
+    /** 화면(액티비티·ViewModel)이 모두 닫힌 뒤 앱 컨테이너를 닫는다 (compose 규칙보다 바깥) */
+    @get:Rule(order = 0)
+    val closeContainer = CloseAppContainerRule()
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val app get() = ApplicationProvider.getApplicationContext<RunQuestApplication>()
@@ -64,10 +68,6 @@ class VirtualHeroListTest {
         knight = c.characterRepository.createHero("철벽기사", CharacterClass.KNIGHT, Appearance())!!
         archer = c.characterRepository.createHero("바람궁수", CharacterClass.ARCHER, Appearance())!! // 지금 캐릭터
     }
-
-    /** 이번 테스트의 백그라운드 작업·DB 연결을 정리한다 (남으면 다음 테스트의 DB 읽기가 멈출 수 있음) */
-    @After
-    fun closeContainer() = c.close()
 
     private fun show(content: @Composable () -> Unit) {
         compose.setContent {
